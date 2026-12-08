@@ -8,6 +8,8 @@ import {
   indirectMappedRules,
   stepOf,
   supportChain,
+  supporterPaths,
+  cachedSupporterPaths,
   type MappingStep,
 } from './indirectMappings'
 import { buildMappingIndex, parseMappingIndex, type MappedRule } from './mappingIndex'
@@ -399,5 +401,56 @@ describe('real committed mappings', () => {
     expect(mostIndirect).toBe(60)
     expect(deepestPath).toBe(2)
     expect(anyTruncated).toBe(false)
+  })
+})
+
+describe('supporterPaths', () => {
+  it('matches supportChain when related is off', () => {
+    const byRule = graph((map) => {
+      supports(map, 'a', 'c')
+      supports(map, 'b', 'a')
+      related(map, 'c', 'x')
+    })
+    expect(supporterPaths('c', byRule, false)).toEqual(
+      supportChain('c', byRule, 'supported-by').map((entry) => ({ ...entry, viaRelated: false })),
+    )
+  })
+
+  it('adds related-only supporters when on', () => {
+    const byRule = graph((map) => {
+      related(map, 'c', 'x')
+      supports(map, 'r', 'x')
+    })
+    expect(supporterPaths('c', byRule, false).map((entry) => entry.ruleId)).not.toContain('r')
+    const found = supporterPaths('c', byRule, true).find((entry) => entry.ruleId === 'r')
+    expect(found?.viaRelated).toBe(true)
+    expect(found?.path).toHaveLength(2)
+  })
+
+  it('never uses two related hops', () => {
+    const byRule = graph((map) => {
+      related(map, 'c', 'x')
+      related(map, 'x', 'y')
+      supports(map, 'r', 'y')
+    })
+    expect(supporterPaths('c', byRule, true).map((entry) => entry.ruleId)).not.toContain('r')
+  })
+
+  it('prefers a supports-only path', () => {
+    const byRule = graph((map) => {
+      supports(map, 'r', 'm2')
+      supports(map, 'm2', 'm1')
+      supports(map, 'm1', 'c')
+      related(map, 'c', 'x')
+      supports(map, 'r', 'x')
+    })
+    const found = supporterPaths('c', byRule, true).find((entry) => entry.ruleId === 'r')
+    expect(found?.viaRelated).toBe(false)
+    expect(found?.path).toHaveLength(3)
+  })
+
+  it('returns the same array for repeated cached calls', () => {
+    const byRule = graph((map) => supports(map, 'r', 'c'))
+    expect(cachedSupporterPaths('c', byRule, true)).toBe(cachedSupporterPaths('c', byRule, true))
   })
 })

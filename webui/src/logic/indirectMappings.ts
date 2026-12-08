@@ -210,3 +210,74 @@ export function supportChain(
   }
   return chain
 }
+
+export interface SupporterPath extends SupportChainEntry {
+  // True when the path uses a `related` hop; such a rule has no supports-only path to the start rule.
+  viaRelated: boolean
+}
+
+// The rules that support the start rule: everything supportChain finds, plus, when followRelated,
+// rules reachable only through one `related` hop mixed into a supported-by chain. A rule reachable
+// without a related hop never gets a related path.
+export function supporterPaths(
+  startRuleId: string,
+  byRule: ReadonlyMap<string, MappedRule[]>,
+  followRelated: boolean,
+): SupporterPath[] {
+  const supportsOnlyPaths: SupporterPath[] = supportChain(startRuleId, byRule, 'supported-by').map((entry) => ({
+    ...entry,
+    viaRelated: false,
+  }))
+  if (!followRelated) return supportsOnlyPaths
+
+  const foundRuleIds = new Set([startRuleId, ...supportsOnlyPaths.map((entry) => entry.ruleId)])
+  const visitedStates = new Set([`${startRuleId}|false`])
+  const relatedPaths: SupporterPath[] = []
+  let frontier: MappingHop[][] = [[]]
+  for (let depth = 1; depth <= INDIRECT_MAPPING_DEPTH_LIMIT && frontier.length > 0; depth += 1) {
+    const candidates: MappingHop[][] = []
+    for (const path of frontier) {
+      const fromRuleId = path.length === 0 ? startRuleId : path[path.length - 1].toRuleId
+      const steps = stepsOf(path)
+      for (const hop of hopsFrom(fromRuleId, byRule)) {
+        if (hop.step !== 'supported-by' && hop.step !== 'related') continue
+        if (!canExtendPath(steps, hop.step)) continue
+        candidates.push([...path, hop])
+      }
+    }
+    const nextFrontier: MappingHop[][] = []
+    for (const candidate of candidates.sort(comparePaths)) {
+      const ruleId = candidate[candidate.length - 1].toRuleId
+      const stateKey = `${ruleId}|${stepsOf(candidate).includes('related')}`
+      if (visitedStates.has(stateKey)) continue
+      visitedStates.add(stateKey)
+      nextFrontier.push(candidate)
+      if (foundRuleIds.has(ruleId)) continue
+      foundRuleIds.add(ruleId)
+      relatedPaths.push({ ruleId, path: candidate, viaRelated: true })
+    }
+    frontier = nextFrontier
+  }
+  return [...supportsOnlyPaths, ...relatedPaths]
+}
+
+const supporterPathsCache = new WeakMap<ReadonlyMap<string, MappedRule[]>, Map<string, SupporterPath[]>>()
+
+// Cached per index, start rule and followRelated, like cachedIndirectMappedRules.
+export function cachedSupporterPaths(
+  startRuleId: string,
+  byRule: ReadonlyMap<string, MappedRule[]>,
+  followRelated: boolean,
+): SupporterPath[] {
+  let cacheForIndex = supporterPathsCache.get(byRule)
+  if (cacheForIndex === undefined) {
+    cacheForIndex = new Map()
+    supporterPathsCache.set(byRule, cacheForIndex)
+  }
+  const cacheKey = `${startRuleId}|${followRelated}`
+  const cached = cacheForIndex.get(cacheKey)
+  if (cached !== undefined) return cached
+  const computed = supporterPaths(startRuleId, byRule, followRelated)
+  cacheForIndex.set(cacheKey, computed)
+  return computed
+}
