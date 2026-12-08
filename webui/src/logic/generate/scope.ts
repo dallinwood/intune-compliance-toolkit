@@ -2,6 +2,7 @@
 // Design: docs/superpowers/specs/2026-12-08-generate-wizard-design.md, "Rule resolution (pure logic)".
 
 import type { RuleRow } from '../../types/rule-row'
+import { NO_TARGET_KEY } from '../applicability'
 import { compareText } from '../catalogIndex'
 import { cachedSupporterPaths } from '../indirectMappings'
 import type { MappedRule } from '../mappingIndex'
@@ -98,7 +99,7 @@ function cannotGenerateReason(outputs: readonly GenerateOutput[], platform: Gene
 // Framework controls (ISM, Essential Eight, NIST) have no target; a manual rule written for another
 // operating system cannot be met by this platform's checks.
 function isAnchorOnPlatform(row: RuleRow, platform: GeneratePlatform): boolean {
-  return row.targetKeys.length === 0 || isRowOnPlatform(row, platform)
+  return row.targetKeys.every((targetKey) => targetKey === NO_TARGET_KEY) || isRowOnPlatform(row, platform)
 }
 
 function seedRows(input: ScopeInput): RuleRow[] {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuleRow } from '../../types/rule-row'
+import { NO_TARGET_KEY } from '../applicability'
 import type { MappedRule } from '../mappingIndex'
 import { SELECTED_RULES_GROUP, frameworkRuleCount, resolveScope, type ScopeInput, type ScopedRule } from './scope'
 
@@ -227,6 +228,13 @@ describe('resolveScope', () => {
     const result = resolveScope(scopeInput({ rowsById, byRule }))
     expect(result.manualAnchorIds).toEqual(['ism.anchor', 'ism.deep_anchor', 'mscp.manual_on_platform'])
     expect(ruleIds([...result.primary, ...result.linked])).not.toContain('mscp.linux_supporter')
+  })
+
+  it('treats the data layer placeholder target of a framework control as no target', () => {
+    const { rowsById, byRule } = frameworkFixture()
+    rowsById.set('ism.placeholder_target', row('ism.placeholder_target', { status: 'manual', benchmarks: ['e8_ml1'], targetKeys: [NO_TARGET_KEY] }))
+    const result = resolveScope(scopeInput({ rowsById, byRule }))
+    expect(result.manualAnchorIds).toContain('ism.placeholder_target')
   })
 
   it('skips a deeper supporter whose linking rule is missing from the rows', () => {

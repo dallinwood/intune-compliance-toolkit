@@ -18,7 +18,7 @@ export interface ViewDefinition {
 // address is written out as /frameworks.
 export const VIEWS: readonly ViewDefinition[] = [
   { id: DEFAULT_VIEW_ID, label: 'Frameworks', render: (context) => <FrameworksView {...context} /> },
-  { id: 'generate', label: 'Generate', render: () => <GenerateView /> },
+  { id: 'generate', label: 'Generate', render: (context) => <GenerateView {...context} /> },
   { id: 'licences', label: 'Licences', render: () => <LicencesView /> },
   { id: 'products', label: 'Products', render: () => <ProductsView /> },
 ]
