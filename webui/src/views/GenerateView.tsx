@@ -10,7 +10,7 @@ import { WizardProgress, type WizardProgressStep } from '../components/generateW
 import { frameworkCards } from '../logic/generate/frameworkCatalog'
 import { GENERATE_OUTPUT_LABELS, platformById } from '../logic/generate/platforms'
 import { frameworkRuleCount, resolveScope, type ScopedRule } from '../logic/generate/scope'
-import { valueRuleEntries } from '../logic/generate/valueStep'
+import { neededEntries, valueRuleEntries } from '../logic/generate/valueStep'
 import { useGenerateWizardStore } from '../state/generateWizardStore'
 import { useRuleMappings } from '../state/mappingsContext'
 import { useSelectionStore } from '../state/selectionStore'
@@ -92,8 +92,11 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     () =>
       scope === null
         ? NO_SCOPED_RULES
-        : [...scope.primary, ...scope.linked].filter((scopedRule) => scopedRule.included && rowsById.get(scopedRule.ruleId)?.hasOdv === true),
-    [scope, rowsById],
+        : [...scope.primary, ...scope.linked].filter(
+            // A rule the user left out stays listed, so leaving one out keeps its card (with undo) and the step itself.
+            (scopedRule) => (scopedRule.included || ruleOverrides[scopedRule.ruleId] === 'exclude') && rowsById.get(scopedRule.ruleId)?.hasOdv === true,
+          ),
+    [scope, rowsById, ruleOverrides],
   )
   const hasValueStep = scopedValueRules.length > 0
   // A restored visit can be on a values or review step that this run no longer has.
@@ -105,7 +108,8 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     () => scopedValueRules.flatMap((scopedRule) => rowsById.get(scopedRule.ruleId)?.ref ?? []),
     [scopedValueRules, rowsById],
   )
-  const fetchedValueRules = useFetchedRules(valueRuleRefs, hasValueStep && step === 'values')
+  // Also loaded on review (from the same rule cache) so the progress badge counts what the review flags.
+  const fetchedValueRules = useFetchedRules(valueRuleRefs, hasValueStep && (step === 'values' || step === 'review'))
   const fetchedRulesInScope = useMemo(
     () =>
       fetchedValueRules.status === 'ready'
@@ -117,7 +121,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     () => (fetchedRulesInScope === null ? [] : valueRuleEntries(fetchedRulesInScope.map((fetched) => fetched.rule), selections)),
     [fetchedRulesInScope, selections],
   )
-  const neededValueCount = valueEntries.filter((entry) => entry.status === 'needed' && ruleOverrides[entry.ruleId] !== 'exclude').length
+  const neededValueCount = neededEntries(valueEntries, ruleOverrides).length
   const scopedByRuleId = useMemo(() => new Map(scopedValueRules.map((scopedRule) => [scopedRule.ruleId, scopedRule])), [scopedValueRules])
   const benchmarkLabels = useMemo(() => new Map(cards.map((card) => [card.benchmark, card.label])), [cards])
 
@@ -231,7 +235,9 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
               Back
             </Button>
           }
-          hint={<b className="font-semibold text-foreground">{`${neededValueCount} still need a value`}</b>}
+          hint={
+            fetchedRulesInScope === null ? 'Loading rules...' : <b className="font-semibold text-foreground">{`${neededValueCount} still need a value`}</b>
+          }
           primary={{ label: 'Continue to review', disabled: false, onClick: () => setStep('review') }}
         />
       )}

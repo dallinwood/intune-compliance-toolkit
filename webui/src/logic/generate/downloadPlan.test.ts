@@ -20,6 +20,7 @@ function scopedRule(rule: Rule, overrides: Partial<ScopedRule> = {}): ScopedRule
     placement: 'primary',
     groupKey: 'cis_lvl1',
     viaRelated: false,
+    isSeed: false,
     supports: [],
     outputs: ['compliance'],
     included: true,
@@ -147,6 +148,28 @@ describe('planDownload', () => {
     expect(markdown).toContain('## Excluded by you')
     expect(markdown).toContain('excluded_supporter')
     expect(downloadFiles(plan, context).map((file) => file.path)).toContain(SUPPORTING_CHECKS_FILE)
+  })
+
+  it('never lists a seed as a supporting check, even when it also supports an anchor', () => {
+    const anchor = manualAnchor('manual_control')
+    const seedSupporter = inlineRule({ upstreamId: 'seed_supporter' })
+    const removedSeedSupporter = inlineRule({ upstreamId: 'removed_seed_supporter' })
+    const direct = inlineRule({ upstreamId: 'direct_supporter' })
+    const plan = planDownload(
+      planInput(
+        [
+          scopedRule(seedSupporter, { isSeed: true, supports: [supportOf(anchor.id)] }),
+          scopedRule(removedSeedSupporter, { isSeed: true, supports: [supportOf(anchor.id)], included: false }),
+          scopedRule(direct, { supports: [supportOf(anchor.id)] }),
+        ],
+        [seedSupporter, removedSeedSupporter, direct],
+        [anchor],
+      ),
+    )
+    const markdown = plan.supportingChecksMarkdown ?? ''
+    expect(markdown).toContain('direct_supporter')
+    expect(markdown).not.toContain('seed_supporter')
+    expect(plan.manual[0].automatedSupportRuleIds).toEqual(['mscp.direct_supporter', 'mscp.seed_supporter'])
   })
 
   it('produces the same compliance files as today for a hand-picked selection', () => {

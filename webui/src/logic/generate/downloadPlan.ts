@@ -110,11 +110,13 @@ export function planDownload(input: DownloadPlanInput): DownloadPlan {
   }
 
   const generatableScopedRules = scopedRules.filter((scopedRule) => scopedRule.included && generatableByRuleId.has(scopedRule.ruleId))
+  // A seed is in the run for its own sake, so it is never reported as a supporting check, even when it also supports an anchor.
+  const isSupportingCheck = (scopedRule: ScopedRule) => !scopedRule.isSeed && scopedRule.supports.length > 0
   const includedEntries = generatableScopedRules
-    .filter((scopedRule) => scopedRule.supports.length > 0)
+    .filter(isSupportingCheck)
     .map((scopedRule) => reportEntry(scopedRule, generatableByRuleId.get(scopedRule.ruleId)?.title ?? scopedRule.ruleId))
   const excludedEntries = scopedRules
-    .filter((scopedRule) => !scopedRule.included)
+    .filter((scopedRule) => !scopedRule.included && isSupportingCheck(scopedRule))
     .map((scopedRule) => {
       const rule = input.rulesById.get(scopedRule.ruleId)
       return reportEntry(scopedRule, displayWithOdvs(rule?.title ?? scopedRule.ruleId, {}))

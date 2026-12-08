@@ -3,7 +3,7 @@ import { serializeRulesJson } from './bundleFiles'
 import { planRuleCheck, type RuleCheckPlan } from './checkPlan'
 import { GENERATION_LIMITS } from './limitsConfig'
 import { additionalInfoFor, manualReasonText } from './manualAttestationReport'
-import { canonicalOdvValue, displayWithOdvs, effectiveOdvValue, odvSubstitutionMode, usableOdvValues, validateOdvValue } from './odv'
+import { displayWithOdvs, resolveOdvValue, usableOdvValues } from './odv'
 import { buildRuleEntry, type IntuneRuleEntry } from './rulesJsonGen'
 import { generateBashScript } from './scriptGen/bash'
 import type { OdvValues, SelectionEntry } from './selectionEntry'
@@ -81,13 +81,10 @@ export function classifyRule(
   const odvValues: OdvValues = {}
   for (const odv of rule.odvs) {
     const label = rule.odvs.length > 1 ? ` "${odv.name}"` : ''
-    const stored = Object.hasOwn(selection.odvValues, odv.name) ? selection.odvValues[odv.name] : null
-    const effective = effectiveOdvValue(odv, stored)
-    if (effective === null) return blocked(`Needs an organization value${label}`)
-    const canonical = canonicalOdvValue(odv, effective)
-    const invalidReason = validateOdvValue(odv, canonical, odvSubstitutionMode(rule, odv), rule.id)
-    if (invalidReason) return blocked(`Organization value${label} is invalid: ${invalidReason}`)
-    odvValues[odv.name] = canonical
+    const resolution = resolveOdvValue(rule, odv, selection.odvValues)
+    if (resolution.kind === 'missing') return blocked(`Needs an organization value${label}`)
+    if (resolution.kind === 'invalid') return blocked(`Organization value${label} is invalid: ${resolution.reason}`)
+    odvValues[odv.name] = resolution.value
   }
 
   const plan = planRuleCheck(rule, coveredVersions, odvValues)

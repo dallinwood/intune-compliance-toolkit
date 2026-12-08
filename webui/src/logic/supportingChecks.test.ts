@@ -286,6 +286,11 @@ describe('chain text', () => {
   it('handles a single hop', () => {
     expect(chainText(path.slice(0, 1), label)).toBe('check -> supports middle')
   })
+
+  it('says "is related to" for a related hop', () => {
+    const throughRelated = [{ ...path[0], step: 'related' as const }, path[1]]
+    expect(chainText(throughRelated, label)).toBe('check -> is related to middle -> supports control')
+  })
 })
 
 describe('supportChain facts this feature depends on', () => {

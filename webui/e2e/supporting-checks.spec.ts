@@ -164,6 +164,63 @@ test('an invalid stored value on a supporting rule flags it without blocking the
   expect(await settledReviewTotal(page)).toBe(1)
   await expect(reviewRule(page, VALUE_SUPPORTER)).toContainText('Needs a value')
   await expect(downloadButton(page)).toBeEnabled()
+  await expect(page.getByRole('navigation', { name: 'Generate progress' }).getByText('1 needed')).toBeVisible()
+
+  // The values step makes the same call as the review: an invalid stored value needs fixing, even with a default.
+  await reviewRule(page, VALUE_SUPPORTER).getByRole('button', { name: 'Set a value' }).click()
+  await expect(page.getByRole('heading', { name: "Set your organisation's values" })).toBeVisible()
+  await expect(page.getByRole('radio', { name: /Only rules that need a value/ })).toBeChecked()
+  await expect(valueCard(page, VALUE_SUPPORTER)).toContainText('Needs a value')
+  await expect(page.getByTestId('values-count-needed')).toHaveText('1')
+})
+
+const valueCard = (page: Page, ruleId: string) => page.locator(`[data-testid="value-rule-card"][data-rule-id="${ruleId}"]`)
+const NOTHING_TO_DOWNLOAD = 'Nothing to download: every rule is unticked or still needs a value.'
+
+// Every committed mSCP value has a default, so the rule is served without one to reach the "no suggestion" path.
+async function serveValueSupporterWithoutDefault(page: Page) {
+  await page.route(`**/mscp/**/rules/${upstreamId(VALUE_SUPPORTER)}.json`, async (route) => {
+    const response = await route.fetch()
+    const rule = (await response.json()) as { odvs: { recommended: unknown; by_benchmark: Record<string, unknown> }[] }
+    for (const odv of rule.odvs) {
+      odv.recommended = null
+      odv.by_benchmark = {}
+    }
+    await route.fulfill({ response, json: rule })
+  })
+}
+
+test('leaving the only value rule out keeps its card on the values step, with undo', async ({ page }) => {
+  await serveValueSupporterWithoutDefault(page)
+  await seed(page, [{ ruleId: MEDIA_CONTROL }])
+  await openReview(page, 1)
+  await settledReviewTotal(page)
+
+  await reviewRule(page, VALUE_SUPPORTER).getByRole('button', { name: 'Set a value' }).click()
+  const card = valueCard(page, VALUE_SUPPORTER)
+  await expect(card).toContainText('Needs a value')
+  await card.getByRole('button', { name: 'Leave this rule out of the download' }).click()
+
+  await expect(page.getByRole('heading', { name: "Set your organisation's values" })).toBeVisible()
+  await expect(card).toContainText('Left out')
+  await expect(page.getByTestId('values-count-needed')).toHaveText('0')
+  await expect(page.getByTestId('values-count-left-out')).toHaveText('1')
+
+  await card.getByRole('button', { name: 'Left out of the download (undo)' }).click()
+  await expect(card).toContainText('Needs a value')
+  await expect(page.getByTestId('values-count-needed')).toHaveText('1')
+})
+
+test('a run with nothing to generate says why the download is disabled', async ({ page }) => {
+  await seed(page, [{ ruleId: VALUE_SUPPORTER, odvValue: "12'" }])
+  await openReview(page, 1)
+
+  expect(await settledReviewTotal(page)).toBe(0)
+  await expect(downloadButton(page)).toBeDisabled()
+  await expect(page.getByTestId('nothing-to-download')).toHaveText(NOTHING_TO_DOWNLOAD)
+
+  await page.setViewportSize({ width: 375, height: 800 })
+  await expect(page.getByText(NOTHING_TO_DOWNLOAD).last()).toBeVisible()
 })
 
 test('supporting check choices survive an export and an import', async ({ page }) => {

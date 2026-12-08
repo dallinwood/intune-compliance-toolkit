@@ -59,18 +59,21 @@ export function FrameworkCardGrid({
               const ruleCount = ruleCountByBenchmark.get(card.benchmark) ?? 0
               const hasRules = ruleCount > 0
               const isChosen = chosenBenchmarks.includes(card.benchmark)
+              // A chosen card can drop to 0 rules (e.g. after turning related rules off); it must stay untickable.
+              const isClickable = hasRules || isChosen
               return (
                 <button
                   key={card.benchmark}
                   type="button"
                   aria-pressed={isChosen}
-                  aria-disabled={hasRules ? undefined : true}
+                  aria-disabled={isClickable ? undefined : true}
                   onClick={() => {
-                    if (hasRules) onToggle(card.benchmark)
+                    if (isClickable) onToggle(card.benchmark)
                   }}
                   className={cn(
                     'relative flex flex-col gap-1 rounded-lg border bg-panel p-3 pr-9 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
-                    hasRules ? 'cursor-pointer' : 'cursor-not-allowed opacity-60',
+                    isClickable ? 'cursor-pointer' : 'cursor-not-allowed',
+                    !hasRules && 'opacity-60',
                     isChosen ? 'border-primary bg-primary/10 ring-2 ring-primary hover:bg-primary/15' : 'border-border',
                     hasRules && !isChosen && 'hover:bg-muted',
                   )}

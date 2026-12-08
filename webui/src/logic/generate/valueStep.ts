@@ -1,5 +1,5 @@
 import type { Odv, Rule } from '../../types/library'
-import { canonicalOdvValue, effectiveOdvValue, odvSubstitutionMode, prepareOdvValue, validateOdvValue } from '../odv'
+import { canonicalOdvValue, odvSubstitutionMode, prepareOdvValue, resolveOdvValue } from '../odv'
 import type { OdvValues, OrgDefinedValue, RuleRef, SelectionMap } from '../selectionEntry'
 import type { RuleOverride } from './scope'
 
@@ -23,20 +23,49 @@ function ruleStatus(odvStatuses: readonly { status: OdvStatus }[]): OdvStatus {
   return 'default'
 }
 
+// The same decision the generator makes, so a rule the review flags as needing a value is
+// always needed here too: a missing or invalid value is needed, even when a default exists.
+function odvStatus(rule: Rule, odv: Odv, storedValues: OdvValues): OdvStatus {
+  const resolution = resolveOdvValue(rule, odv, storedValues)
+  if (resolution.kind !== 'usable') return 'needed'
+  return resolution.source === 'stored' ? 'set' : 'default'
+}
+
 function isSetByUser(rule: Rule, odv: Odv, storedValues: OdvValues): boolean {
-  const stored = Object.hasOwn(storedValues, odv.name) ? storedValues[odv.name] : null
-  return stored !== null && validateOdvValue(odv, stored, odvSubstitutionMode(rule, odv), rule.id) === null
+  return odvStatus(rule, odv, storedValues) === 'set'
 }
 
 export function valueRuleEntries(rules: readonly Rule[], selections: SelectionMap): ValueRuleEntry[] {
   return rules.map((rule) => {
     const storedValues = selections[rule.id]?.odvValues ?? {}
-    const odvStatuses = rule.odvs.map((odv): { name: string; status: OdvStatus } => {
-      if (isSetByUser(rule, odv, storedValues)) return { name: odv.name, status: 'set' }
-      return { name: odv.name, status: effectiveOdvValue(odv, null) === null ? 'needed' : 'default' }
-    })
+    const odvStatuses = rule.odvs.map((odv) => ({ name: odv.name, status: odvStatus(rule, odv, storedValues) }))
     return { ruleId: rule.id, status: ruleStatus(odvStatuses), odvStatuses }
   })
+}
+
+function isLeftOut(entry: ValueRuleEntry, ruleOverrides: Readonly<Record<string, RuleOverride>>): boolean {
+  return ruleOverrides[entry.ruleId] === 'exclude'
+}
+
+// Rules that still need a value and will be generated once they have one; a rule left out of the download needs nothing.
+export function neededEntries(entries: readonly ValueRuleEntry[], ruleOverrides: Readonly<Record<string, RuleOverride>>): ValueRuleEntry[] {
+  return entries.filter((entry) => entry.status === 'needed' && !isLeftOut(entry, ruleOverrides))
+}
+
+export interface ValueCounts {
+  needed: number
+  set: number
+  default: number
+  leftOut: number
+}
+
+export function valueCounts(entries: readonly ValueRuleEntry[], ruleOverrides: Readonly<Record<string, RuleOverride>>): ValueCounts {
+  const counts: ValueCounts = { needed: 0, set: 0, default: 0, leftOut: 0 }
+  for (const entry of entries) {
+    if (isLeftOut(entry, ruleOverrides)) counts.leftOut += 1
+    else counts[entry.status] += 1
+  }
+  return counts
 }
 
 export function defaultValuesFilter(entries: readonly ValueRuleEntry[]): 'needed' | 'all' {

@@ -54,6 +54,21 @@ describe('buildSupportingChecksMarkdown', () => {
     expect(markdown.endsWith('\n\n')).toBe(false)
   })
 
+  it('names a related hop as related, not as support', () => {
+    const relatedHop: MappingHop = { ...hop('mscp.os_example', 'asd_ism.ism-0843', 'mscp-to-ism'), step: 'related' }
+    const supportsHop = hop('asd_ism.ism-0843', 'asd_ism.ism-1234', 'ism-to-ism')
+    const markdown = buildSupportingChecksMarkdown(
+      [
+        { ...directEntry, supports: [{ controlId: 'asd_ism.ism-0843', path: [relatedHop] }] },
+        { ...throughEntry, supports: [{ controlId: 'asd_ism.ism-1234', path: [relatedHop, supportsHop] }] },
+      ],
+      [],
+      label,
+    )
+    expect(markdown).toContain('  - Is related to ism-0843 (mapping mscp-to-ism)')
+    expect(markdown).toContain('  - os_example -> is related to ism-0843 -> supports ism-1234 (mappings mscp-to-ism, ism-to-ism)')
+  })
+
   it('leaves out empty sections', () => {
     const markdown = buildSupportingChecksMarkdown([directEntry], [], label)
     expect(markdown).not.toContain('## Through other rules')

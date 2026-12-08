@@ -120,7 +120,7 @@ describe('resolveScope', () => {
   it('seeds automated rules carrying a chosen benchmark as primary', () => {
     const result = resolveScope(scopeInput(frameworkFixture()))
     const direct = scopedRule(result.primary, 'mscp.direct')
-    expect(direct).toMatchObject({ placement: 'primary', groupKey: 'e8_ml1', viaRelated: false, supports: [], outputs: ['compliance'], included: true })
+    expect(direct).toMatchObject({ placement: 'primary', groupKey: 'e8_ml1', viaRelated: false, isSeed: true, supports: [], outputs: ['compliance'], included: true })
   })
 
   it('groups a seed under the first chosen benchmark it carries', () => {
@@ -133,7 +133,7 @@ describe('resolveScope', () => {
     const result = resolveScope(scopeInput(frameworkFixture()))
     expect(result.manualAnchorIds).toEqual(['ism.anchor', 'ism.deep_anchor'])
     const supporter = scopedRule(result.primary, 'mscp.supporter')
-    expect(supporter).toMatchObject({ placement: 'primary', groupKey: 'e8_ml1', viaRelated: false, included: true })
+    expect(supporter).toMatchObject({ placement: 'primary', groupKey: 'e8_ml1', viaRelated: false, isSeed: false, included: true })
     expect(supporter.supports).toHaveLength(1)
     expect(supporter.supports[0].controlId).toBe('ism.anchor')
     expect(supporter.supports[0].path.map((hop) => [hop.fromRuleId, hop.step, hop.toRuleId])).toEqual([['mscp.supporter', 'supports', 'ism.anchor']])
@@ -143,7 +143,7 @@ describe('resolveScope', () => {
   it('groups deeper supporters under the linking framework', () => {
     const result = resolveScope(scopeInput(frameworkFixture()))
     const deep = scopedRule(result.linked, 'mscp.deep')
-    expect(deep).toMatchObject({ placement: 'linked', groupKey: 'nist_800_53', viaRelated: false, included: true })
+    expect(deep).toMatchObject({ placement: 'linked', groupKey: 'nist_800_53', viaRelated: false, isSeed: false, included: true })
     expect(deep.supports[0].controlId).toBe('ism.deep_anchor')
     expect(deep.supports[0].path.map((hop) => [hop.fromRuleId, hop.toRuleId])).toEqual([
       ['mscp.deep', 'nist_800_53.control'],

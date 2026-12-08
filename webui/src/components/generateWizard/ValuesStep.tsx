@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import type { FetchedRule } from '../../hooks/useFetchedRules'
 import type { RuleOverride, ScopedRule } from '../../logic/generate/scope'
-import { benchmarkFill, defaultValuesFilter, type BenchmarkFillEntry, type ValueRuleEntry } from '../../logic/generate/valueStep'
+import { benchmarkFill, defaultValuesFilter, neededEntries as neededEntriesOf, valueCounts, type BenchmarkFillEntry, type ValueCounts, type ValueRuleEntry } from '../../logic/generate/valueStep'
 import { displayWithOdvs, usableOdvValues } from '../../logic/odv'
 import { upstreamRuleId } from '../../logic/ruleDisplay'
 import type { SelectionMap } from '../../logic/selectionEntry'
@@ -59,22 +59,21 @@ function FilterChoice({ value, title, description, count, isAmber, isChosen }: F
   )
 }
 
-function ValuesSummaryPanel({ entries, neededCount }: { entries: readonly ValueRuleEntry[]; neededCount: number }) {
-  const setCount = entries.filter((entry) => entry.status === 'set').length
-  const defaultCount = entries.length - setCount - neededCount
-  const total = Math.max(entries.length, 1)
+function ValuesSummaryPanel({ counts }: { counts: ValueCounts }) {
+  const total = Math.max(counts.default + counts.set + counts.needed + counts.leftOut, 1)
   const lines = [
-    { label: 'Using a default', count: defaultCount, testId: 'values-count-default' },
-    { label: 'Set by you', count: setCount, testId: 'values-count-set' },
-    { label: 'Still needed', count: neededCount, testId: 'values-count-needed' },
+    { label: 'Using a default', count: counts.default, testId: 'values-count-default' },
+    { label: 'Set by you', count: counts.set, testId: 'values-count-set' },
+    { label: 'Still needed', count: counts.needed, testId: 'values-count-needed' },
+    ...(counts.leftOut > 0 ? [{ label: 'Left out', count: counts.leftOut, testId: 'values-count-left-out' }] : []),
   ]
   return (
     <aside aria-label="Values summary" className="space-y-3 rounded-lg border border-border bg-panel p-4">
       <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Values</h3>
       <div className="flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-        <div className="bg-success-foreground" style={{ width: `${(defaultCount / total) * 100}%` }} />
-        <div className="bg-primary" style={{ width: `${(setCount / total) * 100}%` }} />
-        <div className="bg-warning-border" style={{ width: `${(neededCount / total) * 100}%` }} />
+        <div className="bg-success-foreground" style={{ width: `${(counts.default / total) * 100}%` }} />
+        <div className="bg-primary" style={{ width: `${(counts.set / total) * 100}%` }} />
+        <div className="bg-warning-border" style={{ width: `${(counts.needed / total) * 100}%` }} />
       </div>
       <div className="space-y-1.5">
         {lines.map((line) => (
@@ -101,8 +100,9 @@ export function ValuesStep(props: ValuesStepProps) {
   const [everNeededRuleIds, setEverNeededRuleIds] = useState<ReadonlySet<string>>(new Set())
 
   const isLeftOut = (ruleId: string) => ruleOverrides[ruleId] === 'exclude'
-  const isStillNeeded = (entry: ValueRuleEntry) => entry.status === 'needed' && !isLeftOut(entry.ruleId)
-  const neededEntries = entries.filter(isStillNeeded)
+  const neededEntries = neededEntriesOf(entries, ruleOverrides)
+  const neededRuleIds = new Set(neededEntries.map((entry) => entry.ruleId))
+  const isStillNeeded = (entry: ValueRuleEntry) => neededRuleIds.has(entry.ruleId)
 
   const newlyNeeded = neededEntries.filter((entry) => !everNeededRuleIds.has(entry.ruleId))
   if (newlyNeeded.length > 0) setEverNeededRuleIds(new Set([...everNeededRuleIds, ...newlyNeeded.map((entry) => entry.ruleId)]))
@@ -209,7 +209,7 @@ export function ValuesStep(props: ValuesStepProps) {
           </ul>
         </div>
         <div className="lg:sticky lg:top-0 lg:self-start">
-          <ValuesSummaryPanel entries={entries} neededCount={neededEntries.length} />
+          <ValuesSummaryPanel counts={valueCounts(entries, ruleOverrides)} />
         </div>
       </div>
     </section>

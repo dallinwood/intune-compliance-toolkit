@@ -96,6 +96,8 @@ function NotGeneratedPanel({ title, description, children }: { title: string; de
   )
 }
 
+const NOTHING_TO_DOWNLOAD_REASON = 'Nothing to download: every rule is unticked or still needs a value.'
+
 export function ReviewStep(props: ReviewStepProps) {
   const { scope, outputs, platform, mode, benchmarks, ruleOverrides, benchmarkLabels, sources, coveredVersions, hasValueStep } = props
   const { rowsById } = useRuleMappings()
@@ -187,8 +189,9 @@ export function ReviewStep(props: ReviewStepProps) {
     removed: scopedRules.filter((scopedRule) => !scopedRule.included).length,
     frameworkCount: new Set(countedRules.map((scopedRule) => scopedRule.groupKey)).size,
   }
+  const hasNothingToDownload = plan !== null && plan.ruleCount === 0 && plan.manual.length === 0
   const downloadAction = {
-    disabled: plan === null || (plan.ruleCount === 0 && plan.manual.length === 0),
+    disabled: plan === null || hasNothingToDownload,
     onClick: () => {
       if (plan !== null) saveZip(downloadFiles(plan, context))
     },
@@ -326,6 +329,7 @@ export function ReviewStep(props: ReviewStepProps) {
                 }
                 checksLine={<ChecksStatusLine checks={checks} pending={releaseChecks === null} onSetValues={rowProps.onChangeValues} />}
                 download={downloadAction}
+                nothingToDownloadReason={hasNothingToDownload ? NOTHING_TO_DOWNLOAD_REASON : null}
                 notes={notes}
               />
             </div>
@@ -339,7 +343,7 @@ export function ReviewStep(props: ReviewStepProps) {
             Back
           </Button>
         }
-        hint={<span className="lg:hidden">{`${pluralize(totals.total, 'rule', 'rules')} ready`}</span>}
+        hint={<span className="lg:hidden">{hasNothingToDownload ? NOTHING_TO_DOWNLOAD_REASON : `${pluralize(totals.total, 'rule', 'rules')} ready`}</span>}
         primary={{ label: 'Download (.zip)', ...downloadAction, className: 'lg:hidden' }}
       />
     </>

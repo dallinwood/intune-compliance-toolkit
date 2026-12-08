@@ -81,9 +81,14 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
   const keepsPlatform = outputs.length === 0 || (choices.platform !== null && isPlatformSupported(choices.platform, outputs))
   const platform = keepsPlatform ? choices.platform : null
   const benchmarks = choices.benchmarks.filter((benchmark) => context.offeredBenchmarks.has(benchmark))
-  const disabledLinkedGroups = choices.disabledLinkedGroups.filter((groupKey) => context.linkedGroupKeys.has(groupKey))
+  // With no output chosen no rule is generatable, so the scope is empty; pruning against it would wipe
+  // the user's framework switches and rule choices just for unticking the last output on the way to another.
+  const canPruneAgainstScope = outputs.length > 0
+  const disabledLinkedGroups = canPruneAgainstScope
+    ? choices.disabledLinkedGroups.filter((groupKey) => context.linkedGroupKeys.has(groupKey))
+    : choices.disabledLinkedGroups
   const overrideEntries = Object.entries(choices.ruleOverrides)
-  const keptOverrideEntries = overrideEntries.filter(([ruleId]) => context.scopeRuleIds.has(ruleId))
+  const keptOverrideEntries = canPruneAgainstScope ? overrideEntries.filter(([ruleId]) => context.scopeRuleIds.has(ruleId)) : overrideEntries
   const mode = choices.mode === 'selected' && context.selectedCount === 0 ? 'frameworks' : choices.mode
 
   const unchanged =

@@ -16,6 +16,7 @@ import {
   ODV_RULE_VALUE_CHECKS,
   ODV_VARIABLE_ALLOWLIST,
   prepareOdvValue,
+  resolveOdvValue,
   substituteOdvs,
   substituteOdvsInJson,
   usableOdvValues,
@@ -596,6 +597,30 @@ describe('usableOdvValues', () => {
 
   it('is empty for a rule without ODVs', () => {
     expect(usableOdvValues(ruleWithOdvs([]), { value: 12 })).toEqual({})
+  })
+})
+
+describe('resolveOdvValue', () => {
+  const lengthOdv = odv({ name: 'length', recommended: 6, validation: { min: 1 } })
+  const rule = ruleWithOdvs([lengthOdv])
+
+  it('is usable from the stored value, or from the recommended value when nothing is stored', () => {
+    expect(resolveOdvValue(rule, lengthOdv, { length: 12 })).toEqual({ kind: 'usable', value: 12, source: 'stored' })
+    expect(resolveOdvValue(rule, lengthOdv, {})).toEqual({ kind: 'usable', value: 6, source: 'recommended' })
+  })
+
+  it('is invalid for an invalid stored value instead of falling back to the recommended one', () => {
+    expect(resolveOdvValue(rule, lengthOdv, { length: "12'" }).kind).toBe('invalid')
+  })
+
+  it('is invalid when the recommended value itself fails validation', () => {
+    const badDefault = odv({ name: 'length', recommended: 0, validation: { min: 1 } })
+    expect(resolveOdvValue(ruleWithOdvs([badDefault]), badDefault, {}).kind).toBe('invalid')
+  })
+
+  it('is missing with neither a stored nor a recommended value', () => {
+    const noDefault = odv({ name: 'length', recommended: null as unknown as number })
+    expect(resolveOdvValue(ruleWithOdvs([noDefault]), noDefault, {})).toEqual({ kind: 'missing' })
   })
 })
 

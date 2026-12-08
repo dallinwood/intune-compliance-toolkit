@@ -26,6 +26,8 @@ export interface ReviewSidePanelProps {
   showsMacosComplianceGuide: boolean
   checksLine: ReactNode
   download: { disabled: boolean; onClick: () => void }
+  // Why the download is disabled once the rules have loaded; null while there is something to download.
+  nothingToDownloadReason: string | null
   notes: readonly ReactNode[]
 }
 
@@ -59,7 +61,7 @@ function LegendLine({ colourClass, label, count }: { colourClass: string; label:
 }
 
 export function ReviewSidePanel(props: ReviewSidePanelProps) {
-  const { totals, loading, yourFrameworksLabel, outputCounts, showsMacosComplianceGuide, checksLine, download, notes } = props
+  const { totals, loading, yourFrameworksLabel, outputCounts, showsMacosComplianceGuide, checksLine, download, nothingToDownloadReason, notes } = props
   const barTotal = Math.max(totals.fromYourFrameworks + totals.fromLinkedFrameworks + totals.removed, 1)
   const segments = [
     { colourClass: 'bg-primary', count: totals.fromYourFrameworks },
@@ -112,6 +114,11 @@ export function ReviewSidePanel(props: ReviewSidePanelProps) {
         <Download aria-hidden="true" />
         Download (.zip)
       </Button>
+      {nothingToDownloadReason !== null && (
+        <p data-testid="nothing-to-download" className="text-sm text-muted-foreground">
+          {nothingToDownloadReason}
+        </p>
+      )}
       {notes.length > 0 && (
         <ul className="space-y-2 text-xs text-muted-foreground">
           {notes.map((note, position) => (

@@ -52,6 +52,22 @@ describe('wizard state', () => {
     expect(after.platform).toBe('windows')
   })
 
+  it('keeps linked-framework switches and rule overrides while no output is chosen', () => {
+    const before = choices({
+      outputs: [],
+      platform: 'macos',
+      ruleOverrides: { 'mscp.supporter': 'exclude' },
+      disabledLinkedGroups: ['nist_800_53'],
+    })
+    const emptyScope = context({ scopeRuleIds: new Set(), linkedGroupKeys: new Set() })
+
+    const after = normalizeChoices(before, emptyScope)
+
+    expect(after.ruleOverrides).toEqual({ 'mscp.supporter': 'exclude' })
+    expect(after.disabledLinkedGroups).toEqual(['nist_800_53'])
+    expect(after).toBe(before)
+  })
+
   it('drops outputs that have no generator', () => {
     const after = normalizeChoices(choices({ outputs: ['remediation', 'compliance'] }), context())
     expect(after.outputs).toEqual(['compliance'])

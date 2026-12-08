@@ -132,7 +132,11 @@ export function pruneSupportingCheckChoices(choices: SupportingCheckChoices, off
   return { ...choices, overrides: Object.fromEntries(keptOverrides) }
 }
 
-// "a -> supports b -> supports c"
+export function hopVerb(hop: MappingHop): string {
+  return hop.step === 'related' ? 'is related to' : 'supports'
+}
+
+// "a -> supports b -> supports c", or "a -> is related to b -> supports c" through a related hop.
 export function chainText(path: readonly MappingHop[], ruleLabel: (ruleId: string) => string): string {
-  return [ruleLabel(path[0].fromRuleId), ...path.map((hop) => `supports ${ruleLabel(hop.toRuleId)}`)].join(' -> ')
+  return [ruleLabel(path[0].fromRuleId), ...path.map((hop) => `${hopVerb(hop)} ${ruleLabel(hop.toRuleId)}`)].join(' -> ')
 }

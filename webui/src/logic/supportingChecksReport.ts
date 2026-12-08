@@ -2,7 +2,7 @@
 // Design: docs/plans/2026-11-12-supporting-checks-design.md, sections 7.2 and 7.3.
 
 import type { MappingHop } from './indirectMappings'
-import { chainText, type SupportedControlPath } from './supportingChecks'
+import { chainText, hopVerb, type SupportedControlPath } from './supportingChecks'
 
 export const SUPPORTING_CHECKS_FILE = 'supporting-checks.md'
 
@@ -17,9 +17,13 @@ function distinctMappingIds(path: readonly MappingHop[]): string[] {
   return [...new Set(path.map((hop) => hop.link.mapping))]
 }
 
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 function supportLine(supportedControl: SupportedControlPath, ruleLabel: (ruleId: string) => string): string {
   const { controlId, path } = supportedControl
-  if (path.length === 1) return `  - Supports ${ruleLabel(controlId)} (mapping ${path[0].link.mapping})`
+  if (path.length === 1) return `  - ${capitalized(hopVerb(path[0]))} ${ruleLabel(controlId)} (mapping ${path[0].link.mapping})`
   return `  - ${chainText(path, ruleLabel)} (mappings ${distinctMappingIds(path).join(', ')})`
 }
 

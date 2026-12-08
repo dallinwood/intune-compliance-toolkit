@@ -425,3 +425,22 @@ export function usableOdvValues(rule: Rule, stored: OdvValues): OdvValues {
   }
   return usable
 }
+
+export type OdvResolution =
+  | { kind: 'missing' }
+  | { kind: 'invalid'; reason: string }
+  | { kind: 'usable'; value: OrgDefinedValue; source: 'stored' | 'recommended' }
+
+// The one decision of whether a rule's value can be generated, shared by the
+// generator and the Generate wizard's values step so the two never disagree.
+// Unlike usableOdvValues, an invalid stored value is never quietly replaced
+// by the recommended one: the user has to fix or clear it.
+export function resolveOdvValue(rule: Rule, odv: Odv, storedValues: OdvValues): OdvResolution {
+  const stored = Object.hasOwn(storedValues, odv.name) ? storedValues[odv.name] : null
+  const effective = effectiveOdvValue(odv, stored)
+  if (effective === null) return { kind: 'missing' }
+  const canonical = canonicalOdvValue(odv, effective)
+  const invalidReason = validateOdvValue(odv, canonical, odvSubstitutionMode(rule, odv), rule.id)
+  if (invalidReason) return { kind: 'invalid', reason: invalidReason }
+  return { kind: 'usable', value: canonical, source: stored === null ? 'recommended' : 'stored' }
+}

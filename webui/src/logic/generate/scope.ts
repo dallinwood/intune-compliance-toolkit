@@ -4,10 +4,10 @@
 import type { RuleRow } from '../../types/rule-row'
 import { NO_TARGET_KEY } from '../applicability'
 import { compareText } from '../catalogIndex'
-import { cachedSupporterPaths, type MappingHop } from '../indirectMappings'
+import { cachedSupporterPaths } from '../indirectMappings'
 import type { MappedRule } from '../mappingIndex'
 import { upstreamRuleId } from '../ruleDisplay'
-import { reversedSupportPath, type SupportedControlPath } from '../supportingChecks'
+import { hopVerb, reversedSupportPath, type SupportedControlPath } from '../supportingChecks'
 import {
   GENERATE_OUTPUT_LABELS,
   isRowOnPlatform,
@@ -41,6 +41,9 @@ export interface ScopedRule {
   // A chosen benchmark or SELECTED_RULES_GROUP for primary rules; the linking framework's source name for linked rules.
   groupKey: string
   viaRelated: boolean
+  // Hand-picked, or carrying a chosen benchmark: in the run for its own sake, so never a supporting check,
+  // even when it also supports a manual anchor.
+  isSeed: boolean
   // Every manual anchor the rule supports, each by its shortest path (supporter -> anchor).
   supports: SupportedControlPath[]
   outputs: GenerateOutput[]
@@ -156,10 +159,6 @@ export function overrideForInclusion(scopedRule: ScopedRule, included: boolean, 
   return included ? 'include' : 'exclude'
 }
 
-function hopVerb(hop: MappingHop): string {
-  return hop.step === 'related' ? 'is related to' : 'supports'
-}
-
 // How a rule came into the run, e.g. "supports ism-0421" or "linked via ac-11, which supports ism-0421";
 // null for a rule that carries a chosen framework or was selected itself.
 export function scopedRuleRelation(scopedRule: ScopedRule): string | null {
@@ -266,6 +265,7 @@ export function resolveScope(input: ScopeInput): ScopeResult {
       placement: placement.placement,
       groupKey: placement.groupKey,
       viaRelated: placement.viaRelated,
+      isSeed: placement.pathLength === 0,
       supports,
       outputs: generatableOutputs(row),
       included: isIncluded(ruleId, placement, input),

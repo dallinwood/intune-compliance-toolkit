@@ -83,6 +83,24 @@ test.describe('step 2', () => {
     }).toPass()
   })
 
+  // E4EIT reaches macOS rules only through related links, so its card drops to 0 when they are turned off.
+  test('a chosen framework card that drops to 0 rules can still be unticked', async ({ page }) => {
+    await openCoverStep(page)
+    await page.getByRole('button', { name: 'macOS', exact: true }).click()
+    await page.getByRole('radio', { name: /Also follow related rules/ }).click()
+    const userDevicesCard = page.getByRole('button', { name: /E4EIT User devices/ })
+    await expect(userDevicesCard).toContainText(/about \d+ rules/, { timeout: 30_000 })
+    await userDevicesCard.click()
+    await expect(userDevicesCard).toHaveAttribute('aria-pressed', 'true')
+
+    await page.getByRole('radio', { name: /Supported rules only/ }).click()
+    await expect(userDevicesCard).toContainText('No macOS rules mapped yet')
+    await expect(userDevicesCard).not.toHaveAttribute('aria-disabled', 'true')
+    await userDevicesCard.click()
+    await expect(userDevicesCard).toHaveAttribute('aria-pressed', 'false')
+    await expect(userDevicesCard).toHaveAttribute('aria-disabled', 'true')
+  })
+
   test('selected mode is disabled with nothing selected', async ({ page }) => {
     await openCoverStep(page)
 

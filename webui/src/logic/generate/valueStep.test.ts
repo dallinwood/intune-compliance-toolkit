@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SelectionMap } from '../selectionEntry'
 import type { Odv } from '../../types/library'
 import { inlineRule } from '../testRuleFixtures'
-import { benchmarkFill, defaultValuesFilter, valueRuleEntries } from './valueStep'
+import { benchmarkFill, defaultValuesFilter, neededEntries, valueCounts, valueRuleEntries } from './valueStep'
 
 function numberOdv(overrides: Partial<Odv> = {}): Odv {
   return {
@@ -62,6 +62,37 @@ describe('valueRuleEntries', () => {
 
     expect(entry.status).toBe('needed')
     expect(entry.odvStatuses.map((odvStatus) => odvStatus.status)).toEqual(['default', 'needed'])
+  })
+})
+
+describe('valueRuleEntries agrees with the generator', () => {
+  it('treats an invalid stored value as needed even when a default exists', () => {
+    const rule = ruleWith('bad_stored_with_default', numberOdv({ recommended: 6 }))
+
+    expect(valueRuleEntries([rule], storedValue(rule.id, "12'"))[0].status).toBe('needed')
+  })
+
+  it('treats a default that fails validation as needed', () => {
+    const rule = ruleWith('bad_default', numberOdv({ recommended: 5000 }))
+
+    expect(valueRuleEntries([rule], {})[0].status).toBe('needed')
+  })
+})
+
+describe('neededEntries and valueCounts', () => {
+  const needed = { ruleId: 'needed', status: 'needed' as const, odvStatuses: [] }
+  const leftOutNeeded = { ruleId: 'left_out', status: 'needed' as const, odvStatuses: [] }
+  const set = { ruleId: 'set', status: 'set' as const, odvStatuses: [] }
+  const settledDefault = { ruleId: 'default', status: 'default' as const, odvStatuses: [] }
+  const entries = [needed, leftOutNeeded, set, settledDefault]
+  const overrides = { left_out: 'exclude' as const }
+
+  it('lists only needed rules that are not left out', () => {
+    expect(neededEntries(entries, overrides)).toEqual([needed])
+  })
+
+  it('counts a left-out rule as left out, not as needed or default', () => {
+    expect(valueCounts(entries, overrides)).toEqual({ needed: 1, set: 1, default: 1, leftOut: 1 })
   })
 })
 
