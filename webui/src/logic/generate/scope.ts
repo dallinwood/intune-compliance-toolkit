@@ -8,7 +8,6 @@ import type { MappedRule } from '../mappingIndex'
 import { reversedSupportPath, type SupportedControlPath } from '../supportingChecks'
 import {
   GENERATE_OUTPUT_LABELS,
-  GENERATE_PLATFORMS,
   isRowOnPlatform,
   platformById,
   type GenerateOutput,
@@ -96,8 +95,10 @@ function cannotGenerateReason(outputs: readonly GenerateOutput[], platform: Gene
   return `No generator for ${joinedAsList(outputLabels)} on ${platform.label} yet`
 }
 
-function isOnAnotherGeneratePlatform(row: RuleRow, platform: GeneratePlatform): boolean {
-  return GENERATE_PLATFORMS.some((candidate) => candidate.id !== platform.id && isRowOnPlatform(row, candidate))
+// Framework controls (ISM, Essential Eight, NIST) have no target; a manual rule written for another
+// operating system cannot be met by this platform's checks.
+function isAnchorOnPlatform(row: RuleRow, platform: GeneratePlatform): boolean {
+  return row.targetKeys.length === 0 || isRowOnPlatform(row, platform)
 }
 
 function seedRows(input: ScopeInput): RuleRow[] {
@@ -145,7 +146,12 @@ function isIncluded(ruleId: string, placement: Placement, input: ScopeInput): bo
 function linkedGroupsOf(linked: readonly ScopedRule[], input: ScopeInput): LinkedGroup[] {
   const rulesByGroup = new Map<string, ScopedRule[]>()
   for (const scopedRule of linked) {
-    rulesByGroup.set(scopedRule.groupKey, [...(rulesByGroup.get(scopedRule.groupKey) ?? []), scopedRule])
+    let groupRules = rulesByGroup.get(scopedRule.groupKey)
+    if (groupRules === undefined) {
+      groupRules = []
+      rulesByGroup.set(scopedRule.groupKey, groupRules)
+    }
+    groupRules.push(scopedRule)
   }
   return [...rulesByGroup]
     .sort(([leftKey], [rightKey]) => compareText(leftKey, rightKey))
@@ -174,10 +180,12 @@ export function resolveScope(input: ScopeInput): ScopeResult {
   const isGeneratableSupporter = (row: RuleRow): boolean =>
     isRowOnPlatform(row, platform) && row.assessment.status === 'automated' && generatableOutputs(row).length > 0
 
-  const bestPlacementByRule = new Map<string, Placement>()
-  const offerPlacement = (ruleId: string, placement: Placement) => {
-    const current = bestPlacementByRule.get(ruleId)
-    if (current === undefined || comparePlacements(placement, current, input.benchmarks) < 0) bestPlacementByRule.set(ruleId, placement)
+  const bestPlacementByRule = new Map<string, { row: RuleRow; placement: Placement }>()
+  const offerPlacement = (row: RuleRow, placement: Placement) => {
+    const current = bestPlacementByRule.get(row.ref.id)
+    if (current === undefined || comparePlacements(placement, current.placement, input.benchmarks) < 0) {
+      bestPlacementByRule.set(row.ref.id, { row, placement })
+    }
   }
 
   const anchors: { ruleId: string; groupKey: string }[] = []
@@ -186,7 +194,7 @@ export function resolveScope(input: ScopeInput): ScopeResult {
     const ruleId = row.ref.id
     const groupKey = seedGroupKey(row, input)
     if (row.assessment.status === 'manual') {
-      if (!isOnAnotherGeneratePlatform(row, platform)) anchors.push({ ruleId, groupKey })
+      if (isAnchorOnPlatform(row, platform)) anchors.push({ ruleId, groupKey })
       continue
     }
     if (!isRowOnPlatform(row, platform)) continue
@@ -194,7 +202,7 @@ export function resolveScope(input: ScopeInput): ScopeResult {
       cannotGenerate.push({ ruleId, reason: cannotGenerateReason(input.outputs, platform) })
       continue
     }
-    offerPlacement(ruleId, { placement: 'primary', groupKey, viaRelated: false, pathLength: 0 })
+    offerPlacement(row, { placement: 'primary', groupKey, viaRelated: false, pathLength: 0 })
   }
 
   const supportsByRule = new Map<string, SupportedControlPath[]>()
@@ -202,21 +210,25 @@ export function resolveScope(input: ScopeInput): ScopeResult {
     for (const supporter of cachedSupporterPaths(anchor.ruleId, input.byRule, input.followRelated)) {
       const supporterRow = input.rowsById.get(supporter.ruleId)
       if (supporterRow === undefined || !isGeneratableSupporter(supporterRow)) continue
-      const supported: SupportedControlPath = { controlId: anchor.ruleId, path: reversedSupportPath(supporter.path) }
-      supportsByRule.set(supporter.ruleId, [...(supportsByRule.get(supporter.ruleId) ?? []), supported])
       const isDirect = supporter.path.length === 1
       const linkingRow = input.rowsById.get(supporter.path[0].toRuleId)
-      offerPlacement(supporter.ruleId, {
+      if (linkingRow === undefined) continue
+      let supportedControls = supportsByRule.get(supporter.ruleId)
+      if (supportedControls === undefined) {
+        supportedControls = []
+        supportsByRule.set(supporter.ruleId, supportedControls)
+      }
+      supportedControls.push({ controlId: anchor.ruleId, path: reversedSupportPath(supporter.path) })
+      offerPlacement(supporterRow, {
         placement: isDirect ? 'primary' : 'linked',
-        groupKey: isDirect ? anchor.groupKey : (linkingRow?.sourceName ?? supporter.path[0].toRuleId),
+        groupKey: isDirect ? anchor.groupKey : linkingRow.sourceName,
         viaRelated: supporter.viaRelated,
         pathLength: supporter.path.length,
       })
     }
   }
 
-  const scopedRules = [...bestPlacementByRule].map(([ruleId, placement]): ScopedRule => {
-    const row = input.rowsById.get(ruleId) as RuleRow
+  const scopedRules = [...bestPlacementByRule].map(([ruleId, { row, placement }]): ScopedRule => {
     const supports = [...(supportsByRule.get(ruleId) ?? [])].sort((left, right) => compareText(left.controlId, right.controlId))
     return {
       ruleId,

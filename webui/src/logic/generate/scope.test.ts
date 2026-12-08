@@ -32,13 +32,14 @@ interface RowOptions {
   status: 'automated' | 'manual'
   benchmarks?: string[]
   checkTypes?: string[]
+  targetKeys?: string[]
 }
 
 function row(ruleId: string, options: RowOptions): RuleRow {
   return {
     ref: { id: ruleId, path: `${ruleId}.json` },
     title: ruleId,
-    targetKeys: [],
+    targetKeys: options.targetKeys ?? [],
     section: 's',
     sectionPath: ['s'],
     sourceName: ruleId.slice(0, ruleId.indexOf('.')),
@@ -94,8 +95,8 @@ function frameworkFixture() {
     row('ism.anchor', { status: 'manual', benchmarks: ['e8_ml1'] }),
     row('ism.deep_anchor', { status: 'manual', benchmarks: ['e8_ml1'] }),
     row('nist_800_53.control', { status: 'manual' }),
-    row('lockdown_cis_windows11.windows_check', { status: 'automated', benchmarks: ['e8_ml1'], checkTypes: ['powershell'] }),
-    row('lockdown_cis_windows11.windows_manual', { status: 'manual', benchmarks: ['e8_ml1'] }),
+    row('lockdown_cis_windows11.windows_check', { status: 'automated', benchmarks: ['e8_ml1'], checkTypes: ['powershell'], targetKeys: ['Windows'] }),
+    row('lockdown_cis_windows11.windows_manual', { status: 'manual', benchmarks: ['e8_ml1'], targetKeys: ['Windows'] }),
   ])
   const byRule: ByRule = new Map()
   supports(byRule, 'mscp.supporter', 'ism.anchor')
@@ -214,6 +215,26 @@ describe('resolveScope', () => {
       ...result.cannotGenerate.map((unsupported) => unsupported.ruleId),
     ]
     expect(everyRuleId.filter((ruleId) => ruleId.startsWith('lockdown_cis_windows11.'))).toEqual([])
+  })
+
+  it('anchors only manual seeds without a target or on the chosen platform', () => {
+    const { rowsById, byRule } = frameworkFixture()
+    rowsById.set('cac_cis_rhel9.linux_manual', row('cac_cis_rhel9.linux_manual', { status: 'manual', benchmarks: ['e8_ml1'], targetKeys: ['Linux'] }))
+    rowsById.set('mscp.linux_supporter', row('mscp.linux_supporter', { status: 'automated' }))
+    supports(byRule, 'mscp.linux_supporter', 'cac_cis_rhel9.linux_manual')
+    rowsById.set('mscp.manual_on_platform', row('mscp.manual_on_platform', { status: 'manual', benchmarks: ['e8_ml1'], targetKeys: ['macOS'] }))
+
+    const result = resolveScope(scopeInput({ rowsById, byRule }))
+    expect(result.manualAnchorIds).toEqual(['ism.anchor', 'ism.deep_anchor', 'mscp.manual_on_platform'])
+    expect(ruleIds([...result.primary, ...result.linked])).not.toContain('mscp.linux_supporter')
+  })
+
+  it('skips a deeper supporter whose linking rule is missing from the rows', () => {
+    const { rowsById, byRule } = frameworkFixture()
+    rowsById.delete('nist_800_53.control')
+    const result = resolveScope(scopeInput({ rowsById, byRule }))
+    expect(ruleIds(result.linked)).toEqual([])
+    expect(result.linkedGroups).toEqual([])
   })
 
   it('selected mode uses the selection as seeds', () => {
