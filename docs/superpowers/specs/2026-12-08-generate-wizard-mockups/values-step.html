@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Generate - Set values step</title>
+<style>
+  :root {
+    --p: #1f7a99; --p-dark: #165a72; --tint: #e8f4f8; --tint2: #d3eaf2;
+    --fg: #18181b; --mut: #71717a; --bd: #e4e4e7; --soft: #f4f4f5; --bg: #ffffff; --page: #f6f7f8;
+    --amber: #b45309; --amber-bg: #fef6e7; --green: #15803d; --green-bg: #eaf7ee; --red: #b91c1c; --red-bg: #fdecec;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: #e9ebee; padding: 28px 20px 60px; }
+  .intro { max-width: 1120px; margin: 0 auto 18px; }
+  .intro h1 { font-size: 22px; margin: 0 0 4px; }
+  .intro p { margin: 0; color: var(--mut); }
+  .screen-label { max-width: 1120px; margin: 30px auto 10px; font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--p-dark); }
+  .screen-label span { color: var(--mut); font-weight: 500; text-transform: none; letter-spacing: 0; margin-left: 8px; }
+  .browser { max-width: 1120px; margin: 0 auto; background: var(--page); border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.12); border: 1px solid #d4d4d8; }
+  .appbar { display: flex; align-items: center; gap: 22px; background: var(--bg); padding: 10px 22px; border-bottom: 1px solid var(--bd); }
+  .appbar .logo { font-weight: 700; }
+  .appbar .nav span { margin-right: 18px; color: var(--mut); }
+  .appbar .nav .act { color: var(--fg); font-weight: 600; border-bottom: 2px solid var(--p); padding-bottom: 10px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; background: var(--p); color: #fff; border-radius: 8px; padding: 8px 16px; font-weight: 600; border: none; font-size: 14px; }
+  .btn.lg { padding: 11px 22px; font-size: 15px; }
+  .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--bd); font-weight: 500; }
+  .btn.sm { padding: 5px 11px; font-size: 13px; }
+  .wizard-head { background: var(--bg); border-bottom: 1px solid var(--bd); padding: 18px 36px 0; }
+  .crumbs { color: var(--mut); font-size: 13px; }
+  .progress { display: flex; margin-top: 14px; }
+  .progress .st { flex: 1; display: flex; align-items: center; gap: 10px; padding: 12px 0 14px; border-bottom: 3px solid var(--soft); color: var(--mut); }
+  .progress .st .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); font-weight: 700; font-size: 13px; }
+  .progress .st.done { border-color: var(--tint2); color: var(--fg); }
+  .progress .st.done .n { background: var(--tint2); color: var(--p-dark); }
+  .progress .st.cur { border-color: var(--p); color: var(--fg); font-weight: 600; }
+  .progress .st.cur .n { background: var(--p); color: #fff; }
+  .progress .st .new { font-size: 10.5px; font-weight: 700; background: var(--amber-bg); color: var(--amber); border-radius: 4px; padding: 1px 6px; }
+  .body { padding: 30px 36px 30px; }
+  .body h2 { font-size: 24px; margin: 0 0 4px; letter-spacing: -.01em; }
+  .body .lead { color: var(--mut); margin: 0 0 20px; font-size: 15px; }
+  .footer-bar { display: flex; align-items: center; justify-content: space-between; background: var(--bg); border-top: 1px solid var(--bd); padding: 14px 36px; }
+  .footer-bar .hint { color: var(--mut); }
+  .footer-bar .hint b { color: var(--fg); }
+
+  .choose { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 22px; }
+  .opt { background: var(--bg); border: 1.5px solid var(--bd); border-radius: 12px; padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; }
+  .opt.on { border-color: var(--p); box-shadow: 0 0 0 4px var(--tint); }
+  .radio { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #a1a1aa; flex: none; margin-top: 2px; position: relative; }
+  .opt.on .radio { border-color: var(--p); }
+  .opt.on .radio::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--p); }
+  .opt b { display: block; font-size: 15px; }
+  .opt small { color: var(--mut); font-size: 13px; }
+  .count { margin-left: auto; font-weight: 800; font-size: 20px; color: var(--p-dark); }
+  .opt .count.amber { color: var(--amber); }
+
+  .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .toolbar .search { flex: 1; background: var(--bg); border: 1px solid var(--bd); border-radius: 10px; padding: 9px 14px; color: #a1a1aa; }
+  .toolbar .bulk { color: var(--mut); font-size: 13px; }
+
+  .vcard { background: var(--bg); border: 1px solid var(--bd); border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; }
+  .vcard.need { border-left: 4px solid var(--amber); }
+  .vcard.ok { border-left: 4px solid var(--green); }
+  .vtop { display: flex; align-items: flex-start; gap: 12px; }
+  .vtop .t { font-weight: 700; font-size: 15px; }
+  .vtop .s { color: var(--mut); font-size: 12.5px; }
+  .vtop .st { margin-left: auto; font-size: 12px; font-weight: 600; border-radius: 6px; padding: 2px 9px; white-space: nowrap; }
+  .st.need { background: var(--amber-bg); color: var(--amber); }
+  .st.ok { background: var(--green-bg); color: var(--green); }
+  .vbody { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; margin-top: 12px; align-items: start; }
+  .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+  .field .desc { color: var(--mut); font-size: 12.5px; margin-bottom: 7px; }
+  .input { display: flex; align-items: center; border: 1.5px solid var(--bd); border-radius: 9px; background: #fff; overflow: hidden; }
+  .input .v { padding: 8px 12px; flex: 1; font-size: 14px; }
+  .input .v.ph { color: #a1a1aa; }
+  .input .u { padding: 8px 12px; background: var(--soft); color: var(--mut); font-size: 13px; border-left: 1px solid var(--bd); }
+  .input.focus { border-color: var(--p); box-shadow: 0 0 0 3px var(--tint); }
+  .input.err { border-color: var(--red); }
+  .help { font-size: 12px; color: var(--mut); margin-top: 5px; }
+  .help.err { color: var(--red); }
+  .sugg .lab { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--mut); font-weight: 700; margin-bottom: 6px; }
+  .sugg .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sc { border: 1px solid var(--bd); background: #fff; border-radius: 8px; padding: 5px 10px; font-size: 13px; }
+  .sc b { font-weight: 700; }
+  .sc small { color: var(--mut); margin-left: 4px; }
+  .sc.match { border-color: var(--p); background: var(--tint); color: var(--p-dark); }
+  .select { border: 1.5px solid var(--bd); border-radius: 9px; padding: 8px 12px; background: #fff; display: flex; justify-content: space-between; }
+  .collapsed { display: flex; align-items: center; gap: 12px; }
+  .collapsed .val { margin-left: auto; font-family: ui-monospace, monospace; font-size: 13px; background: var(--soft); border-radius: 6px; padding: 2px 8px; }
+  .collapsed .edit { color: var(--p); font-weight: 500; font-size: 13px; }
+
+  .side { background: var(--bg); border: 1px solid var(--bd); border-radius: 14px; padding: 18px; position: sticky; top: 10px; }
+  .side h4 { margin: 0 0 10px; }
+  .meter { height: 8px; border-radius: 999px; background: var(--soft); overflow: hidden; display: flex; margin: 8px 0 12px; }
+  .meter i { height: 100%; display: block; }
+  .li { display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--soft); font-size: 13px; }
+  .li span:first-child { color: var(--mut); }
+  .note { font-size: 12.5px; color: var(--mut); background: var(--soft); border-radius: 8px; padding: 9px 11px; margin-top: 12px; }
+  .layout { display: grid; grid-template-columns: 1fr 290px; gap: 22px; align-items: start; }
+  .callout { max-width: 1120px; margin: 14px auto 0; background: #fff; border-left: 4px solid var(--p); border-radius: 8px; padding: 12px 16px; font-size: 13.5px; color: #3f3f46; }
+  .callout ul { margin: 6px 0 0 18px; padding: 0; }
+</style>
+</head>
+<body>
+
+<div class="intro">
+  <h1>Set values: an extra step that only appears when it's needed</h1>
+  <p>Same run as before: Compliance policies for macOS, covering Essential Eight ML1 + linked frameworks. 14 of the loaded rules take an organisation value, and 3 have no default.</p>
+</div>
+
+<div class="screen-label">Step 3 of 4 <span>Set values (only shown when loaded rules take values)</span></div>
+<div class="browser">
+  <div class="appbar"><span class="logo">Intune Compliance Toolkit</span><span class="nav"><span>Frameworks</span><span>Licences</span><span>Products</span><span class="act">Generate</span></span></div>
+  <div class="wizard-head">
+    <div class="crumbs">Generate</div>
+    <div class="progress">
+      <div class="st done"><span class="n">✓</span>What to create</div>
+      <div class="st done"><span class="n">✓</span>What to cover</div>
+      <div class="st cur"><span class="n">3</span>Set values <span class="new">3 needed</span></div>
+      <div class="st"><span class="n">4</span>Review & download</div>
+    </div>
+  </div>
+
+  <div class="body">
+    <h2>Set your organisation's values</h2>
+    <p class="lead">Some rules check against a value you choose, like a minimum password length. Values you set here are saved, and used everywhere else in the toolkit too.</p>
+
+    <div class="choose">
+      <div class="opt on">
+        <span class="radio"></span>
+        <div><b>Only rules that need a value</b><small>No default, so a value is required before you can download</small></div>
+        <span class="count amber">3</span>
+      </div>
+      <div class="opt">
+        <span class="radio"></span>
+        <div><b>All rules with values</b><small>Review or change defaults as well, e.g. to match your own policy</small></div>
+        <span class="count">14</span>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div>
+        <div class="toolbar"><span class="search">🔍  Search rules…</span><span class="bulk">Fill all with:</span><span class="btn ghost sm">CIS Level 1 values</span></div>
+
+        <!-- needs value, number, in focus -->
+        <div class="vcard need">
+          <div class="vtop">
+            <div><div class="t">Require a minimum password length</div><div class="s">pwpolicy_minimum_length_enforce · supports ISM-0421 (Essential Eight ML1)</div></div>
+            <span class="st need">Needs a value</span>
+          </div>
+          <div class="vbody">
+            <div class="field">
+              <label>Minimum length</label>
+              <div class="desc">Number of characters a password must have</div>
+              <div class="input focus"><span class="v">15</span><span class="u">characters</span></div>
+              <div class="help">Between 8 and 64</div>
+            </div>
+            <div class="sugg">
+              <div class="lab">Suggested by your frameworks</div>
+              <div class="chips">
+                <span class="sc match"><b>15</b><small>CIS Level 1</small></span>
+                <span class="sc"><b>15</b><small>DISA STIG</small></span>
+                <span class="sc"><b>14</b><small>Essential Eight (ISM)</small></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- needs value, invalid -->
+        <div class="vcard need">
+          <div class="vtop">
+            <div><div class="t">Lock the screen after inactivity</div><div class="s">system_settings_screensaver_timeout_enforce · linked via NIST 800-53 AC-11</div></div>
+            <span class="st need">Needs a value</span>
+          </div>
+          <div class="vbody">
+            <div class="field">
+              <label>Timeout</label>
+              <div class="desc">Seconds of inactivity before the screen saver starts</div>
+              <div class="input err"><span class="v">2000</span><span class="u">seconds</span></div>
+              <div class="help err">Must be 1,200 or less</div>
+            </div>
+            <div class="sugg">
+              <div class="lab">Suggested by your frameworks</div>
+              <div class="chips">
+                <span class="sc"><b>1200</b><small>CIS Level 1</small></span>
+                <span class="sc"><b>900</b><small>DISA STIG</small></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- needs value, enum -->
+        <div class="vcard need">
+          <div class="vtop">
+            <div><div class="t">Set the login window banner text</div><div class="s">system_settings_loginwindow_text_enable · linked via NIST 800-53 AC-8</div></div>
+            <span class="st need">Needs a value</span>
+          </div>
+          <div class="vbody">
+            <div class="field">
+              <label>Banner text</label>
+              <div class="desc">Shown on the login screen before anyone signs in</div>
+              <div class="input"><span class="v ph">e.g. Authorised use only. Activity may be monitored.</span></div>
+              <div class="help">No framework suggests a value for this one</div>
+            </div>
+            <div class="sugg">
+              <div class="lab">Or skip it</div>
+              <div class="chips"><span class="sc">Leave this rule out of the download</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- example of how "all" mode shows a rule that already has a value -->
+        <div class="vcard ok" style="opacity:.9">
+          <div class="collapsed">
+            <div><div class="vtop" style="display:block"><div class="t" style="font-weight:600;font-size:14px">Configure audit capacity warning</div><div class="s">Shown in "All rules with values" · using the default</div></div></div>
+            <span class="val">25 %</span><span class="st ok">Default</span><span class="edit">Change</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="side">
+        <h4>Values</h4>
+        <div class="meter"><i style="width:79%;background:var(--green)"></i><i style="width:7%;background:var(--p)"></i><i style="width:14%;background:#f2c48a"></i></div>
+        <div class="li"><span>Using a default</span><span>11</span></div>
+        <div class="li"><span>Set by you</span><span>1</span></div>
+        <div class="li"><span>Still needed</span><span style="color:var(--amber);font-weight:700">2</span></div>
+        <div class="note">You can continue now. Rules still missing a value are listed in the review step and left out of the download until you fill them in.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-bar">
+    <span class="btn ghost">← Back</span>
+    <span class="hint"><b>2 still need a value</b></span>
+    <span class="btn lg">Continue to review →</span>
+  </div>
+</div>
+
+<div class="callout">
+  How it behaves:
+  <ul>
+    <li>The step only appears in the progress bar when the loaded rules take any values. With none, the wizard stays at three steps.</li>
+    <li>It opens on <b>Only rules that need a value</b> when any exist, otherwise on <b>All rules with values</b>.</li>
+    <li>Suggestions come from the rule's own data (each value records what each benchmark wants). The one matching a framework you picked is highlighted, and "Fill all with" applies one benchmark's values in one click.</li>
+    <li>Number fields check the allowed range as you type. Choice values use a dropdown, and text values get a free-text box.</li>
+    <li>In review, each rule with a value set shows a small value chip, with a link back to this step.</li>
+  </ul>
+</div>
+
+</body>
+</html>
