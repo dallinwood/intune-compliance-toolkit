@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest'
 import type { RuleRow } from '../../types/rule-row'
 import { NO_TARGET_KEY } from '../applicability'
 import type { MappedRule } from '../mappingIndex'
-import { SELECTED_RULES_GROUP, frameworkRuleCount, resolveScope, type ScopeInput, type ScopedRule } from './scope'
+import {
+  SELECTED_RULES_GROUP,
+  frameworkRuleCount,
+  overrideForInclusion,
+  resolveScope,
+  scopedRuleRelation,
+  type ScopeInput,
+  type ScopedRule,
+} from './scope'
 
 type ByRule = Map<string, MappedRule[]>
 
@@ -285,5 +293,39 @@ describe('frameworkRuleCount', () => {
     expect(frameworkRuleCount(baseInput, 'cis_lvl1')).toBe(1)
     expect(frameworkRuleCount({ ...baseInput, disabledLinkedGroups: ['nist_800_53'] }, 'e8_ml1')).toBe(2)
     expect(frameworkRuleCount({ ...baseInput, platform: 'windows' }, 'e8_ml1')).toBe(0)
+  })
+})
+
+describe('overrideForInclusion', () => {
+  const { rowsById, byRule } = frameworkFixture()
+  const scope = resolveScope(scopeInput({ rowsById, byRule }))
+  const primaryRule = scopedRule(scope.primary, 'mscp.direct')
+  const linkedRule = scopedRule(scope.linked, 'mscp.deep')
+
+  it('stores an exclude only for a rule its switch would include', () => {
+    expect(overrideForInclusion(primaryRule, false, [])).toBe('exclude')
+    expect(overrideForInclusion(primaryRule, true, [])).toBeNull()
+  })
+
+  it('stores an include for a rule of a linked framework that is switched off', () => {
+    expect(overrideForInclusion(linkedRule, true, ['nist_800_53'])).toBe('include')
+    expect(overrideForInclusion(linkedRule, false, ['nist_800_53'])).toBeNull()
+  })
+})
+
+describe('scopedRuleRelation', () => {
+  const { rowsById, byRule } = frameworkFixture()
+  const scope = resolveScope(scopeInput({ rowsById, byRule }))
+
+  it('says nothing for a rule that carries the framework itself', () => {
+    expect(scopedRuleRelation(scopedRule(scope.primary, 'mscp.direct'))).toBeNull()
+  })
+
+  it('names the controls a direct supporter supports', () => {
+    expect(scopedRuleRelation(scopedRule(scope.primary, 'mscp.supporter'))).toBe('supports anchor')
+  })
+
+  it('spells out the chain for a linked rule', () => {
+    expect(scopedRuleRelation(scopedRule(scope.linked, 'mscp.deep'))).toBe('linked via control, which supports deep_anchor')
   })
 })

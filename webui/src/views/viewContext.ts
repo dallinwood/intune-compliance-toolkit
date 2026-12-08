@@ -18,7 +18,5 @@ export interface ViewContext {
   olderRelease: OlderReleaseRows | null
   coveredVersions: string[]
   filtersOpen: boolean
-  isReviewingSelection: boolean
   enabledSelections: SelectionEntry[]
-  onCloseReview: () => void
 }

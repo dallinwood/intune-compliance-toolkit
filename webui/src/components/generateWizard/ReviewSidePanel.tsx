@@ -1,0 +1,104 @@
+import type { ReactNode } from 'react'
+import { Download } from 'lucide-react'
+import { pluralize } from '../../lib/format'
+import { GENERATE_OUTPUT_LABELS, type GenerateOutput } from '../../logic/generate/platforms'
+import { Button } from '@/components/ui/button'
+
+const OUTPUT_FILE_DESCRIPTIONS: Record<GenerateOutput, { letter: string; files: string }> = {
+  compliance: { letter: 'C', files: 'Discovery script + rules JSON for each policy' },
+  configuration: { letter: 'P', files: 'Configuration profiles to upload' },
+  remediation: { letter: 'R', files: 'One detect + fix pair per rule' },
+}
+
+export interface ReviewTotals {
+  total: number
+  fromYourFrameworks: number
+  fromLinkedFrameworks: number
+  removed: number
+  frameworkCount: number
+}
+
+export interface ReviewSidePanelProps {
+  totals: ReviewTotals
+  loading: boolean
+  yourFrameworksLabel: string
+  outputCounts: readonly { output: GenerateOutput; count: number }[]
+  checksLine: ReactNode
+  download: { disabled: boolean; onClick: () => void }
+  notes: readonly ReactNode[]
+}
+
+function LegendLine({ colourClass, label, count }: { colourClass: string; label: string; count: number }) {
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${colourClass}`} />
+      <span className="min-w-0 flex-1 text-muted-foreground">{label}</span>
+      <span className="font-semibold text-foreground">{count}</span>
+    </div>
+  )
+}
+
+export function ReviewSidePanel({ totals, loading, yourFrameworksLabel, outputCounts, checksLine, download, notes }: ReviewSidePanelProps) {
+  const barTotal = Math.max(totals.fromYourFrameworks + totals.fromLinkedFrameworks + totals.removed, 1)
+  const segments = [
+    { colourClass: 'bg-primary', count: totals.fromYourFrameworks },
+    { colourClass: 'bg-chart-2', count: totals.fromLinkedFrameworks },
+    { colourClass: 'bg-muted-foreground/30', count: totals.removed },
+  ]
+  return (
+    <aside aria-label="Download summary" className="space-y-4 rounded-lg border border-border bg-panel p-4">
+      <div>
+        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Ready to generate</h3>
+        <p data-testid="review-total" className="text-4xl font-bold text-foreground">
+          {totals.total}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {loading ? (
+            <span data-testid="review-loading">Loading rules...</span>
+          ) : (
+            `rules across ${pluralize(totals.frameworkCount, 'framework', 'frameworks')}`
+          )}
+        </p>
+      </div>
+      <div className="flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        {segments.map((segment) => (
+          <div key={segment.colourClass} className={segment.colourClass} style={{ width: `${(segment.count / barTotal) * 100}%` }} />
+        ))}
+      </div>
+      <div className="space-y-1.5">
+        <LegendLine colourClass="bg-primary" label={yourFrameworksLabel} count={totals.fromYourFrameworks} />
+        <LegendLine colourClass="bg-chart-2" label="Linked frameworks" count={totals.fromLinkedFrameworks} />
+        <LegendLine colourClass="bg-muted-foreground/30" label="Removed" count={totals.removed} />
+      </div>
+      <ul className="space-y-2 border-t border-border pt-3">
+        {outputCounts.map(({ output, count }) => (
+          <li key={output} className="flex items-start gap-2">
+            <span aria-hidden="true" className="grid size-5 shrink-0 place-content-center rounded-sm bg-primary/10 text-[0.6875rem] font-bold text-primary">
+              {OUTPUT_FILE_DESCRIPTIONS[output].letter}
+            </span>
+            <span className="min-w-0 flex-1 text-sm text-foreground">
+              {GENERATE_OUTPUT_LABELS[output]}
+              <span className="block text-xs text-muted-foreground">{OUTPUT_FILE_DESCRIPTIONS[output].files}</span>
+            </span>
+            <span className="text-sm font-semibold text-foreground">{count}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="border-t border-border pt-3">{checksLine}</div>
+      {/* Below lg the footer carries the download button, so it stays on screen. */}
+      <Button size="lg" className="hidden w-full lg:inline-flex" disabled={download.disabled} onClick={download.onClick}>
+        <Download aria-hidden="true" />
+        Download (.zip)
+      </Button>
+      {notes.length > 0 && (
+        <ul className="space-y-2 text-xs text-muted-foreground">
+          {notes.map((note, position) => (
+            <li key={position} className="rounded-md bg-muted p-2">
+              {note}
+            </li>
+          ))}
+        </ul>
+      )}
+    </aside>
+  )
+}

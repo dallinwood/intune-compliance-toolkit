@@ -1,4 +1,8 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
+import { unzipSync } from 'fflate'
+import { continueToReview, downloadButton, reviewRule, reviewTotal, settledReviewTotal } from './generateFlow'
+import { ALL_RULES_PATH } from './locations'
 
 const EMPTY_MAPPING_INDEX = { schema_version: 1, by_rule: {} }
 const EMPTY_CATALOG_INDEX = { schema_version: 1, vendors: [], products: [], licences: [], by_product: {} }
@@ -143,5 +147,88 @@ test.describe('step 3', () => {
     await page.getByRole('button', { name: /^Fill all with: .*CIS Level 1.* values$/ }).click()
 
     await expect(page.getByTestId('values-count-set')).not.toHaveText('0')
+  })
+})
+
+async function reviewEssentialEightMl1OnMacos(page: Page) {
+  await chooseEssentialEightMl1OnMacos(page)
+  await waitForRulesToLoad(page)
+  await continueToReview(page)
+}
+
+// Today's mappings reach NIST SP 800-171 from 800-53 only through related links, so that
+// combination is the one that has a linked framework to switch off.
+async function reviewNist80053ModerateWithRelatedOnMacos(page: Page) {
+  await openCoverStep(page)
+  await page.getByRole('button', { name: 'macOS', exact: true }).click()
+  await page.getByRole('button', { name: /800-53 Moderate/ }).click()
+  await page.getByRole('radio', { name: /Also follow related rules/ }).click()
+  await waitForRulesToLoad(page)
+  await continueToReview(page)
+}
+
+test.describe('step 4', () => {
+  test('E8 ML1 macOS run downloads a zip', async ({ page }) => {
+    await reviewEssentialEightMl1OnMacos(page)
+    expect(await settledReviewTotal(page)).toBeGreaterThan(0)
+    await expect(downloadButton(page)).toBeEnabled()
+
+    const downloadEvent = page.waitForEvent('download')
+    await downloadButton(page).click()
+    const download = await downloadEvent
+    expect(download.suggestedFilename()).toMatch(/^intune-toolkit-bundle-\d{4}-\d{2}-\d{2}\.zip$/)
+    const fileNames = Object.keys(unzipSync(new Uint8Array(await readFile(await download.path()))))
+    expect(fileNames).toContain('manual-attestation.md')
+    expect(fileNames.some((fileName) => fileName.endsWith('-discovery.sh'))).toBe(true)
+  })
+
+  test('switching a linked framework off lowers the total', async ({ page }) => {
+    await reviewNist80053ModerateWithRelatedOnMacos(page)
+    const totalBefore = await settledReviewTotal(page)
+
+    const linkedSwitch = page.getByRole('switch', { name: /^Include NIST SP 800-171/ })
+    await expect(linkedSwitch).toBeChecked()
+    await linkedSwitch.click()
+
+    await expect(linkedSwitch).not.toBeChecked()
+    await expect(async () => {
+      expect(Number(await reviewTotal(page).innerText())).toBeLessThan(totalBefore)
+    }).toPass()
+  })
+
+  test('unticking a rule strikes it through and lowers the total', async ({ page }) => {
+    await reviewEssentialEightMl1OnMacos(page)
+    const totalBefore = await settledReviewTotal(page)
+
+    const firstRule = page.getByTestId('review-rule').first()
+    const ruleId = (await firstRule.getAttribute('data-rule-id')) ?? ''
+    await firstRule.getByRole('checkbox').click()
+
+    const row = reviewRule(page, ruleId)
+    await expect(row.getByRole('checkbox')).not.toBeChecked()
+    await expect(row).toContainText('removed by you')
+    await expect(row.getByTestId('review-rule-title')).toHaveClass(/line-through/)
+    await expect(reviewTotal(page)).toHaveText(String(totalBefore - 1))
+  })
+
+  test('toolbar Generate opens the wizard in selected mode', async ({ page }) => {
+    await page.addInitScript(() => {
+      const selections = Object.fromEntries(
+        ['os_gatekeeper_enable', 'os_airdrop_disable'].map((upstreamId) => {
+          const ref = { id: `mscp.${upstreamId}`, path: `mscp/rules/${upstreamId}.json` }
+          return [ref.id, { ref, enabled: true, odvValues: {} }]
+        }),
+      )
+      window.localStorage.setItem('intune-toolkit:selections', JSON.stringify({ state: { selections }, version: 3 }))
+      window.localStorage.setItem('intune-toolkit:generate-wizard', JSON.stringify({ state: { outputs: ['compliance'] }, version: 1 }))
+    })
+    await page.goto(ALL_RULES_PATH)
+    await expect(page.getByText('2 selected')).toBeVisible({ timeout: 15_000 })
+
+    await page.getByRole('button', { name: 'Generate' }).click()
+
+    await expect(page).toHaveURL(/\/generate/)
+    await expect(page.getByRole('heading', { name: 'What should it cover?' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'My selected rules · 2' })).toHaveAttribute('aria-pressed', 'true')
   })
 })

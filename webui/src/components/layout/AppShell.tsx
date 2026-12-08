@@ -66,9 +66,6 @@ export function AppShell({
   mappingFiles: ReadonlyMap<string, MappingFileInfo>
   mappingWarnings: string[]
 }) {
-  // Review & generate is a sub-screen of the Frameworks view, so it is local
-  // state rather than a URL view.
-  const [isReviewingSelection, setIsReviewingSelection] = useState(false)
   const viewId = useFilterStore((state) => state.view)
   const activeView = resolveView(viewId)
   const isFrameworksView = activeView.id === DEFAULT_VIEW_ID
@@ -76,7 +73,7 @@ export function AppShell({
   const frameworkTab = useFilterStore((state) => state.frameworkTab)
   const pairs = useMemo(() => findFrameworkPairs(rows, mappingsByRule), [rows, mappingsByRule])
   const frameworkPage = isFrameworksView ? resolveFrameworkPage(framework, frameworkTab, sources, pairs) : null
-  const shownTab = frameworkPage === null || isReviewingSelection ? null : frameworkPage.tab
+  const shownTab = frameworkPage === null ? null : frameworkPage.tab
   const isRulesTab = shownTab === 'rules'
   // The Rules and Releases sub-tabs both have a filter sidebar.
   const hasFilterSidebar = isRulesTab || shownTab === 'releases'
@@ -140,7 +137,7 @@ export function AppShell({
     () => ({ byRule: mappingsByRule, mappingFiles, rowsById, frameworkPairs: pairs, linkedFrameworks }),
     [mappingsByRule, mappingFiles, rowsById, pairs, linkedFrameworks],
   )
-  // Memoized so the review screen's fetch effect only re-runs when the
+  // Memoized so views reading the selection only recompute when the
   // selection itself changes.
   const { known: knownSelections, unknownIds } = useMemo(
     () => partitionSelectionsByLibrary(selections, rowsById),
@@ -186,7 +183,7 @@ export function AppShell({
                   />
                 </div>
               )}
-              <CommandPalette rows={rows} sources={sources} onNavigate={() => setIsReviewingSelection(false)} />
+              <CommandPalette rows={rows} sources={sources} />
             </header>
             <ViewTabs activeViewId={activeView.id} />
             <WarningsNotice label="Display name problems" summary="Some display names could not be used:" warnings={vocabularyWarnings} />
@@ -203,9 +200,7 @@ export function AppShell({
               olderRelease,
               coveredVersions,
               filtersOpen,
-              isReviewingSelection,
               enabledSelections: knownSelections,
-              onCloseReview: () => setIsReviewingSelection(false),
             })}
             <AttributionFooter sources={sources} />
           </div>

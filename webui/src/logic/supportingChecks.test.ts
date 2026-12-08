@@ -7,11 +7,7 @@ import { supportChain } from './indirectMappings'
 import { buildMappingIndex, linksWithinLibrary, parseMappingIndex, type MappedRule } from './mappingIndex'
 import {
   DEFAULT_SUPPORTING_CHECK_CHOICES,
-  chainAccessibleText,
   chainText,
-  defaultSupportingCheckChoice,
-  groupChoiceChanges,
-  storedSupportingCheckChoice,
   includedSupportingRuleIds,
   isSupportingCheckIncluded,
   pruneSupportingCheckChoices,
@@ -273,34 +269,6 @@ describe('supporting check choices', () => {
   })
 })
 
-describe('group choices', () => {
-  const directOffer: SupportingCheckOffer = { ruleId: 'mscp.direct', depth: 1, supports: [] }
-  const throughOffer: SupportingCheckOffer = { ruleId: 'mscp.through', depth: 2, supports: [] }
-
-  it('defaults to include for a direct check and exclude for one through other rules', () => {
-    expect(defaultSupportingCheckChoice(directOffer)).toBe('include')
-    expect(defaultSupportingCheckChoice(throughOffer)).toBe('exclude')
-  })
-
-  it('stores only a choice that differs from the default', () => {
-    expect(storedSupportingCheckChoice(directOffer, 'include')).toBe('default')
-    expect(storedSupportingCheckChoice(directOffer, 'exclude')).toBe('exclude')
-    expect(storedSupportingCheckChoice(throughOffer, 'include')).toBe('include')
-    expect(storedSupportingCheckChoice(throughOffer, 'exclude')).toBe('default')
-  })
-
-  it('splits a group choice into overrides and rules that return to their default', () => {
-    expect(groupChoiceChanges([directOffer, throughOffer], 'include')).toEqual({
-      overrideRuleIds: ['mscp.through'],
-      defaultRuleIds: ['mscp.direct'],
-    })
-    expect(groupChoiceChanges([directOffer, throughOffer], 'exclude')).toEqual({
-      overrideRuleIds: ['mscp.direct'],
-      defaultRuleIds: ['mscp.through'],
-    })
-  })
-})
-
 describe('chain text', () => {
   const byRule = graph((map) => {
     supports(map, 'mscp.check', 'ism.middle')
@@ -315,13 +283,8 @@ describe('chain text', () => {
     expect(chainText(path, label)).toBe('check -> supports middle -> supports control')
   })
 
-  it('writes the spoken chain in words', () => {
-    expect(chainAccessibleText(path, label)).toBe('check supports middle, which supports control')
-  })
-
   it('handles a single hop', () => {
     expect(chainText(path.slice(0, 1), label)).toBe('check -> supports middle')
-    expect(chainAccessibleText(path.slice(0, 1), label)).toBe('check supports middle')
   })
 })
 

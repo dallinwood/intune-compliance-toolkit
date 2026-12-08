@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { RuleRow } from '../types/rule-row'
 import type { MappingHop } from './indirectMappings'
 import type { MappedRule } from './mappingIndex'
-import { supportingCheckOffers, type SupportingCheckOffers } from './supportingChecks'
-import { automatedSupportByControl, buildSupportingChecksMarkdown, type SupportingCheckReportEntry } from './supportingChecksReport'
+import { buildSupportingChecksMarkdown, type SupportingCheckReportEntry } from './supportingChecksReport'
 
 function link(mapping: string): MappedRule {
   return { rule: 'x', relation: 'supports', direction: 'outgoing', mapping, note: null, release: 'r1', selfRelease: 'r1' }
@@ -60,71 +58,5 @@ describe('buildSupportingChecksMarkdown', () => {
     const markdown = buildSupportingChecksMarkdown([directEntry], [], label)
     expect(markdown).not.toContain('## Through other rules')
     expect(markdown).not.toContain('## Excluded by you')
-  })
-})
-
-function row(ruleId: string, status: 'automated' | 'manual'): RuleRow {
-  return {
-    ref: { id: ruleId, path: `${ruleId}.json` },
-    title: ruleId,
-    targetKeys: [],
-    section: 's',
-    sectionPath: ['s'],
-    sourceName: ruleId.slice(0, ruleId.indexOf('.')),
-    releaseTag: 'r1',
-    assessment: status === 'automated' ? { status, manual_reason: null } : { status, manual_reason: 'no_check' },
-    architecture: null,
-    applicability: [],
-    scopeKeys: [],
-    benchmarks: [],
-    tags: [],
-    hasOdv: false,
-    checkTypes: [],
-    remediationTypes: [],
-  }
-}
-
-function entry(rule: string, direction: 'outgoing' | 'incoming'): MappedRule {
-  return { rule, relation: 'supports', direction, mapping: 'm', note: null, release: 'r1', selfRelease: 'r1' }
-}
-
-describe('automatedSupportByControl', () => {
-  const byRule = new Map<string, MappedRule[]>([
-    ['mscp.pulled', [entry('ism.a', 'outgoing')]],
-    ['mscp.excluded', [entry('ism.a', 'outgoing'), entry('ism.b', 'outgoing')]],
-    ['mscp.selected', [entry('ism.b', 'outgoing')]],
-    ['ism.a', [entry('mscp.pulled', 'incoming'), entry('mscp.excluded', 'incoming')]],
-    ['ism.b', [entry('mscp.excluded', 'incoming'), entry('mscp.selected', 'incoming')]],
-  ])
-  const rowsById = new Map(
-    (
-      [
-        ['mscp.pulled', 'automated'],
-        ['mscp.excluded', 'automated'],
-        ['mscp.selected', 'automated'],
-        ['ism.a', 'manual'],
-        ['ism.b', 'manual'],
-      ] as const
-    ).map(([ruleId, status]) => [ruleId, row(ruleId, status)]),
-  )
-  const selected = new Set(['ism.a', 'ism.b', 'mscp.selected'])
-  const offers: SupportingCheckOffers = supportingCheckOffers(rowsById, byRule, selected)
-
-  it('counts included supporters and selected automated supporters, not excluded checks', () => {
-    const support = automatedSupportByControl(offers, new Set(['mscp.pulled']), new Set(['mscp.selected']), byRule)
-    expect([...support]).toEqual([
-      ['ism.a', ['mscp.pulled']],
-      ['ism.b', ['mscp.selected']],
-    ])
-  })
-
-  it('has no entry for a control whose only supporters are excluded', () => {
-    const support = automatedSupportByControl(offers, new Set(), new Set(['mscp.selected']), byRule)
-    expect([...support.keys()]).toEqual(['ism.b'])
-  })
-
-  it('sorts supporters by upstream id', () => {
-    const support = automatedSupportByControl(offers, new Set(['mscp.excluded']), new Set(['mscp.selected']), byRule)
-    expect(support.get('ism.b')).toEqual(['mscp.excluded', 'mscp.selected'])
   })
 })

@@ -6,6 +6,7 @@ import type { HistoryIndex } from '../src/logic/historyIndex'
 import { addChangedKinds, buildMappingIndex } from '../src/logic/mappingIndex'
 import { buildOverlayIndex } from '../src/logic/overlayIndex'
 import { openFacetGroup } from './facets'
+import { downloadButton, reviewRule, reviewSelectionForMacos, reviewTotal, settledReviewTotal } from './generateFlow'
 import { ALL_RULES_PATH } from './locations'
 
 const ruleCount = (page: Page) => page.getByText(/^[\d,]+ of [\d,]+ rules$/)
@@ -382,18 +383,18 @@ test('an ISM control flows to the manual attestation report', async ({ page }) =
   await row.getByRole('checkbox').click()
   await expect(page.getByText('1 selected')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Generate' }).click()
-  await expect(page.getByRole('heading', { name: 'Review & generate' })).toBeVisible()
+  await reviewSelectionForMacos(page)
 
-  const download = page.getByRole('button', { name: 'Download bundle (.zip)' })
-  await expect(download).toBeEnabled({ timeout: 10_000 })
+  const download = downloadButton(page)
+  await settledReviewTotal(page)
+  await expect(download).toBeEnabled()
 
   const downloadEvent = page.waitForEvent('download')
   await download.click()
   const zipPath = await (await downloadEvent).path()
   const files = unzipSync(new Uint8Array(await readFile(zipPath)))
 
-  expect(Object.keys(files)).toEqual(['manual-attestation.md'])
+  expect(Object.keys(files)).toContain('manual-attestation.md')
   const report = new TextDecoder().decode(files['manual-attestation.md'])
   expect(report).toContain('ism-1667')
   expect(report).toContain('Microsoft Office is blocked from creating child processes.')
@@ -410,16 +411,17 @@ test('a mixed mSCP and ISM manual selection credits both sources in the attestat
   }
   await expect(page.getByText('2 selected')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Generate' }).click()
-  const download = page.getByRole('button', { name: 'Download bundle (.zip)' })
-  await expect(download).toBeEnabled({ timeout: 10_000 })
+  await reviewSelectionForMacos(page)
+  const download = downloadButton(page)
+  await settledReviewTotal(page)
+  await expect(download).toBeEnabled()
 
   const downloadEvent = page.waitForEvent('download')
   await download.click()
   const zipPath = await (await downloadEvent).path()
   const files = unzipSync(new Uint8Array(await readFile(zipPath)))
 
-  expect(Object.keys(files)).toEqual(['manual-attestation.md'])
+  expect(Object.keys(files)).toContain('manual-attestation.md')
   const report = new TextDecoder().decode(files['manual-attestation.md'])
   expect(report).toContain('Rule content from the ASD Information Security Manual')
   expect(report).toContain('Rule content from the NIST macOS Security Compliance Project')
@@ -546,7 +548,7 @@ test('an unreachable facet option greys out, fades, then disappears', async ({ p
   await expect(unreachableBenchmark).toHaveCount(0)
 })
 
-test('review & generate offers a download with defaults and lists an inherent rule for manual attestation', async ({ page }) => {
+test('the Generate review offers a download with defaults and lists an inherent rule for manual attestation', async ({ page }) => {
   await page.goto(ALL_RULES_PATH)
   for (const [search, title] of [
     ['os_gatekeeper_enable', 'Enable Gatekeeper'],
@@ -558,13 +560,14 @@ test('review & generate offers a download with defaults and lists an inherent ru
   }
   await expect(page.getByText('3 selected')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Generate' }).click()
-  await expect(page.getByRole('heading', { name: 'Review & generate' })).toBeVisible()
+  await reviewSelectionForMacos(page)
 
-  const download = page.getByRole('button', { name: 'Download bundle (.zip)' })
-  await expect(download).toBeEnabled({ timeout: 10_000 })
+  const download = downloadButton(page)
+  await settledReviewTotal(page)
+  await expect(download).toBeEnabled()
   await expect(page.getByText('Fix these before generating')).toHaveCount(0)
 
+  await page.getByRole('button', { name: /manual control/ }).click()
   const manualList = page.getByRole('region', { name: /Needs manual attestation/ })
   await expect(manualList).toContainText('os_application_sandboxing')
   await expect(manualList).toContainText('Met by the platform by design.')
@@ -575,7 +578,7 @@ test('review & generate offers a download with defaults and lists an inherent ru
   expect((await downloadEvent).suggestedFilename()).toMatch(/^intune-toolkit-bundle-\d{4}-\d{2}-\d{2}\.zip$/)
 })
 
-test('review & generate blocks the download while a selected rule has an invalid organization value', async ({ page }) => {
+test('the Generate review flags a selected rule with an invalid organisation value instead of blocking', async ({ page }) => {
   await page.addInitScript(() => {
     const ref = { id: 'mscp.pwpolicy_minimum_length_enforce', path: 'mscp/rules/pwpolicy_minimum_length_enforce.json' }
     const persisted = { state: { selections: { [ref.id]: { ref, enabled: true, odvValues: { value: "12'" } } } }, version: 3 }
@@ -584,18 +587,14 @@ test('review & generate blocks the download while a selected rule has an invalid
   await page.goto(ALL_RULES_PATH)
   await expect(page.getByText('1 selected')).toBeVisible({ timeout: 10_000 })
 
-  await page.getByRole('button', { name: 'Generate' }).click()
+  await reviewSelectionForMacos(page)
 
-  const blocked = page.getByRole('alert').filter({ hasText: 'Fix these before generating' })
-  await expect(blocked).toContainText('pwpolicy_minimum_length_enforce')
-  await expect(blocked).toContainText('Organization value is invalid: Value must be a whole number.')
-  await expect(page.getByRole('button', { name: 'Download bundle (.zip)' })).toBeDisabled()
-  // No bundle count while blocked: packing waits until nothing is blocked.
-  await expect(page.getByText('Bundles are packed once nothing is blocked')).toBeVisible()
-  await expect(page.getByText(/\d+ bundle\(s\)/)).toHaveCount(0)
+  expect(await settledReviewTotal(page)).toBe(0)
+  await expect(reviewRule(page, 'mscp.pwpolicy_minimum_length_enforce')).toContainText('Needs a value')
+  await expect(page.getByText('Fix these before generating')).toHaveCount(0)
 })
 
-test('review & generate downloads a manual-only selection as a zip holding manual-attestation.md', async ({ page }) => {
+test('the Generate review downloads a manual-only selection as a zip holding manual-attestation.md', async ({ page }) => {
   await page.addInitScript(() => {
     const ref = { id: 'mscp.os_application_sandboxing', path: 'mscp/rules/os_application_sandboxing.json' }
     const persisted = { state: { selections: { [ref.id]: { ref, enabled: true, odvValues: {} } } }, version: 3 }
@@ -603,10 +602,11 @@ test('review & generate downloads a manual-only selection as a zip holding manua
   })
   await page.goto(ALL_RULES_PATH)
   await expect(page.getByText('1 selected')).toBeVisible({ timeout: 10_000 })
-  await page.getByRole('button', { name: 'Generate' }).click()
+  await reviewSelectionForMacos(page)
 
-  const download = page.getByRole('button', { name: 'Download bundle (.zip)' })
-  await expect(download).toBeEnabled({ timeout: 10_000 })
+  const download = downloadButton(page)
+  await settledReviewTotal(page)
+  await expect(download).toBeEnabled()
 
   const downloadEvent = page.waitForEvent('download')
   await download.click()
@@ -642,20 +642,18 @@ test('a saved selection that is no longer in the library is reported and removab
   await page.goto(ALL_RULES_PATH)
   await expect(page.getByText('1 selected')).toBeVisible({ timeout: 10_000 })
 
-  await page.getByRole('button', { name: 'Generate' }).click()
-  await expect(page.getByRole('heading', { name: 'Review & generate' })).toBeVisible()
+  await reviewSelectionForMacos(page)
 
   const notice = page.getByRole('status', { name: 'Saved selections not in this library' })
   await expect(notice).toContainText('1 saved selection is no longer in this library: mscp.removed_by_reimport')
-  const download = page.getByRole('button', { name: 'Download bundle (.zip)' })
-  await expect(download).toBeEnabled({ timeout: 10_000 })
-  await expect(page.getByText('1 scripted rule')).toBeVisible()
-  await expect(page.getByText('Could not prepare the bundle')).toHaveCount(0)
+  const download = downloadButton(page)
+  expect(await settledReviewTotal(page)).toBe(1)
+  await expect(download).toBeEnabled()
 
   await notice.getByRole('button', { name: 'Remove it' }).click()
   await expect(notice).toHaveCount(0)
-  await expect(page.getByText('1 selected')).toBeVisible()
-  await expect(download).toBeEnabled({ timeout: 10_000 })
+  await expect(reviewTotal(page)).toHaveText('1')
+  await expect(download).toBeEnabled()
 
   const stored = await page.evaluate(() => JSON.parse(window.localStorage.getItem('intune-toolkit:selections') ?? '{}'))
   expect(Object.keys(stored.state.selections).sort()).toEqual([

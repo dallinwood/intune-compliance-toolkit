@@ -4,8 +4,9 @@
 import type { RuleRow } from '../../types/rule-row'
 import { NO_TARGET_KEY } from '../applicability'
 import { compareText } from '../catalogIndex'
-import { cachedSupporterPaths } from '../indirectMappings'
+import { cachedSupporterPaths, type MappingHop } from '../indirectMappings'
 import type { MappedRule } from '../mappingIndex'
+import { upstreamRuleId } from '../ruleDisplay'
 import { reversedSupportPath, type SupportedControlPath } from '../supportingChecks'
 import {
   GENERATE_OUTPUT_LABELS,
@@ -138,10 +139,39 @@ function comparePlacements(left: Placement, right: Placement, benchmarks: readon
   )
 }
 
+function isIncludedByDefault(placement: Pick<Placement, 'placement' | 'groupKey'>, disabledLinkedGroups: readonly string[]): boolean {
+  return !(placement.placement === 'linked' && disabledLinkedGroups.includes(placement.groupKey))
+}
+
 function isIncluded(ruleId: string, placement: Placement, input: ScopeInput): boolean {
   const override = input.ruleOverrides[ruleId]
   if (override !== undefined) return override === 'include'
-  return !(placement.placement === 'linked' && input.disabledLinkedGroups.includes(placement.groupKey))
+  return isIncludedByDefault(placement, input.disabledLinkedGroups)
+}
+
+// The override that makes a rule included or not; null when its framework switch already does,
+// so the stored overrides only ever hold the user's exceptions.
+export function overrideForInclusion(scopedRule: ScopedRule, included: boolean, disabledLinkedGroups: readonly string[]): RuleOverride | null {
+  if (included === isIncludedByDefault(scopedRule, disabledLinkedGroups)) return null
+  return included ? 'include' : 'exclude'
+}
+
+function hopVerb(hop: MappingHop): string {
+  return hop.step === 'related' ? 'is related to' : 'supports'
+}
+
+// How a rule came into the run, e.g. "supports ism-0421" or "linked via ac-11, which supports ism-0421";
+// null for a rule that carries a chosen framework or was selected itself.
+export function scopedRuleRelation(scopedRule: ScopedRule): string | null {
+  const [shortestPath] = [...scopedRule.supports].sort((left, right) => left.path.length - right.path.length)
+  if (shortestPath === undefined) return null
+  const [firstHop, ...laterHops] = shortestPath.path
+  if (laterHops.length === 0) {
+    const anchorLabels = scopedRule.supports.map((support) => upstreamRuleId(support.controlId))
+    return `${hopVerb(firstHop)} ${anchorLabels.join(', ')}`
+  }
+  const via = [upstreamRuleId(firstHop.toRuleId), ...laterHops.map((hop) => `which ${hopVerb(hop)} ${upstreamRuleId(hop.toRuleId)}`)].join(', ')
+  return scopedRule.placement === 'linked' ? `linked via ${via}` : `via ${via}`
 }
 
 function linkedGroupsOf(linked: readonly ScopedRule[], input: ScopeInput): LinkedGroup[] {

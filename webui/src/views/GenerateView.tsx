@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useFetchedRules } from '../hooks/useFetchedRules'
 import { CoverStep } from '../components/generateWizard/CoverStep'
 import { OutputsStep } from '../components/generateWizard/OutputsStep'
+import { ReviewStep } from '../components/generateWizard/ReviewStep'
 import { ValuesStep } from '../components/generateWizard/ValuesStep'
 import { WizardFooter } from '../components/generateWizard/WizardFooter'
 import { WizardProgress, type WizardProgressStep } from '../components/generateWizard/WizardProgress'
@@ -20,7 +21,7 @@ import type { ViewContext } from './viewContext'
 const NO_RULES: ReadonlySet<string> = new Set()
 const NO_SCOPED_RULES: ScopedRule[] = []
 
-export function GenerateView({ enabledSelections }: Pick<ViewContext, 'enabledSelections'>) {
+export function GenerateView({ enabledSelections, sources, coveredVersions }: Pick<ViewContext, 'enabledSelections' | 'sources' | 'coveredVersions'>) {
   const choices = {
     step: useGenerateWizardStore((state) => state.step),
     outputs: useGenerateWizardStore((state) => state.outputs),
@@ -42,6 +43,7 @@ export function GenerateView({ enabledSelections }: Pick<ViewContext, 'enabledSe
   const chooseMode = useGenerateWizardStore((state) => state.chooseMode)
   const toggleBenchmark = useGenerateWizardStore((state) => state.toggleBenchmark)
   const setFollowRelated = useGenerateWizardStore((state) => state.setFollowRelated)
+  const setLinkedGroupEnabled = useGenerateWizardStore((state) => state.setLinkedGroupEnabled)
   const setStep = useGenerateWizardStore((state) => state.setStep)
   const normalize = useGenerateWizardStore((state) => state.normalize)
 
@@ -94,10 +96,11 @@ export function GenerateView({ enabledSelections }: Pick<ViewContext, 'enabledSe
     [scope, rowsById],
   )
   const hasValueStep = scopedValueRules.length > 0
-  // A restored visit can be on a values step that this run no longer has.
+  // A restored visit can be on a values or review step that this run no longer has.
   useEffect(() => {
     if (step === 'values' && scope !== null && !hasValueStep) setStep('cover')
-  }, [step, scope, hasValueStep, setStep])
+    if (step === 'review' && scope === null && rowsById.size > 0) setStep('cover')
+  }, [step, scope, hasValueStep, rowsById, setStep])
   const valueRuleRefs = useMemo(
     () => scopedValueRules.flatMap((scopedRule) => rowsById.get(scopedRule.ruleId)?.ref ?? []),
     [scopedValueRules, rowsById],
@@ -127,11 +130,38 @@ export function GenerateView({ enabledSelections }: Pick<ViewContext, 'enabledSe
     { id: 'review', label: 'Review & download' },
   ]
   const totalRules = scope?.counts.total ?? 0
+  const manualCount = scope?.counts.manual ?? 0
+  const progress = <WizardProgress steps={steps} current={step} />
+
+  if (step === 'review' && scope !== null && platform !== null) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ReviewStep
+          progress={progress}
+          scope={scope}
+          outputs={outputs}
+          platform={platform}
+          mode={mode}
+          benchmarks={benchmarks}
+          followRelated={followRelated}
+          disabledLinkedGroups={disabledLinkedGroups}
+          ruleOverrides={ruleOverrides}
+          benchmarkLabels={benchmarkLabels}
+          sources={sources}
+          coveredVersions={coveredVersions}
+          hasValueStep={hasValueStep}
+          onSetStep={setStep}
+          onSetRuleOverride={setRuleOverride}
+          onSetLinkedGroupEnabled={setLinkedGroupEnabled}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <main className="flex-1 space-y-6 overflow-y-auto px-4 py-6">
-        <WizardProgress steps={steps} current={step} />
+        {progress}
         {step === 'outputs' && <OutputsStep chosen={outputs} onToggle={toggleOutput} />}
         {step === 'cover' && (
           <CoverStep
@@ -186,8 +216,9 @@ export function GenerateView({ enabledSelections }: Pick<ViewContext, 'enabledSe
             </Button>
           }
           primary={{
-            label: hasValueStep ? 'Continue' : `Review ${totalRules} rules`,
-            disabled: totalRules === 0,
+            label: hasValueStep ? 'Continue' : totalRules === 0 && manualCount > 0 ? 'Review manual controls' : `Review ${totalRules} rules`,
+            // A run of only manual controls still downloads, as the attestation checklist.
+            disabled: totalRules === 0 && manualCount === 0,
             onClick: () => setStep(hasValueStep ? 'values' : 'review'),
           }}
         />

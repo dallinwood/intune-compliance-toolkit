@@ -58,10 +58,10 @@ test('the cards have no Compare releases button', async ({ page }) => {
   await expect(page.getByText('Choose a release to see what changed in it.')).toHaveCount(manifest.sources.length)
 })
 
-test('the views are Frameworks, Licences and Products, with Frameworks first', async ({ page }) => {
+test('the views are Frameworks, Generate, Licences and Products, with Frameworks first', async ({ page }) => {
   await page.goto('/')
   const links = page.getByRole('navigation', { name: 'Views' }).getByRole('link')
-  await expect(links).toHaveText(['Frameworks', 'Licences', 'Products'])
+  await expect(links).toHaveText(['Frameworks', 'Generate', 'Licences', 'Products'])
 })
 
 // A release comparison of the framework's oldest release against its current one.
@@ -393,7 +393,7 @@ test('an unknown framework shows the grid and a disallowed sub-tab falls back to
   await expect(subTabs(page)).toHaveText(['Rules'])
 })
 
-test('Generate opens the review in place of the framework page and Back returns to it', async ({ page }) => {
+test('Generate opens the Generate view and Back returns to the framework page', async ({ page }) => {
   const ruleId = Object.keys(ismHistory.rules)[0]
   await page.addInitScript((selectedRuleId) => {
     const ref = { id: selectedRuleId, path: `asd_ism/rules/${selectedRuleId.slice(selectedRuleId.indexOf('.') + 1)}.json` }
@@ -404,10 +404,10 @@ test('Generate opens the review in place of the framework page and Back returns 
   await expect(page.getByText('1 selected')).toBeVisible({ timeout: 10_000 })
 
   await page.getByRole('button', { name: 'Generate' }).click()
-  await expect(page.getByRole('heading', { name: 'Review & generate' })).toBeVisible()
+  await expect(page).toHaveURL(/\/generate/)
   await expect(subTabs(page)).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Back to ASD ISM' }).click()
+  await page.goBack()
   await expect(page.getByRole('heading', { name: ism.display_name, level: 2 })).toBeVisible()
 })
 

@@ -1,8 +1,7 @@
-import type { ScopedRule } from '../../logic/generate/scope'
+import { scopedRuleRelation, type ScopedRule } from '../../logic/generate/scope'
 import type { OdvStatus, ValueRuleEntry } from '../../logic/generate/valueStep'
 import { displayWithOdvs, odvQuickPicks, odvSubstitutionMode, usableOdvValues } from '../../logic/odv'
 import { upstreamRuleId } from '../../logic/ruleDisplay'
-import { chainText } from '../../logic/supportingChecks'
 import type { OdvValues, RuleRef } from '../../logic/selectionEntry'
 import { useSelectionStore } from '../../state/selectionStore'
 import { useVocabularyIndex } from '../../state/vocabularyContext'
@@ -17,17 +16,6 @@ const STATUS_BADGE: Record<OdvStatus, { label: string; className: string }> = {
   needed: { label: 'Needs a value', className: 'bg-warning text-warning-foreground' },
   default: { label: 'Default', className: 'bg-success text-success-foreground' },
   set: { label: 'Set by you', className: 'bg-primary/10 text-primary' },
-}
-
-function relationLine(scopedRule: ScopedRule): string | null {
-  const [shortestPath] = [...scopedRule.supports].sort((left, right) => left.path.length - right.path.length)
-  if (shortestPath === undefined) return null
-  const anchorLabels = scopedRule.supports.map((support) => upstreamRuleId(support.controlId))
-  const isDirect = shortestPath.path.length === 1
-  if (scopedRule.placement === 'primary') {
-    return isDirect ? `supports ${anchorLabels.join(', ')}` : chainText(shortestPath.path, upstreamRuleId)
-  }
-  return `linked via ${chainText(shortestPath.path, upstreamRuleId)}`
 }
 
 export interface ValueRuleCardProps {
@@ -51,7 +39,7 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, collapsed, exc
   const usableValues = usableOdvValues(rule, storedValues)
   const title = displayWithOdvs(rule.title, usableValues)
   const badge = excluded ? { label: 'Left out', className: 'bg-muted text-muted-foreground' } : STATUS_BADGE[entry.status]
-  const relation = relationLine(scopedRule)
+  const relation = scopedRuleRelation(scopedRule)
   const hasNeededWithoutSuggestion = rule.odvs.some(
     (odv) => entry.odvStatuses.some((odvStatus) => odvStatus.name === odv.name && odvStatus.status === 'needed') && odvQuickPicks(odv, vocabularyIndex).length === 0,
   )

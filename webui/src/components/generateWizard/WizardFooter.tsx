@@ -4,7 +4,8 @@ import { Button } from '@/components/ui/button'
 export interface WizardFooterProps {
   left?: ReactNode
   hint?: ReactNode
-  primary: { label: string; disabled: boolean; onClick: () => void }
+  // className lets a step show its primary action here only at some widths.
+  primary: { label: string; disabled: boolean; onClick: () => void; className?: string }
 }
 
 export function WizardFooter({ left, hint, primary }: WizardFooterProps) {
@@ -14,7 +15,7 @@ export function WizardFooter({ left, hint, primary }: WizardFooterProps) {
         {left}
         {hint !== undefined && <span className="text-sm text-muted-foreground">{hint}</span>}
       </div>
-      <Button size="lg" disabled={primary.disabled} onClick={primary.onClick}>
+      <Button size="lg" disabled={primary.disabled} onClick={primary.onClick} className={primary.className}>
         {primary.label}
       </Button>
     </div>

@@ -71,15 +71,7 @@ function PaletteItemContent({ entry }: { entry: PaletteEntry }) {
   )
 }
 
-export function CommandPalette({
-  rows,
-  sources,
-  onNavigate,
-}: {
-  rows: RuleRow[]
-  sources: ManifestSource[]
-  onNavigate: () => void
-}) {
+export function CommandPalette({ rows, sources }: { rows: RuleRow[]; sources: ManifestSource[] }) {
   const [isOpen, setIsOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [catalog, setCatalog] = useState<CatalogIndex | null>(null)
@@ -135,7 +127,6 @@ export function CommandPalette({
 
   function activate(entry: PaletteEntry) {
     setIsOpen(false)
-    onNavigate()
     if (entry.kind === 'view') setView(entry.viewId)
     else if (entry.kind === 'framework') showComparison(entry.sourceName, null, null)
     else if (entry.kind === 'licence') showCatalogEntry('licences', entry.catalogId)

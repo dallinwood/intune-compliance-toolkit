@@ -5,6 +5,7 @@ import { unzipSync } from 'fflate'
 import type { HistoryIndex } from '../src/logic/historyIndex'
 import { addChangedKinds, buildMappingIndex } from '../src/logic/mappingIndex'
 import { openFacetGroup } from './facets'
+import { downloadButton, reviewSelectionForMacos, settledReviewTotal } from './generateFlow'
 import { ALL_RULES_PATH } from './locations'
 
 const TOTAL_RULES = '5,153'
@@ -95,9 +96,10 @@ test.describe('ASD E4EIT rules with no mappings loaded', () => {
     await page.locator('table tbody tr').getByRole('checkbox').click()
     await expect(page.getByText('1 selected')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Generate' }).click()
-    const download = page.getByRole('button', { name: 'Download bundle (.zip)' })
-    await expect(download).toBeEnabled({ timeout: 10_000 })
+    await reviewSelectionForMacos(page)
+    const download = downloadButton(page)
+    await settledReviewTotal(page)
+    await expect(download).toBeEnabled()
     const downloadEvent = page.waitForEvent('download')
     await download.click()
     const zipPath = await (await downloadEvent).path()

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { unzipSync } from 'fflate'
 import { buildMappingIndex } from '../src/logic/mappingIndex'
+import { downloadButton, reviewHeading, reviewRule, reviewSelectionForMacos, reviewTotal, settledReviewTotal } from './generateFlow'
 import { ALL_RULES_PATH } from './locations'
 
 const manifest = JSON.parse(readFileSync(new URL('../../baselines/_manifest.json', import.meta.url), 'utf8')) as {
@@ -80,143 +81,56 @@ test.beforeEach(async ({ page }) => {
   )
 })
 
-async function openGenerate(page: Page, selectedCount: number) {
+async function openReview(page: Page, selectedCount: number) {
   await page.goto(ALL_RULES_PATH)
   await expect(page.getByText(`${selectedCount} selected`)).toBeVisible({ timeout: 15_000 })
-  await page.getByRole('button', { name: 'Generate' }).click()
-  await expect(page.getByRole('heading', { name: 'Review & generate' })).toBeVisible()
+  await reviewSelectionForMacos(page)
 }
 
-const panel = (page: Page) => page.getByTestId('supporting-checks')
-const mainToggle = (page: Page) => panel(page).getByRole('checkbox', { name: /Add automated checks from rules that support/ })
-const reviewButton = (page: Page) => panel(page).getByRole('button', { name: /^Review supporting checks/ })
-const rowOf = (page: Page, ruleId: string) => panel(page).locator(`[data-rule-id="${ruleId}"]`)
-const download = (page: Page) => page.getByRole('button', { name: 'Download bundle (.zip)' })
+const linkedPanel = (page: Page, label: string) => page.locator('[data-testid="linked-framework"]').filter({ hasText: label })
 
-test('the panel is hidden when no selected control has an automated supporter', async ({ page }) => {
+test('a selection with no supporting rules says there are no linked frameworks', async ({ page }) => {
   await seed(page, [{ ruleId: DIRECT_SUPPORTER }])
-  await openGenerate(page, 1)
-  await expect(page.getByText('1 scripted rule')).toBeVisible({ timeout: 15_000 })
-  await expect(panel(page)).toHaveCount(0)
+  await openReview(page, 1)
+  expect(await settledReviewTotal(page)).toBe(1)
+  await expect(page.getByText('No linked frameworks for this selection.')).toBeVisible()
 })
 
-test('a supporting check row stays a compact list row rather than a card', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
+test('the supporting rules of selected manual controls are listed, through other rules as a linked framework', async ({ page }) => {
   await seed(page, [{ ruleId: MEDIA_CONTROL }, { ruleId: HARDENING_CONTROL }])
-  await openGenerate(page, 2)
-  await reviewButton(page).click()
-  const box = await rowOf(page, DIRECT_SUPPORTER).boundingBox()
-  expect(box).not.toBeNull()
-  expect(box!.height).toBeLessThan(70)
+  await openReview(page, 2)
+
+  expect(await settledReviewTotal(page)).toBe(4)
+  for (const ruleId of [DIRECT_SUPPORTER, VALUE_SUPPORTER, SELECTED_AUTOMATED_SUPPORTER]) {
+    await expect(reviewRule(page, ruleId).getByRole('checkbox')).toBeChecked()
+  }
+  await expect(reviewRule(page, VALUE_SUPPORTER)).toContainText('supports ism-0459, ism-1622')
+
+  const throughOtherRules = linkedPanel(page, 'NIST mSCP')
+  await expect(throughOtherRules).toContainText('+1 rule')
+  await throughOtherRules.getByRole('button', { name: /Show rules/ }).click()
+  await expect(reviewRule(page, CHAIN_SUPPORTER)).toContainText('linked via os_error_message, which supports ism-1622')
+  await expect(reviewRule(page, CHAIN_SUPPORTER).getByRole('checkbox')).toBeChecked()
+
+  await expect(page.getByRole('button', { name: /2 manual controls/ })).toBeVisible()
 })
 
-test('the toggle adds direct supporting checks, leaves those through other rules out, and an excluded row leaves the count', async ({ page }) => {
+test('a removed supporting rule leaves the total and the download lists it as excluded', async ({ page }) => {
   await seed(page, [{ ruleId: MEDIA_CONTROL }, { ruleId: HARDENING_CONTROL }])
-  await openGenerate(page, 2)
+  await openReview(page, 2)
+  expect(await settledReviewTotal(page)).toBe(4)
 
-  await expect(panel(page)).toContainText('4 checks available for 2 of 2 selected controls; 1 need an organization value.')
-  await expect(page.getByText('0 scripted rule')).toBeVisible()
-  await expect(mainToggle(page)).not.toBeChecked()
-
-  await mainToggle(page).click()
-  await expect(panel(page)).toContainText('Adding 3 of 4 supporting checks', { timeout: 15_000 })
-  await expect(page.getByText('3 scripted rule')).toBeVisible()
-
-  await reviewButton(page).click()
-  await expect(reviewButton(page)).toHaveAttribute('aria-expanded', 'true')
-  await expect(rowOf(page, DIRECT_SUPPORTER).getByRole('checkbox', { name: `Include ${upstreamId(DIRECT_SUPPORTER)}` })).toBeChecked()
-  await expect(rowOf(page, VALUE_SUPPORTER)).toContainText('Supports ism-0459, ism-1622')
-  await expect(rowOf(page, VALUE_SUPPORTER)).toContainText('Require a Minimum Password Length of 6 Characters')
-  await expect(rowOf(page, VALUE_SUPPORTER)).toContainText('Value: 6 (recommended)')
-
-  const throughToggle = panel(page).getByRole('button', { name: /^Through other rules \(1\)/ })
-  await expect(throughToggle).toHaveAttribute('aria-expanded', 'false')
-  await throughToggle.click()
-  const chainRow = rowOf(page, CHAIN_SUPPORTER)
-  await expect(chainRow.getByRole('checkbox')).not.toBeChecked()
-  await expect(chainRow.getByLabel(/os_sip_enable supports os_error_message, which supports ism-1622/)).toContainText(
-    'os_sip_enable -> supports os_error_message -> supports ism-1622',
-  )
-
-  const rulePathRequests: string[] = []
-  page.on('request', (request) => {
-    if (/\/baselines\/(mscp|asd_ism)\/.*\/rules\/.*\.json/.test(request.url())) rulePathRequests.push(request.url())
-  })
-  await rowOf(page, DIRECT_SUPPORTER).getByRole('checkbox').click()
-  await expect(panel(page)).toContainText('Adding 2 of 4 supporting checks')
-  await expect(page.getByText('2 scripted rule')).toBeVisible()
-  await chainRow.getByRole('checkbox').click()
-  await expect(panel(page)).toContainText('Adding 3 of 4 supporting checks')
-  await mainToggle(page).click()
-  await mainToggle(page).click()
-  await expect(panel(page)).toContainText('Adding 3 of 4 supporting checks')
-  expect(rulePathRequests).toEqual([])
-})
-
-test('with a filter active the bulk buttons say they act on the shown rows only', async ({ page }) => {
-  await seed(page, [{ ruleId: MEDIA_CONTROL }, { ruleId: HARDENING_CONTROL }])
-  await openGenerate(page, 2)
-  await reviewButton(page).click()
-  await expect(panel(page).getByRole('button', { name: 'Include all direct supporting checks' })).toHaveText('Include all')
-
-  await panel(page).getByRole('searchbox', { name: 'Filter supporting checks' }).fill('gatekeeper')
-  const includeShown = panel(page).getByRole('button', { name: 'Include shown direct supporting checks' })
-  await expect(includeShown).toHaveText('Include shown')
-  await expect(panel(page).getByRole('button', { name: 'Exclude shown direct supporting checks' })).toHaveText('Exclude shown')
-  await expect(panel(page).getByRole('button', { name: 'Include all direct supporting checks' })).toHaveCount(0)
-})
-
-test('an offered check that fails to load only warns while it is not included', async ({ page }) => {
-  await page.route(`**/rules/${upstreamId(CHAIN_SUPPORTER)}.json`, (route) => route.abort())
-  await seed(page, [{ ruleId: MEDIA_CONTROL }, { ruleId: HARDENING_CONTROL }])
-  await openGenerate(page, 2)
-  await mainToggle(page).click()
-  await expect(panel(page)).toContainText('1 supporting check could not be loaded', { timeout: 15_000 })
-  await expect(page.getByText('3 scripted rule')).toBeVisible()
-  await expect(download(page)).toBeEnabled()
-})
-
-test('an invalid stored value on an included supporting check blocks the download until it is excluded', async ({ page }) => {
-  await seed(page, [{ ruleId: MEDIA_CONTROL }, { ruleId: VALUE_SUPPORTER, enabled: false, odvValue: "12'" }], {
-    includeSupporting: true,
-    overrides: {},
-  })
-  await openGenerate(page, 1)
-
-  const errorRow = page.getByTestId('generate-checks').locator('[data-check-id="organization-value"]')
-  await expect(errorRow).toContainText('Organization value is invalid', { timeout: 15_000 })
-  await expect(errorRow).toContainText('(supporting check)')
-  await expect(errorRow).toContainText('For supporting checks, set the value under Supporting checks below.')
-  await expect(download(page)).toBeDisabled()
-
-  await reviewButton(page).click()
-  await rowOf(page, VALUE_SUPPORTER).getByRole('checkbox').click()
-  await expect(errorRow).toHaveCount(0)
-  await expect(download(page)).toBeEnabled()
-})
-
-test('the download holds supporting-checks.md and the attestation report split by automated support', async ({ page }) => {
-  await seed(page, [{ ruleId: MEDIA_CONTROL }, { ruleId: HARDENING_CONTROL }, { ruleId: SELECTED_AUTOMATED_SUPPORTER }], {
-    includeSupporting: true,
-    overrides: { [DIRECT_SUPPORTER]: 'exclude' },
-  })
-  await openGenerate(page, 3)
-  await expect(download(page)).toBeEnabled({ timeout: 15_000 })
-
-  const report = page.locator('section[aria-labelledby="manual-attestation-heading"]')
-  await expect(report).toContainText('Needs manual attestation (2)')
-  await expect(report.getByRole('button', { name: 'No automated support (0)' })).toHaveCount(0)
-  await expect(report.getByRole('button', { name: 'Supported by automated checks in this bundle (2)' })).toHaveAttribute('aria-expanded', 'false')
+  await reviewRule(page, DIRECT_SUPPORTER).getByRole('checkbox').click()
+  await expect(reviewRule(page, DIRECT_SUPPORTER)).toContainText('removed by you')
+  await expect(reviewTotal(page)).toHaveText('3')
 
   const downloadEvent = page.waitForEvent('download')
-  await download(page).click()
+  await downloadButton(page).click()
   const files = unzipSync(new Uint8Array(await readFile(await (await downloadEvent).path())))
-  const fileNames = Object.keys(files)
-  expect(fileNames).toContain('supporting-checks.md')
-  expect(fileNames).toContain('manual-attestation.md')
+  expect(Object.keys(files)).toContain('supporting-checks.md')
+  expect(Object.keys(files)).toContain('manual-attestation.md')
 
   const supporting = new TextDecoder().decode(files['supporting-checks.md'])
-  expect(supporting).toContain(`## Direct`)
   expect(supporting).toContain(`**${upstreamId(VALUE_SUPPORTER)}**`)
   expect(supporting).toContain(`(mapping ${ISM_MAPPING_ID})`)
   expect(supporting).toContain('## Excluded by you')
@@ -224,7 +138,32 @@ test('the download holds supporting-checks.md and the attestation report split b
 
   const attestation = new TextDecoder().decode(files['manual-attestation.md'])
   expect(attestation).toContain('## Supported by automated checks in this bundle (2)')
-  expect(attestation).toContain(`Automated support: ${upstreamId(SELECTED_AUTOMATED_SUPPORTER)}, ${upstreamId(VALUE_SUPPORTER)}`)
+  expect(attestation).toContain(
+    `Automated support: ${upstreamId(SELECTED_AUTOMATED_SUPPORTER)}, ${upstreamId(CHAIN_SUPPORTER)}, ${upstreamId(VALUE_SUPPORTER)}`,
+  )
+})
+
+test('a supporting rule with an organisation value shows it, and Change opens the values step', async ({ page }) => {
+  await seed(page, [{ ruleId: MEDIA_CONTROL }])
+  await openReview(page, 1)
+  await settledReviewTotal(page)
+
+  const row = reviewRule(page, VALUE_SUPPORTER)
+  await expect(row).toContainText('Require a Minimum Password Length of 6 Characters')
+  await expect(row.getByTestId('value-chip')).toHaveText('6')
+  await row.getByRole('button', { name: 'Change' }).click()
+  await expect(page.getByRole('heading', { name: "Set your organisation's values" })).toBeVisible()
+  await page.getByRole('button', { name: 'Continue to review' }).click()
+  await expect(reviewHeading(page)).toBeVisible()
+})
+
+test('an invalid stored value on a supporting rule flags it without blocking the download', async ({ page }) => {
+  await seed(page, [{ ruleId: MEDIA_CONTROL }, { ruleId: VALUE_SUPPORTER, enabled: false, odvValue: "12'" }])
+  await openReview(page, 1)
+
+  expect(await settledReviewTotal(page)).toBe(1)
+  await expect(reviewRule(page, VALUE_SUPPORTER)).toContainText('Needs a value')
+  await expect(downloadButton(page)).toBeEnabled()
 })
 
 test('supporting check choices survive an export and an import', async ({ page }) => {
@@ -248,109 +187,4 @@ test('supporting check choices survive an export and an import', async ({ page }
   await expect
     .poll(() => page.evaluate(() => JSON.parse(window.localStorage.getItem('intune-toolkit:supporting-checks') ?? '{}').state))
     .toEqual({ includeSupporting: true, overrides: { [DIRECT_SUPPORTER]: 'exclude', [CHAIN_SUPPORTER]: 'include' } })
-})
-
-function watchRuleFetches(page: Page): string[] {
-  const rulePathRequests: string[] = []
-  page.on('request', (request) => {
-    if (/\/baselines\/(mscp|asd_ism)\/.*\/rules\/.*\.json/.test(request.url())) rulePathRequests.push(request.url())
-  })
-  return rulePathRequests
-}
-
-const valueField = (row: ReturnType<typeof rowOf>) => row.getByRole('textbox')
-
-test('the quick editor takes a typed value or a recommended pick, rejects an invalid one, and never re-fetches', async ({ page }) => {
-  await seed(page, [{ ruleId: MEDIA_CONTROL }], { includeSupporting: true, overrides: {} })
-  await openGenerate(page, 1)
-  await expect(panel(page)).toContainText('Adding', { timeout: 15_000 })
-  await reviewButton(page).click()
-  const row = rowOf(page, VALUE_SUPPORTER)
-  await expect(row).toContainText('Value: 6 (recommended)')
-
-  const rulePathRequests = watchRuleFetches(page)
-  const change = row.getByRole('button', { name: 'Change' })
-  await expect(change).toHaveAttribute('aria-expanded', 'false')
-  await change.click()
-  await expect(change).toHaveAttribute('aria-expanded', 'true')
-
-  await valueField(row).fill('12')
-  await expect(row).toContainText('Value: 12 (set by you)')
-  await expect(row).toContainText('Require a Minimum Password Length of 12 Characters')
-
-  await valueField(row).fill('abc')
-  await expect(row.getByRole('alert')).toContainText('Value must be a whole number.')
-  await expect(row).toContainText('Value: 12 (set by you)')
-  const stored = await page.evaluate(() => JSON.parse(window.localStorage.getItem('intune-toolkit:selections') ?? '{}').state.selections)
-  expect(stored[VALUE_SUPPORTER]).toMatchObject({ enabled: false, odvValues: { value: 12 } })
-
-  await row.getByRole('button', { name: /^Recommended/ }).click()
-  await expect(row).toContainText('Value: 6 (set by you)')
-  expect(rulePathRequests).toEqual([])
-})
-
-test('a recommended pick clears a blocking stored value and the scripted count follows', async ({ page }) => {
-  await seed(page, [{ ruleId: MEDIA_CONTROL }, { ruleId: VALUE_SUPPORTER, enabled: false, odvValue: "12'" }], {
-    includeSupporting: true,
-    overrides: { [DIRECT_SUPPORTER]: 'exclude' },
-  })
-  await openGenerate(page, 1)
-  await expect(download(page)).toBeDisabled({ timeout: 15_000 })
-  await reviewButton(page).click()
-  const row = rowOf(page, VALUE_SUPPORTER)
-  await expect(row).toContainText("Value: 12' is invalid")
-
-  await row.getByRole('button', { name: 'Change' }).click()
-  await row.getByRole('button', { name: /^Recommended/ }).click()
-  await expect(row).toContainText('Value: 6 (set by you)')
-  await expect(download(page)).toBeEnabled()
-  await expect(page.getByText('1 scripted rule')).toBeVisible()
-})
-
-test('Details opens the rule in a dialog, a value set there shows on the row, and focus returns to Details', async ({ page }) => {
-  await seed(page, [{ ruleId: MEDIA_CONTROL }], { includeSupporting: true, overrides: {} })
-  await openGenerate(page, 1)
-  await expect(panel(page)).toContainText('Adding', { timeout: 15_000 })
-  await reviewButton(page).click()
-  const row = rowOf(page, VALUE_SUPPORTER)
-  await row.scrollIntoViewIfNeeded()
-  const scrollContainer = page.locator('div.overflow-y-auto').first()
-  const scrollTopBefore = await scrollContainer.evaluate((element) => element.scrollTop)
-
-  const rulePathRequests = watchRuleFetches(page)
-  const detailsButton = row.getByRole('button', { name: 'Details' })
-  await detailsButton.click()
-  const dialog = page.getByRole('dialog', { name: new RegExp(`^${upstreamId(VALUE_SUPPORTER)} - Require a Minimum Password Length of [0-9]+ Characters$`) })
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('textbox').fill('20')
-  await expect(row).toContainText('Value: 20 (set by you)')
-
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(detailsButton).toBeFocused()
-  expect(await scrollContainer.evaluate((element) => element.scrollTop)).toBe(scrollTopBefore)
-
-  await detailsButton.click()
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: 'Close' }).click()
-  await expect(dialog).toHaveCount(0)
-  await expect(detailsButton).toBeFocused()
-  expect(rulePathRequests).toEqual([])
-})
-
-test('Go to this rule in a supporting check dialog leaves the review for the rule', async ({ page }) => {
-  await seed(page, [{ ruleId: MEDIA_CONTROL }], { includeSupporting: true, overrides: {} })
-  await openGenerate(page, 1)
-  await expect(panel(page)).toContainText('Adding', { timeout: 15_000 })
-  await reviewButton(page).click()
-  await rowOf(page, VALUE_SUPPORTER).getByRole('button', { name: 'Details' }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
-
-  await dialog.getByRole('link', { name: 'Go to this rule' }).click()
-
-  await expect(dialog).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Review & generate' })).toHaveCount(0)
-  await expect(page.locator(`[id="rule-detail-${VALUE_SUPPORTER}"]`)).toBeVisible()
-  expect(new URL(page.url()).searchParams.get('rule')).toBe(VALUE_SUPPORTER)
 })
