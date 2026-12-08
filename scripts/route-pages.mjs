@@ -8,7 +8,7 @@ import { copyFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const VIEW_IDS = ['frameworks', 'licences', 'products', 'rules', 'coverage']
+const VIEW_IDS = ['frameworks', 'generate', 'licences', 'products', 'rules', 'coverage']
 const distDirectory = join(dirname(fileURLToPath(import.meta.url)), '..', 'webui', 'dist')
 
 for (const viewId of VIEW_IDS) {

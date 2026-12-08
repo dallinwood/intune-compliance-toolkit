@@ -16,6 +16,7 @@ import { replaceFrameworkTab, replaceUnknownFramework, replaceUnknownRelease, re
 import { ALL_FRAMEWORKS, DEFAULT_VIEW_ID } from '../../state/urlState'
 import { resolveView } from '../../views/viewRegistry'
 import { MappingsContext } from '../../state/mappingsContext'
+import { useGenerateWizardStore } from '../../state/generateWizardStore'
 import { useSelectionStore } from '../../state/selectionStore'
 import { VocabularyContext } from '../../state/vocabularyContext'
 import type { ManifestSource } from '../../types/library'
@@ -178,7 +179,10 @@ export function AppShell({
                     rows={rows}
                     sources={sources}
                     selectedCount={knownSelections.length}
-                    onGenerate={() => setIsReviewingSelection(true)}
+                    onGenerate={() => {
+                      useGenerateWizardStore.getState().startFromSelection()
+                      useFilterStore.getState().setView('generate')
+                    }}
                   />
                 </div>
               )}

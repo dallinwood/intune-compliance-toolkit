@@ -77,7 +77,9 @@ function sameItems(left: readonly string[], right: readonly string[]): boolean {
 // the result does not trigger another render.
 export function normalizeChoices(choices: WizardChoices, context: NormalizeContext): WizardChoices {
   const outputs = choices.outputs.filter(isOutputSupported)
-  const platform = choices.platform !== null && isPlatformSupported(choices.platform, outputs) ? choices.platform : null
+  // With no output chosen yet there is nothing to contradict the platform.
+  const keepsPlatform = outputs.length === 0 || (choices.platform !== null && isPlatformSupported(choices.platform, outputs))
+  const platform = keepsPlatform ? choices.platform : null
   const benchmarks = choices.benchmarks.filter((benchmark) => context.offeredBenchmarks.has(benchmark))
   const disabledLinkedGroups = choices.disabledLinkedGroups.filter((groupKey) => context.linkedGroupKeys.has(groupKey))
   const overrideEntries = Object.entries(choices.ruleOverrides)

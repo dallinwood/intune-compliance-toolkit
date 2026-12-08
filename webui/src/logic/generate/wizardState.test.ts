@@ -47,6 +47,11 @@ describe('wizard state', () => {
     expect(after.mode).toBe('frameworks')
   })
 
+  it('keeps the chosen platform while no output is chosen', () => {
+    const after = normalizeChoices(choices({ outputs: [], platform: 'windows' }), context())
+    expect(after.platform).toBe('windows')
+  })
+
   it('drops outputs that have no generator', () => {
     const after = normalizeChoices(choices({ outputs: ['remediation', 'compliance'] }), context())
     expect(after.outputs).toEqual(['compliance'])

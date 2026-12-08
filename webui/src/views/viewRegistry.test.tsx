@@ -4,9 +4,9 @@ import { DEFAULT_VIEW_ID } from '../state/urlState'
 import { LEGACY_VIEW_IDS, resolveView, VIEWS, type ViewDefinition } from './viewRegistry'
 
 describe('viewRegistry', () => {
-  it('lists Frameworks, Licences and Products with the default view first', () => {
+  it('lists Frameworks, Generate, Licences and Products with the default view first', () => {
     expect(VIEWS[0].id).toBe(DEFAULT_VIEW_ID)
-    expect(VIEWS.map((view) => view.label)).toEqual(['Frameworks', 'Licences', 'Products'])
+    expect(VIEWS.map((view) => view.label)).toEqual(['Frameworks', 'Generate', 'Licences', 'Products'])
     expect(new Set(VIEWS.map((view) => view.id)).size).toBe(VIEWS.length)
   })
 
