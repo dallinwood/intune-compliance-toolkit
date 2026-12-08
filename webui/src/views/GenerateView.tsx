@@ -1,22 +1,24 @@
 import { useEffect, useMemo } from 'react'
 import { ArrowLeft } from 'lucide-react'
+import { useFetchedRules } from '../hooks/useFetchedRules'
 import { CoverStep } from '../components/generateWizard/CoverStep'
 import { OutputsStep } from '../components/generateWizard/OutputsStep'
+import { ValuesStep } from '../components/generateWizard/ValuesStep'
 import { WizardFooter } from '../components/generateWizard/WizardFooter'
 import { WizardProgress, type WizardProgressStep } from '../components/generateWizard/WizardProgress'
 import { frameworkCards } from '../logic/generate/frameworkCatalog'
 import { GENERATE_OUTPUT_LABELS, platformById } from '../logic/generate/platforms'
-import { frameworkRuleCount, resolveScope } from '../logic/generate/scope'
+import { frameworkRuleCount, resolveScope, type ScopedRule } from '../logic/generate/scope'
+import { valueRuleEntries } from '../logic/generate/valueStep'
 import { useGenerateWizardStore } from '../state/generateWizardStore'
 import { useRuleMappings } from '../state/mappingsContext'
+import { useSelectionStore } from '../state/selectionStore'
 import { useVocabularyIndex } from '../state/vocabularyContext'
 import { Button } from '@/components/ui/button'
 import type { ViewContext } from './viewContext'
 
-// Wired in the values-step task; until then the step is never offered.
-const hasValueStep = false
-
 const NO_RULES: ReadonlySet<string> = new Set()
+const NO_SCOPED_RULES: ScopedRule[] = []
 
 export function GenerateView({ enabledSelections }: Pick<ViewContext, 'enabledSelections'>) {
   const choices = {
@@ -28,8 +30,13 @@ export function GenerateView({ enabledSelections }: Pick<ViewContext, 'enabledSe
     followRelated: useGenerateWizardStore((state) => state.followRelated),
     disabledLinkedGroups: useGenerateWizardStore((state) => state.disabledLinkedGroups),
     ruleOverrides: useGenerateWizardStore((state) => state.ruleOverrides),
+    valuesFilter: useGenerateWizardStore((state) => state.valuesFilter),
   }
-  const { step, outputs, platform, mode, benchmarks, followRelated, disabledLinkedGroups, ruleOverrides } = choices
+  const { step, outputs, platform, mode, benchmarks, followRelated, disabledLinkedGroups, ruleOverrides, valuesFilter } = choices
+  const setValuesFilter = useGenerateWizardStore((state) => state.setValuesFilter)
+  const setRuleOverride = useGenerateWizardStore((state) => state.setRuleOverride)
+  const selections = useSelectionStore((state) => state.selections)
+  const setOdvValue = useSelectionStore((state) => state.setOdvValue)
   const toggleOutput = useGenerateWizardStore((state) => state.toggleOutput)
   const choosePlatform = useGenerateWizardStore((state) => state.choosePlatform)
   const chooseMode = useGenerateWizardStore((state) => state.chooseMode)
@@ -79,10 +86,44 @@ export function GenerateView({ enabledSelections }: Pick<ViewContext, 'enabledSe
     })
   }, [rowsById, cards, scope, selectedRuleIds, normalize])
 
+  const scopedValueRules = useMemo(
+    () =>
+      scope === null
+        ? NO_SCOPED_RULES
+        : [...scope.primary, ...scope.linked].filter((scopedRule) => scopedRule.included && rowsById.get(scopedRule.ruleId)?.hasOdv === true),
+    [scope, rowsById],
+  )
+  const hasValueStep = scopedValueRules.length > 0
+  // A restored visit can be on a values step that this run no longer has.
+  useEffect(() => {
+    if (step === 'values' && scope !== null && !hasValueStep) setStep('cover')
+  }, [step, scope, hasValueStep, setStep])
+  const valueRuleRefs = useMemo(
+    () => scopedValueRules.flatMap((scopedRule) => rowsById.get(scopedRule.ruleId)?.ref ?? []),
+    [scopedValueRules, rowsById],
+  )
+  const fetchedValueRules = useFetchedRules(valueRuleRefs, hasValueStep && step === 'values')
+  const fetchedRulesInScope = useMemo(
+    () =>
+      fetchedValueRules.status === 'ready'
+        ? scopedValueRules.flatMap((scopedRule) => fetchedValueRules.rulesById.get(scopedRule.ruleId) ?? [])
+        : null,
+    [fetchedValueRules, scopedValueRules],
+  )
+  const valueEntries = useMemo(
+    () => (fetchedRulesInScope === null ? [] : valueRuleEntries(fetchedRulesInScope.map((fetched) => fetched.rule), selections)),
+    [fetchedRulesInScope, selections],
+  )
+  const neededValueCount = valueEntries.filter((entry) => entry.status === 'needed' && ruleOverrides[entry.ruleId] !== 'exclude').length
+  const scopedByRuleId = useMemo(() => new Map(scopedValueRules.map((scopedRule) => [scopedRule.ruleId, scopedRule])), [scopedValueRules])
+  const benchmarkLabels = useMemo(() => new Map(cards.map((card) => [card.benchmark, card.label])), [cards])
+
   const steps: WizardProgressStep[] = [
     { id: 'outputs', label: 'What to create' },
     { id: 'cover', label: 'What to cover' },
-    ...(hasValueStep ? [{ id: 'values' as const, label: 'Organisation values' }] : []),
+    ...(hasValueStep
+      ? [{ id: 'values' as const, label: 'Set values', ...(neededValueCount > 0 ? { badge: `${neededValueCount} needed` } : {}) }]
+      : []),
     { id: 'review', label: 'Review & download' },
   ]
   const totalRules = scope?.counts.total ?? 0
@@ -109,6 +150,22 @@ export function GenerateView({ enabledSelections }: Pick<ViewContext, 'enabledSe
             onSetFollowRelated={setFollowRelated}
           />
         )}
+        {step === 'values' && (
+          <ValuesStep
+            fetchedRules={fetchedRulesInScope}
+            failedCount={fetchedValueRules.status === 'ready' ? fetchedValueRules.failedRuleIds.size : 0}
+            scopedByRuleId={scopedByRuleId}
+            entries={valueEntries}
+            selections={selections}
+            valuesFilter={valuesFilter}
+            benchmarkLabels={benchmarkLabels}
+            chosenBenchmarks={mode === 'frameworks' ? benchmarks : []}
+            ruleOverrides={ruleOverrides}
+            onFilterChange={setValuesFilter}
+            onFill={(fillEntries) => fillEntries.forEach((fill) => setOdvValue(fill.ref, fill.name, fill.value))}
+            onSetRuleOverride={setRuleOverride}
+          />
+        )}
       </main>
       {step === 'outputs' && (
         <WizardFooter
@@ -133,6 +190,18 @@ export function GenerateView({ enabledSelections }: Pick<ViewContext, 'enabledSe
             disabled: totalRules === 0,
             onClick: () => setStep(hasValueStep ? 'values' : 'review'),
           }}
+        />
+      )}
+      {step === 'values' && (
+        <WizardFooter
+          left={
+            <Button variant="ghost" onClick={() => setStep('cover')}>
+              <ArrowLeft aria-hidden="true" />
+              Back
+            </Button>
+          }
+          hint={<b className="font-semibold text-foreground">{`${neededValueCount} still need a value`}</b>}
+          primary={{ label: 'Continue to review', disabled: false, onClick: () => setStep('review') }}
         />
       )}
     </div>

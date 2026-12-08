@@ -86,3 +86,62 @@ test.describe('step 2', () => {
     await expect(page.getByText('Select rules in the Frameworks tab first')).toBeVisible()
   })
 })
+
+async function waitForRulesToLoad(page: Page) {
+  await expect(async () => {
+    expect(Number(await summaryTotal(page).innerText())).toBeGreaterThan(0)
+  }).toPass({ timeout: 30_000 })
+}
+
+// Every mSCP value in the committed library has a default, so no real run has a rule that
+// needs a value; the needed path is covered by the valueStep unit tests.
+test.describe('step 3', () => {
+  test('values step appears only when needed', async ({ page }) => {
+    await chooseEssentialEightMl1OnMacos(page)
+    await waitForRulesToLoad(page)
+    const progress = page.getByRole('navigation', { name: 'Generate progress' })
+    await expect(progress.getByText('Review & download')).toContainText('3')
+    await expect(progress.getByText('Set values')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Review \d+ rules$/ })).toBeVisible()
+
+    await page.getByRole('button', { name: /Essential Eight ML1/ }).click()
+    await page.getByRole('button', { name: /CIS Level 1/ }).first().click()
+    await waitForRulesToLoad(page)
+    await expect(progress.getByText('Set values')).toBeVisible()
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await expect(page.getByRole('heading', { name: "Set your organisation's values" })).toBeVisible()
+  })
+
+  test('a default value can be replaced and shows as set', async ({ page }) => {
+    await openCoverStep(page)
+    await page.getByRole('button', { name: 'macOS', exact: true }).click()
+    await page.getByRole('button', { name: /CIS Level 1/ }).first().click()
+    await waitForRulesToLoad(page)
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+
+    const allRulesChoice = page.getByRole('radio', { name: /All rules with values/ })
+    await expect(allRulesChoice).toBeChecked({ timeout: 30_000 })
+    const setByYouCount = page.getByTestId('values-count-set')
+    await expect(setByYouCount).toHaveText('0')
+
+    const firstCard = page.getByTestId('value-rule-card').first()
+    await firstCard.getByRole('button', { name: 'Change' }).click()
+    await firstCard.locator('button[aria-pressed="false"]').first().click()
+
+    await expect(setByYouCount).toHaveText('1')
+    await expect(firstCard.getByText('Set by you')).toBeVisible()
+  })
+
+  test('filling with a framework sets every listed value that framework has', async ({ page }) => {
+    await openCoverStep(page)
+    await page.getByRole('button', { name: 'macOS', exact: true }).click()
+    await page.getByRole('button', { name: /CIS Level 1/ }).first().click()
+    await waitForRulesToLoad(page)
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await page.getByRole('radio', { name: /All rules with values/ }).click()
+
+    await page.getByRole('button', { name: /^Fill all with: .*CIS Level 1.* values$/ }).click()
+
+    await expect(page.getByTestId('values-count-set')).not.toHaveText('0')
+  })
+})

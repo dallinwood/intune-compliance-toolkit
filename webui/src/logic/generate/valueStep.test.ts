@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import type { SelectionMap } from '../selectionEntry'
+import type { Odv } from '../../types/library'
+import { inlineRule } from '../testRuleFixtures'
+import { benchmarkFill, defaultValuesFilter, valueRuleEntries } from './valueStep'
+
+function numberOdv(overrides: Partial<Odv> = {}): Odv {
+  return {
+    name: 'value',
+    datatype: 'number',
+    description: 'Example',
+    validation: { min: 1, max: 100 },
+    recommended: 15,
+    by_benchmark: {},
+    quoting: 'unquoted',
+    ...overrides,
+  }
+}
+
+function ruleWith(upstreamId: string, odv: Odv) {
+  return inlineRule({ upstreamId, overrides: { odvs: [odv] } })
+}
+
+function storedValue(ruleId: string, value: string | number): SelectionMap {
+  return { [ruleId]: { ref: { id: ruleId, path: `${ruleId}.json` }, enabled: false, odvValues: { value } } }
+}
+
+describe('valueRuleEntries', () => {
+  it('marks a rule with no default and no stored value as needed', () => {
+    const rule = ruleWith('no_default', numberOdv({ recommended: null as unknown as number }))
+
+    expect(valueRuleEntries([rule], {})).toEqual([
+      { ruleId: rule.id, status: 'needed', odvStatuses: [{ name: 'value', status: 'needed' }] },
+    ])
+  })
+
+  it('marks a rule that only has its default as default', () => {
+    const rule = ruleWith('with_default', numberOdv())
+
+    expect(valueRuleEntries([rule], {})[0].status).toBe('default')
+  })
+
+  it('treats an invalid stored value as needed', () => {
+    const rule = ruleWith('bad_stored', numberOdv({ recommended: null as unknown as number }))
+
+    expect(valueRuleEntries([rule], storedValue(rule.id, 5000))[0].status).toBe('needed')
+  })
+
+  it('marks a usable stored value as set', () => {
+    const rule = ruleWith('good_stored', numberOdv())
+
+    expect(valueRuleEntries([rule], storedValue(rule.id, 20))[0].status).toBe('set')
+  })
+
+  it('is needed when any one of several values is needed', () => {
+    const rule = inlineRule({
+      upstreamId: 'two_values',
+      overrides: { odvs: [numberOdv({ name: 'first' }), numberOdv({ name: 'second', recommended: null as unknown as number })] },
+    })
+
+    const [entry] = valueRuleEntries([rule], {})
+
+    expect(entry.status).toBe('needed')
+    expect(entry.odvStatuses.map((odvStatus) => odvStatus.status)).toEqual(['default', 'needed'])
+  })
+})
+
+describe('defaultValuesFilter', () => {
+  it('opens on needed when any exist, else all', () => {
+    const needed = { ruleId: 'a', status: 'needed' as const, odvStatuses: [] }
+    const settled = { ruleId: 'b', status: 'default' as const, odvStatuses: [] }
+
+    expect(defaultValuesFilter([settled, needed])).toBe('needed')
+    expect(defaultValuesFilter([settled])).toBe('all')
+    expect(defaultValuesFilter([])).toBe('all')
+  })
+})
+
+describe('benchmarkFill', () => {
+  it('benchmarkFill skips values that fail validation', () => {
+    const valid = ruleWith('fill_valid', numberOdv({ by_benchmark: { cis_lvl1: '12' } }))
+    const invalid = ruleWith('fill_invalid', numberOdv({ by_benchmark: { cis_lvl1: 5000 } }))
+    const otherBenchmark = ruleWith('fill_other', numberOdv({ by_benchmark: { stig: 9 } }))
+    const fetchedRules = [valid, invalid, otherBenchmark].map((rule) => ({ ref: { id: rule.id, path: `${rule.id}.json` }, rule }))
+
+    const fill = benchmarkFill(fetchedRules, 'cis_lvl1')
+
+    expect(fill).toEqual([{ ref: fetchedRules[0].ref, name: 'value', value: 12 }])
+  })
+})

@@ -6,8 +6,10 @@ import { odvQuickPicks, prepareOdvValue, validateOdvValue, type OdvSubstitutionM
 import type { OrgDefinedValue } from '../../logic/selectionEntry'
 import { useVocabularyIndex } from '../../state/vocabularyContext'
 import type { Odv } from '../../types/library'
+import { cn } from '@/lib/utils'
 import { NativeSelect } from '@/components/ui/native-select'
 
+const BENCHMARK_LABEL_SEPARATOR = ', '
 const SHORT_VALUE_LENGTH = 24
 const HINT_VALUE_LENGTH = 120
 
@@ -43,6 +45,7 @@ export function OrgDefinedValueInput({
   storedValue,
   onCommit,
   onClear,
+  highlightedBenchmarkLabels,
 }: {
   ruleId: string
   odvName: string
@@ -51,6 +54,8 @@ export function OrgDefinedValueInput({
   storedValue: OrgDefinedValue | null
   onCommit: (value: OrgDefinedValue) => void
   onClear: () => void
+  // Quick picks naming one of these benchmarks get the chosen style, so a caller can show which suggestion matches the frameworks in use.
+  highlightedBenchmarkLabels?: ReadonlySet<string>
 }) {
   const inputId = useId()
   const messageId = useId()
@@ -184,6 +189,7 @@ export function OrgDefinedValueInput({
             const valueText = String(pick.value)
             const isShort = valueText.length <= SHORT_VALUE_LENGTH && !valueText.includes('\n')
             const isActive = pickPreparation.valid && storedValue === pickPreparation.value
+            const matchesChosenBenchmark = pick.label.split(BENCHMARK_LABEL_SEPARATOR).some((label) => highlightedBenchmarkLabels?.has(label))
             return (
               <Button
                 // Grouped benchmark codes with different values share a label.
@@ -195,7 +201,8 @@ export function OrgDefinedValueInput({
                 disabled={!pickPreparation.valid}
                 title={pickPreparation.valid ? valueText : pickPreparation.error}
                 onClick={() => handleChange(valueText)}
-                className="h-auto max-w-full py-0.5 whitespace-normal"
+                data-matches-chosen={matchesChosenBenchmark ? 'true' : undefined}
+                className={cn('h-auto max-w-full py-0.5 whitespace-normal', matchesChosenBenchmark && !isActive && 'border-primary bg-primary/10 ring-1 ring-primary')}
               >
                 {isShort ? `${pick.label}: ${valueText}` : pick.label}
               </Button>
