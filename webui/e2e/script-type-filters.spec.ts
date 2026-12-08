@@ -18,7 +18,7 @@ test('a CIS Windows page offers only the check and remediation types its rules h
 
   const checkGroup = page.getByRole('group', { name: 'Check', exact: true })
   const remediationGroup = page.getByRole('group', { name: 'Remediation', exact: true })
-  for (const name of ['goss', 'PowerShell', 'Registry']) await expect(checkGroup.getByRole('checkbox', { name, exact: true })).toBeVisible()
+  for (const name of ['goss (YAML server test)', 'PowerShell', 'Registry']) await expect(checkGroup.getByRole('checkbox', { name, exact: true })).toBeVisible()
   await expect(checkGroup.getByRole('checkbox')).toHaveCount(3)
   for (const name of ['Ansible', 'PowerShell', 'Registry']) await expect(remediationGroup.getByRole('checkbox', { name, exact: true })).toBeVisible()
   await expect(remediationGroup.getByRole('checkbox')).toHaveCount(3)

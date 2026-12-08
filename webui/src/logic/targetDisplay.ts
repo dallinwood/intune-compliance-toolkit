@@ -11,7 +11,7 @@ const SCRIPT_LANGUAGE_LABELS: Record<ScriptLanguage, string> = {
   instructions: 'Instructions',
   registry: 'Registry',
   ansible: 'Ansible',
-  goss: 'goss',
+  goss: 'goss (YAML server test)',
 }
 
 // Only these are scripts; registry settings and Ansible or goss text are

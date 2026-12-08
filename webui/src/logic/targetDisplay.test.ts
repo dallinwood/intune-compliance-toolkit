@@ -29,7 +29,7 @@ describe('scriptLanguageLabel', () => {
     ['instructions', 'Instructions'],
     ['registry', 'Registry'],
     ['ansible', 'Ansible'],
-    ['goss', 'goss'],
+    ['goss', 'goss (YAML server test)'],
   ] as const)('labels %s as %s', (language, label) => {
     expect(scriptLanguageLabel(language)).toBe(label)
   })
@@ -124,7 +124,7 @@ describe('remediationItemButtonLabel for display-only languages', () => {
   it.each([
     ['registry', 'Registry'],
     ['ansible', 'Ansible'],
-    ['goss', 'goss'],
+    ['goss', 'goss (YAML server test)'],
   ] as const)('does not call a %s step a script', (language, label) => {
     expect(remediationItemButtonLabel(index, 'Windows', { type: 'step', step: step({ language }) })).toBe(label)
   })
