@@ -67,7 +67,7 @@ async function openChecks(page: Page) {
   if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
 }
 
-test('a rule with an invalid organisation value is flagged, left out, and does not block the download', async ({ page }) => {
+test('a rule with an invalid organisation value is a warning in the checks line and does not block the download', async ({ page }) => {
   expect(CLEAN_RULE_ID).not.toBe('')
   await selectRules(page, [
     { ruleId: 'mscp.pwpolicy_minimum_length_enforce', odvValue: "12'" },
@@ -76,8 +76,17 @@ test('a rule with an invalid organisation value is flagged, left out, and does n
 
   expect(await settledReviewTotal(page)).toBe(1)
   await expect(reviewRule(page, 'mscp.pwpolicy_minimum_length_enforce')).toContainText('Needs a value')
-  await expect(checkRow(page, 'organization-value')).toHaveCount(0)
+  await expect(checksLine(page)).toContainText(/checks? needs? a look/)
+  await openChecks(page)
+  const warningRow = checkRow(page, 'organization-value')
+  await expect(warningRow).toContainText('Warning')
+  await expect(warningRow).toContainText('Left out of the download until each has a valid organisation value')
+  await expect(warningRow).toContainText('pwpolicy_minimum_length_enforce')
+  await expect(warningRow).toContainText('Organization value is invalid: Value must be a whole number.')
   await expect(downloadButton(page)).toBeEnabled()
+
+  await checksLine(page).getByRole('button', { name: 'Set values' }).click()
+  await expect(page.getByRole('heading', { name: "Set your organisation's values" })).toBeVisible()
 })
 
 test('a rule changed between the last two mSCP releases shows a closed changed-in-newest-release note that opens', async ({ page }) => {

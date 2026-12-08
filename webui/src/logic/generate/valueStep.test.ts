@@ -83,8 +83,20 @@ describe('benchmarkFill', () => {
     const otherBenchmark = ruleWith('fill_other', numberOdv({ by_benchmark: { stig: 9 } }))
     const fetchedRules = [valid, invalid, otherBenchmark].map((rule) => ({ ref: { id: rule.id, path: `${rule.id}.json` }, rule }))
 
-    const fill = benchmarkFill(fetchedRules, 'cis_lvl1')
+    const fill = benchmarkFill(fetchedRules, 'cis_lvl1', {}, {})
 
     expect(fill).toEqual([{ ref: fetchedRules[0].ref, name: 'value', value: 12 }])
+  })
+
+  it('keeps values the user set and skips rules left out of the download', () => {
+    const setByUser = ruleWith('fill_set', numberOdv({ by_benchmark: { cis_lvl1: 12 } }))
+    const leftOut = ruleWith('fill_left_out', numberOdv({ by_benchmark: { cis_lvl1: 12 } }))
+    const invalidStored = ruleWith('fill_invalid_stored', numberOdv({ by_benchmark: { cis_lvl1: 12 } }))
+    const fetchedRules = [setByUser, leftOut, invalidStored].map((rule) => ({ ref: { id: rule.id, path: `${rule.id}.json` }, rule }))
+    const selections = { ...storedValue(setByUser.id, 30), ...storedValue(invalidStored.id, 'abc') }
+
+    const fill = benchmarkFill(fetchedRules, 'cis_lvl1', selections, { [leftOut.id]: 'exclude' })
+
+    expect(fill).toEqual([{ ref: fetchedRules[2].ref, name: 'value', value: 12 }])
   })
 })

@@ -2,7 +2,6 @@
 // of checks, each with a stable id and severity, built from plain inputs so
 // the screen only gathers data and renders the result.
 import { KIND_LABELS } from './changeLabels'
-import type { BlockedEntry } from './chunking'
 import type { CustomChangeStatus } from './customChangeNotice'
 import type { HistoryIndex } from './historyIndex'
 import type { SkippedOverlay } from './overlays'
@@ -26,7 +25,6 @@ export interface CheckOccurrence {
   ruleId: string
   title: string
   detail: string | null
-  supportingCheck: boolean
 }
 
 export interface GenerateCheck {
@@ -45,7 +43,8 @@ export type NewestReleaseChange =
   | { kind: 'added'; currentLabel: string }
 
 export interface GenerateCheckInput {
-  blocked: readonly BlockedEntry[]
+  // Rules left out of the download until they have a valid organisation value.
+  needsValue: readonly { id: string; title: string; reason: string }[]
   skippedCustomChanges: readonly { ruleId: string; title: string; skipped: readonly SkippedOverlay[] }[]
   customChanges: readonly { ruleId: string; title: string; result: CustomChangeResult }[]
   newestReleaseChanges: readonly { ruleId: string; title: string; change: NewestReleaseChange }[]
@@ -53,7 +52,7 @@ export interface GenerateCheckInput {
 }
 
 const SEVERITY_BY_CHECK_ID: Record<GenerateCheckId, CheckSeverity> = {
-  'organization-value': 'error',
+  'organization-value': 'warning',
   'custom-changes-not-applied': 'warning',
   'custom-changes-outdated': 'warning',
   'custom-changes-older-release': 'info',
@@ -65,7 +64,7 @@ const SEVERITY_ORDER: readonly CheckSeverity[] = ['error', 'warning', 'info']
 
 const STATIC_MESSAGES: Record<Exclude<GenerateCheckId, 'history-unavailable'>, string> = {
   'organization-value':
-    "Fix these before generating: set a valid organization value in each rule's details on the browse screen.",
+    'Left out of the download until each has a valid organisation value. Set them in the Set values step.',
   'custom-changes-not-applied':
     'Custom changes could not be applied to these rules; they are shown and generated as imported.',
   'custom-changes-outdated':
@@ -75,8 +74,6 @@ const STATIC_MESSAGES: Record<Exclude<GenerateCheckId, 'history-unavailable'>, s
   'changed-in-newest-release':
     'Changed in the newest release of its framework. What it checks or where it applies may differ from earlier bundles.',
 }
-
-const SUPPORTING_CHECK_VALUE_HINT = 'For supporting checks, set the value under Supporting checks below.'
 
 const KINDS_THAT_CHANGE_THE_CHECK: readonly ChangeKind[] = ['behaviour', 'scope']
 
@@ -105,12 +102,12 @@ function compareOccurrences(first: CheckOccurrence, second: CheckOccurrence): nu
 function customChangeOccurrence(entry: GenerateCheckInput['customChanges'][number]): CheckOccurrence {
   const { ruleId, title, result } = entry
   if (result.kind === 'unknown') {
-    return { ruleId, title, detail: `Written for ${result.release}; could not compare with the release history.`, supportingCheck: false }
+    return { ruleId, title, detail: `Written for ${result.release}; could not compare with the release history.` }
   }
   if (result.status.kind === 'touched') {
-    return { ruleId, title, detail: `Written for ${result.releaseLabel}; changed: ${result.status.labels.join(', ')}`, supportingCheck: false }
+    return { ruleId, title, detail: `Written for ${result.releaseLabel}; changed: ${result.status.labels.join(', ')}` }
   }
-  return { ruleId, title, detail: `Written for ${result.releaseLabel}`, supportingCheck: false }
+  return { ruleId, title, detail: `Written for ${result.releaseLabel}` }
 }
 
 function isOutdated(result: CustomChangeResult): boolean {
@@ -124,14 +121,9 @@ function newestReleaseDetail(change: NewestReleaseChange): string {
 
 export function buildGenerateChecks(input: GenerateCheckInput): GenerateCheck[] {
   const occurrencesById: Record<Exclude<GenerateCheckId, 'history-unavailable'>, CheckOccurrence[]> = {
-    'organization-value': input.blocked.map(({ id, title, reason, supportingCheck }) => ({
-      ruleId: id,
-      title,
-      detail: supportingCheck ? `${reason} (supporting check)` : reason,
-      supportingCheck,
-    })),
+    'organization-value': input.needsValue.map(({ id, title, reason }) => ({ ruleId: id, title, detail: reason })),
     'custom-changes-not-applied': input.skippedCustomChanges.flatMap(({ ruleId, title, skipped }) =>
-      skipped.map(({ overlayId, message }) => ({ ruleId, title, detail: `${overlayId}: ${message}`, supportingCheck: false })),
+      skipped.map(({ overlayId, message }) => ({ ruleId, title, detail: `${overlayId}: ${message}` })),
     ),
     'custom-changes-outdated': input.customChanges
       .filter((entry) => isOutdated(entry.result))
@@ -143,7 +135,6 @@ export function buildGenerateChecks(input: GenerateCheckInput): GenerateCheck[] 
       ruleId,
       title,
       detail: newestReleaseDetail(change),
-      supportingCheck: false,
     })),
   }
 
@@ -164,19 +155,13 @@ export function buildGenerateChecks(input: GenerateCheckInput): GenerateCheck[] 
     checks.push({
       id,
       severity: SEVERITY_BY_CHECK_ID[id],
-      message: id === 'organization-value' && occurrences.some((occurrence) => occurrence.supportingCheck)
-        ? `${STATIC_MESSAGES[id]} ${SUPPORTING_CHECK_VALUE_HINT}`
-        : STATIC_MESSAGES[id],
+      message: STATIC_MESSAGES[id],
       occurrences: [...occurrences].sort(compareOccurrences),
     })
   }
 
   // Array.prototype.sort is stable, so equal severities keep catalogue order.
   return checks.sort((first, second) => SEVERITY_ORDER.indexOf(first.severity) - SEVERITY_ORDER.indexOf(second.severity))
-}
-
-export function hasBlockingCheck(checks: readonly GenerateCheck[]): boolean {
-  return checks.some((check) => check.severity === 'error')
 }
 
 export function severityCounts(checks: readonly GenerateCheck[]): Record<CheckSeverity, number> {

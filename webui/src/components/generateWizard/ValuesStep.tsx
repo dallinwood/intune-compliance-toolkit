@@ -129,7 +129,7 @@ export function ValuesStep(props: ValuesStepProps) {
   const listedRuleIds = new Set(listedEntries.map((entry) => entry.ruleId))
   const listedFetchedRules = (fetchedRules ?? []).filter((fetched) => listedRuleIds.has(fetched.rule.id))
   const fillButtons = chosenBenchmarks
-    .map((benchmark) => ({ benchmark, label: benchmarkLabels.get(benchmark) ?? benchmark, fill: benchmarkFill(listedFetchedRules, benchmark) }))
+    .map((benchmark) => ({ benchmark, label: benchmarkLabels.get(benchmark) ?? benchmark, fill: benchmarkFill(listedFetchedRules, benchmark, selections, ruleOverrides) }))
     .filter((button) => button.fill.length > 0)
   const highlightedBenchmarkLabels = new Set(chosenBenchmarks.map((benchmark) => benchmarkLabels.get(benchmark) ?? benchmark))
 

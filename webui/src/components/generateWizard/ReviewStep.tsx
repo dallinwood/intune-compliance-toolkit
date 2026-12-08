@@ -20,7 +20,7 @@ import {
   type ScopeResult,
 } from '../../logic/generate/scope'
 import type { WizardChoices, WizardStep } from '../../logic/generate/wizardState'
-import { buildGenerateChecks, hasBlockingCheck } from '../../logic/generateChecks'
+import { buildGenerateChecks } from '../../logic/generateChecks'
 import { displayWithOdvs, usableOdvValues } from '../../logic/odv'
 import { upstreamRuleId } from '../../logic/ruleDisplay'
 import { termLabel } from '../../logic/vocabulary'
@@ -138,8 +138,12 @@ export function ReviewStep(props: ReviewStepProps) {
   const skippedCustomChanges = (fetchedRules ?? [])
     .filter(({ rule, overlaid }) => checkedRuleIds.has(rule.id) && overlaid.skipped.length > 0)
     .map(({ rule, overlaid }) => ({ ruleId: rule.id, title: rule.title, skipped: overlaid.skipped }))
-  // Rules missing an organisation value are listed on their rows and never block the download.
-  const checks = buildGenerateChecks({ blocked: [], skippedCustomChanges, ...releaseChecksFor(releaseChecks ?? NO_RELEASE_CHECKS, checkedRuleIds) })
+  // Rules missing an organisation value are a warning, never a block: the rest still downloads.
+  const checks = buildGenerateChecks({
+    needsValue: plan?.needsValue ?? [],
+    skippedCustomChanges,
+    ...releaseChecksFor(releaseChecks ?? NO_RELEASE_CHECKS, checkedRuleIds),
+  })
 
   const needsValueIds = new Set(plan?.needsValue.map((note) => note.id) ?? [])
   const generatedIds = new Set(plan?.byOutput.flatMap((outputPlan) => outputPlan.generatable.map((rule) => rule.id)) ?? [])
@@ -184,7 +188,7 @@ export function ReviewStep(props: ReviewStepProps) {
     frameworkCount: new Set(countedRules.map((scopedRule) => scopedRule.groupKey)).size,
   }
   const downloadAction = {
-    disabled: plan === null || hasBlockingCheck(checks) || (plan.ruleCount === 0 && plan.manual.length === 0),
+    disabled: plan === null || (plan.ruleCount === 0 && plan.manual.length === 0),
     onClick: () => {
       if (plan !== null) saveZip(downloadFiles(plan, context))
     },
@@ -195,18 +199,6 @@ export function ReviewStep(props: ReviewStepProps) {
     ? countedRules.filter((scopedRule) => scopedRule.outputs.includes('compliance') && !scopedRule.outputs.includes('remediation')).length
     : 0
   const notes: ReactNode[] = [
-    ...(needsValueIds.size > 0
-      ? [
-          <>
-            {`${pluralize(needsValueIds.size, 'rule needs', 'rules need')} an organisation value, so ${needsValueIds.size === 1 ? 'it is' : 'they are'} left out until you set one. `}
-            {hasValueStep && (
-              <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => props.onSetStep('values')}>
-                Set values
-              </Button>
-            )}
-          </>,
-        ]
-      : []),
     ...(noAutomaticFixCount > 0
       ? [`${pluralize(noAutomaticFixCount, 'rule has', 'rules have')} no automatic fix, so they're only in the compliance policy.`]
       : []),
@@ -329,7 +321,10 @@ export function ReviewStep(props: ReviewStepProps) {
                   output,
                   count: plan?.byOutput.find((outputPlan) => outputPlan.output === output)?.generatable.length ?? 0,
                 }))}
-                checksLine={<ChecksStatusLine checks={checks} pending={releaseChecks === null} />}
+                showsMacosComplianceGuide={
+                  platform === 'macos' && (plan?.byOutput.find((outputPlan) => outputPlan.output === 'compliance')?.generatable.length ?? 0) > 0
+                }
+                checksLine={<ChecksStatusLine checks={checks} pending={releaseChecks === null} onSetValues={rowProps.onChangeValues} />}
                 download={downloadAction}
                 notes={notes}
               />

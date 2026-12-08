@@ -3,14 +3,13 @@ import type { HistoryIndex } from './historyIndex'
 import type { KindFingerprints } from './ruleChanges'
 import {
   buildGenerateChecks,
-  hasBlockingCheck,
   newestReleaseChange,
   severityCounts,
   type GenerateCheckInput,
 } from './generateChecks'
 
 const EMPTY_INPUT: GenerateCheckInput = {
-  blocked: [],
+  needsValue: [],
   skippedCustomChanges: [],
   customChanges: [],
   newestReleaseChanges: [],
@@ -40,43 +39,22 @@ function historyWith(versions: (KindFingerprints | null)[]): HistoryIndex {
 }
 
 describe('buildGenerateChecks', () => {
-  it('blocked entries become one organization-value error with the reason as detail', () => {
+  it('rules needing a value become one organization-value warning with the reason as detail', () => {
     const checks = buildGenerateChecks(
       inputWith({
-        blocked: [
-          { id: 'mscp.b', title: 'B', reason: 'Needs an organization value', supportingCheck: false },
-          { id: 'mscp.a', title: 'A', reason: 'Organization value is invalid: x', supportingCheck: false },
+        needsValue: [
+          { id: 'mscp.b', title: 'B', reason: 'Needs an organization value' },
+          { id: 'mscp.a', title: 'A', reason: 'Organization value is invalid: x' },
         ],
       }),
     )
     expect(checks).toHaveLength(1)
     expect(checks[0].id).toBe('organization-value')
-    expect(checks[0].severity).toBe('error')
-    expect(checks[0].message).toBe(
-      "Fix these before generating: set a valid organization value in each rule's details on the browse screen.",
-    )
+    expect(checks[0].severity).toBe('warning')
+    expect(checks[0].message).toBe('Left out of the download until each has a valid organisation value. Set them in the Set values step.')
     expect(checks[0].occurrences).toEqual([
-      { ruleId: 'mscp.a', title: 'A', detail: 'Organization value is invalid: x', supportingCheck: false },
-      { ruleId: 'mscp.b', title: 'B', detail: 'Needs an organization value', supportingCheck: false },
-    ])
-  })
-
-  it('marks a supporting check occurrence and adds where to fix it to the message', () => {
-    const checks = buildGenerateChecks(
-      inputWith({
-        blocked: [
-          { id: 'mscp.a', title: 'A', reason: 'Needs an organization value', supportingCheck: false },
-          { id: 'mscp.b', title: 'B', reason: 'Needs an organization value', supportingCheck: true },
-        ],
-      }),
-    )
-    expect(checks[0].message).toBe(
-      "Fix these before generating: set a valid organization value in each rule's details on the browse screen. " +
-        'For supporting checks, set the value under Supporting checks below.',
-    )
-    expect(checks[0].occurrences).toEqual([
-      { ruleId: 'mscp.a', title: 'A', detail: 'Needs an organization value', supportingCheck: false },
-      { ruleId: 'mscp.b', title: 'B', detail: 'Needs an organization value (supporting check)', supportingCheck: true },
+      { ruleId: 'mscp.a', title: 'A', detail: 'Organization value is invalid: x' },
+      { ruleId: 'mscp.b', title: 'B', detail: 'Needs an organization value' },
     ])
   })
 
@@ -189,9 +167,9 @@ describe('buildGenerateChecks', () => {
     expect(buildGenerateChecks(EMPTY_INPUT)).toEqual([])
   })
 
-  it('orders errors, then warnings, then notes, then catalogue order; occurrences by upstream id', () => {
+  it('orders warnings, then notes, then catalogue order; occurrences by upstream id', () => {
     const checks = buildGenerateChecks({
-      blocked: [{ id: 'mscp.x', title: 'X', reason: 'r', supportingCheck: false }],
+      needsValue: [{ id: 'mscp.x', title: 'X', reason: 'r' }],
       skippedCustomChanges: [{ ruleId: 'mscp.x', title: 'X', skipped: [{ overlayId: 'o', message: 'm' }] }],
       customChanges: [
         { ruleId: 'asd_ism.b.1', title: 'B', result: { kind: 'unknown', release: 'v1' } },
@@ -241,17 +219,11 @@ describe('newestReleaseChange', () => {
   })
 })
 
-describe('hasBlockingCheck and severityCounts', () => {
-  const errorCheck = buildGenerateChecks(inputWith({ blocked: [{ id: 'mscp.a', title: 'A', reason: 'r', supportingCheck: false }] }))
+describe('severityCounts', () => {
+  const warningCheck = buildGenerateChecks(inputWith({ needsValue: [{ id: 'mscp.a', title: 'A', reason: 'r' }] }))
   const noteCheck = buildGenerateChecks(inputWith({ historyUnavailableSourceLabels: ['S'] }))
 
-  it('hasBlockingCheck is true only with an error check', () => {
-    expect(hasBlockingCheck(errorCheck)).toBe(true)
-    expect(hasBlockingCheck(noteCheck)).toBe(false)
-    expect(hasBlockingCheck([])).toBe(false)
-  })
-
-  it('severityCounts counts checks per severity', () => {
-    expect(severityCounts([...errorCheck, ...noteCheck])).toEqual({ error: 1, warning: 0, info: 1 })
+  it('counts checks per severity', () => {
+    expect(severityCounts([...warningCheck, ...noteCheck])).toEqual({ error: 0, warning: 1, info: 1 })
   })
 })

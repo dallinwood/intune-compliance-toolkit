@@ -23,9 +23,29 @@ export interface ReviewSidePanelProps {
   loading: boolean
   yourFrameworksLabel: string
   outputCounts: readonly { output: GenerateOutput; count: number }[]
+  showsMacosComplianceGuide: boolean
   checksLine: ReactNode
   download: { disabled: boolean; onClick: () => void }
   notes: readonly ReactNode[]
+}
+
+function MacosComplianceGuide() {
+  return (
+    <details className="rounded-md bg-muted p-2 text-xs text-foreground/80">
+      <summary className="cursor-pointer rounded-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+        How to deploy in Intune
+      </summary>
+      <p className="mt-2">
+        For each bundle, add its <span className="font-mono">-discovery.sh</span> under Endpoint security &gt; Device compliance &gt;
+        Scripts (macOS) with "Run this script using the logged on credentials" set to No, because the checks assume root. Then
+        create a custom compliance policy that uses that script and the matching <span className="font-mono">-rules.json</span>.
+      </p>
+      <p className="mt-1">
+        A rule reports compliant without running its check on a macOS version it does not list, including versions older than this
+        library covers, so pair these policies with Intune's minimum OS version compliance setting.
+      </p>
+    </details>
+  )
 }
 
 function LegendLine({ colourClass, label, count }: { colourClass: string; label: string; count: number }) {
@@ -38,7 +58,8 @@ function LegendLine({ colourClass, label, count }: { colourClass: string; label:
   )
 }
 
-export function ReviewSidePanel({ totals, loading, yourFrameworksLabel, outputCounts, checksLine, download, notes }: ReviewSidePanelProps) {
+export function ReviewSidePanel(props: ReviewSidePanelProps) {
+  const { totals, loading, yourFrameworksLabel, outputCounts, showsMacosComplianceGuide, checksLine, download, notes } = props
   const barTotal = Math.max(totals.fromYourFrameworks + totals.fromLinkedFrameworks + totals.removed, 1)
   const segments = [
     { colourClass: 'bg-primary', count: totals.fromYourFrameworks },
@@ -84,6 +105,7 @@ export function ReviewSidePanel({ totals, loading, yourFrameworksLabel, outputCo
           </li>
         ))}
       </ul>
+      {showsMacosComplianceGuide && <MacosComplianceGuide />}
       <div className="border-t border-border pt-3">{checksLine}</div>
       {/* Below lg the footer carries the download button, so it stays on screen. */}
       <Button size="lg" className="hidden w-full lg:inline-flex" disabled={download.disabled} onClick={download.onClick}>
