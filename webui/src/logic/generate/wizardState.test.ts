@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_WIZARD_CHOICES,
+  chooseMode,
+  choosePlatform,
+  normalizeChoices,
+  setRuleOverride,
+  startFromSelection,
+  toggleBenchmark,
+  toggleOutput,
+  type NormalizeContext,
+  type WizardChoices,
+} from './wizardState'
+
+function context(overrides: Partial<NormalizeContext> = {}): NormalizeContext {
+  return {
+    offeredBenchmarks: new Set(['e8_ml1', 'cis_lvl1']),
+    scopeRuleIds: new Set(['mscp.a']),
+    linkedGroupKeys: new Set(['asd_ism']),
+    selectedCount: 3,
+    ...overrides,
+  }
+}
+
+function choices(overrides: Partial<WizardChoices> = {}): WizardChoices {
+  return { ...DEFAULT_WIZARD_CHOICES, ...overrides }
+}
+
+describe('wizard state', () => {
+  it('prunes benchmarks and overrides after a platform change', () => {
+    const before = choices({
+      outputs: ['compliance'],
+      platform: 'windows',
+      benchmarks: ['e8_ml1', 'gone'],
+      ruleOverrides: { 'mscp.a': 'include', 'lockdown.z': 'exclude' },
+      disabledLinkedGroups: ['asd_ism', 'old_group'],
+    })
+    const after = normalizeChoices(before, context())
+    expect(after.platform).toBeNull()
+    expect(after.benchmarks).toEqual(['e8_ml1'])
+    expect(after.ruleOverrides).toEqual({ 'mscp.a': 'include' })
+    expect(after.disabledLinkedGroups).toEqual(['asd_ism'])
+  })
+
+  it('falls back to frameworks mode when the selection is empty', () => {
+    const after = normalizeChoices(choices({ mode: 'selected' }), context({ selectedCount: 0 }))
+    expect(after.mode).toBe('frameworks')
+  })
+
+  it('drops outputs that have no generator', () => {
+    const after = normalizeChoices(choices({ outputs: ['remediation', 'compliance'] }), context())
+    expect(after.outputs).toEqual(['compliance'])
+  })
+
+  it('is idempotent and keeps the same reference when nothing changes', () => {
+    const messy = choices({ outputs: ['remediation', 'compliance'], platform: 'windows', benchmarks: ['gone'] })
+    const once = normalizeChoices(messy, context())
+    const twice = normalizeChoices(once, context())
+    expect(twice).toBe(once)
+    expect(once).not.toBe(messy)
+  })
+
+  it('startFromSelection lands on cover with outputs kept', () => {
+    const result = startFromSelection(choices({ outputs: ['compliance'] }))
+    expect(result.mode).toBe('selected')
+    expect(result.step).toBe('cover')
+    expect(result.outputs).toEqual(['compliance'])
+  })
+
+  it('startFromSelection stays on outputs when none is chosen', () => {
+    expect(startFromSelection(choices()).step).toBe('outputs')
+  })
+
+  it('setRuleOverride(null) removes the override', () => {
+    const withOverride = setRuleOverride(choices(), 'mscp.a', 'exclude')
+    expect(withOverride.ruleOverrides).toEqual({ 'mscp.a': 'exclude' })
+    expect(setRuleOverride(withOverride, 'mscp.a', null).ruleOverrides).toEqual({})
+  })
+
+  it('toggles outputs, benchmarks and mode', () => {
+    expect(toggleOutput(choices(), 'compliance').outputs).toEqual(['compliance'])
+    expect(toggleOutput(choices({ outputs: ['compliance'] }), 'compliance').outputs).toEqual([])
+    expect(toggleBenchmark(choices(), 'e8_ml1').benchmarks).toEqual(['e8_ml1'])
+    expect(toggleBenchmark(choices({ benchmarks: ['e8_ml1'] }), 'e8_ml1').benchmarks).toEqual([])
+    expect(chooseMode(choices(), 'selected').mode).toBe('selected')
+    expect(choosePlatform(choices(), 'macos').platform).toBe('macos')
+  })
+})

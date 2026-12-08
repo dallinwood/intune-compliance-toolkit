@@ -1,0 +1,105 @@
+import { isOutputSupported, isPlatformSupported } from './registry'
+import type { GenerateOutput, GeneratePlatformId } from './platforms'
+import type { RuleOverride } from './scope'
+
+export type WizardStep = 'outputs' | 'cover' | 'values' | 'review'
+
+export interface WizardChoices {
+  step: WizardStep
+  outputs: GenerateOutput[]
+  platform: GeneratePlatformId | null
+  mode: 'frameworks' | 'selected'
+  benchmarks: string[]
+  followRelated: boolean
+  disabledLinkedGroups: string[]
+  ruleOverrides: Record<string, RuleOverride>
+  valuesFilter: 'needed' | 'all' | null
+}
+
+export const DEFAULT_WIZARD_CHOICES: WizardChoices = {
+  step: 'outputs',
+  outputs: [],
+  platform: null,
+  mode: 'frameworks',
+  benchmarks: [],
+  followRelated: false,
+  disabledLinkedGroups: [],
+  ruleOverrides: {},
+  valuesFilter: null,
+}
+
+export interface NormalizeContext {
+  offeredBenchmarks: ReadonlySet<string>
+  scopeRuleIds: ReadonlySet<string>
+  linkedGroupKeys: ReadonlySet<string>
+  selectedCount: number
+}
+
+function toggled<Value>(values: readonly Value[], value: Value): Value[] {
+  return values.includes(value) ? values.filter((existing) => existing !== value) : [...values, value]
+}
+
+export function toggleOutput(choices: WizardChoices, output: GenerateOutput): WizardChoices {
+  return { ...choices, outputs: toggled(choices.outputs, output) }
+}
+
+export function choosePlatform(choices: WizardChoices, platform: GeneratePlatformId | null): WizardChoices {
+  return { ...choices, platform }
+}
+
+export function chooseMode(choices: WizardChoices, mode: WizardChoices['mode']): WizardChoices {
+  return { ...choices, mode }
+}
+
+export function toggleBenchmark(choices: WizardChoices, benchmark: string): WizardChoices {
+  return { ...choices, benchmarks: toggled(choices.benchmarks, benchmark) }
+}
+
+export function setLinkedGroupEnabled(choices: WizardChoices, groupKey: string, enabled: boolean): WizardChoices {
+  const remaining = choices.disabledLinkedGroups.filter((existing) => existing !== groupKey)
+  return { ...choices, disabledLinkedGroups: enabled ? remaining : [...remaining, groupKey] }
+}
+
+export function setRuleOverride(choices: WizardChoices, ruleId: string, override: RuleOverride | null): WizardChoices {
+  const { [ruleId]: _removed, ...remaining } = choices.ruleOverrides
+  return { ...choices, ruleOverrides: override === null ? remaining : { ...remaining, [ruleId]: override } }
+}
+
+export function startFromSelection(choices: WizardChoices): WizardChoices {
+  return { ...choices, mode: 'selected', step: choices.outputs.length > 0 ? 'cover' : 'outputs' }
+}
+
+function sameItems(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((item, position) => item === right[position])
+}
+
+// Returns the same object when nothing needs pruning, so a store update with
+// the result does not trigger another render.
+export function normalizeChoices(choices: WizardChoices, context: NormalizeContext): WizardChoices {
+  const outputs = choices.outputs.filter(isOutputSupported)
+  const platform = choices.platform !== null && isPlatformSupported(choices.platform, outputs) ? choices.platform : null
+  const benchmarks = choices.benchmarks.filter((benchmark) => context.offeredBenchmarks.has(benchmark))
+  const disabledLinkedGroups = choices.disabledLinkedGroups.filter((groupKey) => context.linkedGroupKeys.has(groupKey))
+  const overrideEntries = Object.entries(choices.ruleOverrides)
+  const keptOverrideEntries = overrideEntries.filter(([ruleId]) => context.scopeRuleIds.has(ruleId))
+  const mode = choices.mode === 'selected' && context.selectedCount === 0 ? 'frameworks' : choices.mode
+
+  const unchanged =
+    sameItems(outputs, choices.outputs) &&
+    platform === choices.platform &&
+    sameItems(benchmarks, choices.benchmarks) &&
+    sameItems(disabledLinkedGroups, choices.disabledLinkedGroups) &&
+    keptOverrideEntries.length === overrideEntries.length &&
+    mode === choices.mode
+  if (unchanged) return choices
+
+  return {
+    ...choices,
+    outputs,
+    platform,
+    benchmarks,
+    disabledLinkedGroups,
+    ruleOverrides: Object.fromEntries(keptOverrideEntries),
+    mode,
+  }
+}
