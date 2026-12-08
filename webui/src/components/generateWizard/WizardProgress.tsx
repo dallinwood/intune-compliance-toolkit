@@ -12,7 +12,17 @@ export function WizardProgress({ steps, current }: { steps: readonly WizardProgr
   const currentPosition = steps.findIndex((step) => step.id === current)
   return (
     <nav aria-label="Generate progress">
-      <ol className="flex flex-wrap items-center gap-x-6 gap-y-2">
+      {currentPosition >= 0 && (
+        <div className="space-y-2 sm:hidden">
+          <p className="text-sm font-semibold text-foreground">
+            Step {currentPosition + 1} of {steps.length} {'·'} {steps[currentPosition].label}
+          </p>
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+            <div className="h-full bg-primary" style={{ width: `${((currentPosition + 1) / steps.length) * 100}%` }} />
+          </div>
+        </div>
+      )}
+      <ol className="hidden flex-wrap items-center gap-x-6 gap-y-2 sm:flex">
         {steps.map((step, position) => {
           const isCurrent = position === currentPosition
           const isDone = position < currentPosition

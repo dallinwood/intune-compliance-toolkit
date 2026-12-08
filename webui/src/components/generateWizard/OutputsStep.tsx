@@ -52,8 +52,9 @@ export function OutputsStep({ chosen, onToggle }: { chosen: readonly GenerateOut
               }}
               className={cn(
                 'relative flex flex-col gap-3 rounded-lg border bg-panel p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
-                isSupported ? 'cursor-pointer hover:bg-muted' : 'cursor-not-allowed opacity-60',
-                isChosen ? 'border-primary ring-2 ring-primary' : 'border-border',
+                isSupported ? 'cursor-pointer' : 'cursor-not-allowed opacity-60',
+                isChosen ? 'border-primary bg-primary/10 ring-2 ring-primary hover:bg-primary/15' : 'border-border',
+                isSupported && !isChosen && 'hover:bg-muted',
               )}
             >
               <span
