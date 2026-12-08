@@ -20,17 +20,31 @@ export function bundleBaseName(chunk: Chunk): string {
   return `${GENERATED_TARGET}-${chunk.sourceName}-${chunk.releaseTag}-${chunk.section}${part}`
 }
 
-function chunkFiles(chunk: Chunk): BundleFile[] {
-  const baseName = bundleBaseName(chunk)
+export function complianceChunkFiles(chunks: Chunk[]): BundleFile[] {
+  return chunks.flatMap((chunk) => {
+    const baseName = bundleBaseName(chunk)
+    return [
+      { path: `${baseName}-discovery.sh`, content: generateBashScript(chunk.rules.map((rule) => rule.plan)) },
+      { path: `${baseName}-rules.json`, content: serializeRulesJson(chunk.ruleEntries) },
+    ]
+  })
+}
+
+// The files every bundle carries regardless of output: one manual-attestation
+// report for the rules no script checks, and the supporting-checks report when
+// any supporting check is included.
+export function sharedReportFiles(
+  manualEntries: ManualAttestationEntry[],
+  sources: ManifestSource[],
+  supportingChecksMarkdown: string | null,
+): BundleFile[] {
   return [
-    { path: `${baseName}-discovery.sh`, content: generateBashScript(chunk.rules.map((rule) => rule.plan)) },
-    { path: `${baseName}-rules.json`, content: serializeRulesJson(chunk.ruleEntries) },
+    { path: MANUAL_ATTESTATION_FILE, content: buildManualAttestationMarkdown(manualEntries, sources) },
+    ...(supportingChecksMarkdown === null ? [] : [{ path: SUPPORTING_CHECKS_FILE, content: supportingChecksMarkdown }]),
   ]
 }
 
-// Every file the downloadable zip needs: a discovery script and rules JSON
-// per chunk, one manual-attestation report for the rules no script checks, and the
-// supporting-checks report when any supporting check is included.
+// Every file the downloadable zip needs: the chunk files followed by the shared reports.
 export function buildBundleFiles(
   chunks: Chunk[],
   manualEntries: ManualAttestationEntry[],
@@ -38,9 +52,8 @@ export function buildBundleFiles(
   supportingChecksMarkdown: string | null,
 ): BundleFile[] {
   const files = [
-    ...chunks.flatMap(chunkFiles),
-    { path: MANUAL_ATTESTATION_FILE, content: buildManualAttestationMarkdown(manualEntries, sources) },
-    ...(supportingChecksMarkdown === null ? [] : [{ path: SUPPORTING_CHECKS_FILE, content: supportingChecksMarkdown }]),
+    ...complianceChunkFiles(chunks),
+    ...sharedReportFiles(manualEntries, sources, supportingChecksMarkdown),
   ]
 
   // Unreachable while packChunks groups by source, release and section;

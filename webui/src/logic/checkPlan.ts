@@ -51,7 +51,7 @@ export interface RuleCheckPlan {
 export const GENERATED_TARGET = 'macOS'
 
 // The shell languages the generator can write a script in for GENERATED_TARGET.
-const GENERATED_LANGUAGES: ReadonlySet<string> = new Set(['bash', 'zsh'])
+export const GENERATED_LANGUAGES: ReadonlySet<string> = new Set(['bash', 'zsh'])
 
 // The only check item the generator reads: the first, in list order, whose
 // language it supports on the generated target. Items for other targets, in
