@@ -4,6 +4,12 @@ export type GenerateOutput = 'compliance' | 'configuration' | 'remediation'
 
 export const GENERATE_OUTPUTS: readonly GenerateOutput[] = ['compliance', 'configuration', 'remediation']
 
+export const GENERATE_OUTPUT_LABELS: Record<GenerateOutput, string> = {
+  compliance: 'Compliance policies',
+  configuration: 'Configuration profiles',
+  remediation: 'Remediation scripts',
+}
+
 export type GeneratePlatformId = 'macos' | 'windows'
 
 export interface GeneratePlatform {

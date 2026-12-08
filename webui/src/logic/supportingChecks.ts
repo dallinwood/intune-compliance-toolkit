@@ -12,7 +12,8 @@ import type { RuleRow } from '../types/rule-row'
 
 export interface SupportedControlPath {
   controlId: string
-  // From the supporting rule up to controlId; every step is 'supports'. Length >= 1.
+  // From the supporting rule up to controlId; every step is 'supports' (Generate's scope may also
+  // have one 'related' step when following related rules). Length >= 1.
   path: MappingHop[]
 }
 
@@ -47,20 +48,22 @@ function compareByUpstreamId(leftRuleId: string, rightRuleId: string): number {
 
 // supportChain walks control -> supporter with 'supported-by' steps; every display reads
 // supporter -> control, so each hop is turned around. The index entry is the other side's
-// view of the same link, so its releases and change notes swap with it.
-function reversedSupportPath(pathFromControl: readonly MappingHop[]): MappingHop[] {
+// view of the same link, so its releases and change notes swap with it. A `related` hop (Generate's
+// "also follow related rules") has no direction and stays `related`.
+export function reversedSupportPath(pathFromControl: readonly MappingHop[]): MappingHop[] {
   return [...pathFromControl].reverse().map((hop): MappingHop => {
     const { link } = hop
+    const isRelated = hop.step === 'related'
     const linkSeenFromSupporter: MappedRule = {
       ...link,
       rule: hop.fromRuleId,
-      direction: 'outgoing',
+      direction: isRelated ? 'related' : 'outgoing',
       release: link.selfRelease,
       selfRelease: link.release,
       ...(link.selfChangedKinds === undefined ? {} : { changedKinds: link.selfChangedKinds }),
       ...(link.changedKinds === undefined ? {} : { selfChangedKinds: link.changedKinds }),
     }
-    return { fromRuleId: hop.toRuleId, toRuleId: hop.fromRuleId, step: 'supports', link: linkSeenFromSupporter }
+    return { fromRuleId: hop.toRuleId, toRuleId: hop.fromRuleId, step: isRelated ? 'related' : 'supports', link: linkSeenFromSupporter }
   })
 }
 
