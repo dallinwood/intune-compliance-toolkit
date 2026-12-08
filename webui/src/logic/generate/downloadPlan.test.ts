@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest'
+import type { Rule } from '../../types/library'
+import { buildBundleFiles, MANUAL_ATTESTATION_FILE } from '../bundleFiles'
+import { classifyRule, packChunks, type GeneratableRule } from '../chunking'
+import type { MappingHop } from '../indirectMappings'
+import { createSelectionEntry } from '../selectionEntry'
+import { SUPPORTING_CHECKS_FILE } from '../supportingChecksReport'
+import { inlineRule, macosCheck, numberOdv, ruleWithOdvs } from '../testRuleFixtures'
+import { committedVocabularyIndex } from '../testVocabularyFixtures'
+import { downloadFiles, planDownload, type DownloadPlanInput } from './downloadPlan'
+import type { GeneratorContext } from './registry'
+import type { ScopedRule, ScopeResult } from './scope'
+
+const vocabularyIndex = committedVocabularyIndex()
+const context: GeneratorContext = { coveredVersions: ['27.0', '26.0', '15.0'], vocabularyIndex, sources: [] }
+
+function scopedRule(rule: Rule, overrides: Partial<ScopedRule> = {}): ScopedRule {
+  return {
+    ruleId: rule.id,
+    placement: 'primary',
+    groupKey: 'cis_lvl1',
+    viaRelated: false,
+    supports: [],
+    outputs: ['compliance'],
+    included: true,
+    ...overrides,
+  }
+}
+
+function supportOf(controlId: string, hopCount = 1): ScopedRule['supports'][number] {
+  const hop = { fromRuleId: 'mscp.hop_from', toRuleId: controlId, step: 'supports', link: { mapping: 'test' } }
+  return { controlId, path: Array.from({ length: hopCount }, () => hop as unknown as MappingHop) }
+}
+
+function manualAnchor(upstreamId: string): Rule {
+  return inlineRule({ upstreamId, overrides: { assessment: { status: 'manual', manual_reason: 'inherent' }, check: null } })
+}
+
+function scopeOf(scopedRules: ScopedRule[], manualAnchorIds: string[]): ScopeResult {
+  return {
+    primary: scopedRules,
+    linked: [],
+    linkedGroups: [],
+    manualAnchorIds,
+    cannotGenerate: [],
+    counts: { primary: scopedRules.length, linked: 0, related: 0, manual: manualAnchorIds.length, total: scopedRules.length },
+  }
+}
+
+function planInput(scopedRules: ScopedRule[], rules: Rule[], anchors: Rule[] = []): DownloadPlanInput {
+  return {
+    scope: scopeOf(
+      scopedRules,
+      anchors.map((anchor) => anchor.id),
+    ),
+    outputs: ['compliance'],
+    platform: 'macos',
+    rulesById: new Map(rules.map((rule) => [rule.id, rule])),
+    anchorRulesById: new Map(anchors.map((anchor) => [anchor.id, anchor])),
+    selections: {},
+    context,
+  }
+}
+
+function ruleNeedingValue(): Rule {
+  return ruleWithOdvs([numberOdv({ recommended: null as unknown as number })], { id: 'mscp.needs_value', title: 'Needs value' })
+}
+
+describe('planDownload', () => {
+  it('leaves rules needing a value out without blocking', () => {
+    const needsValue = ruleNeedingValue()
+    const fine = inlineRule({ upstreamId: 'fine_rule' })
+    const plan = planDownload(planInput([scopedRule(needsValue), scopedRule(fine)], [needsValue, fine]))
+
+    expect(plan.needsValue.map((entry) => entry.id)).toEqual(['mscp.needs_value'])
+    expect(plan.byOutput[0].generatable.map((rule) => rule.id)).toEqual(['mscp.fine_rule'])
+    expect(plan.ruleCount).toBe(1)
+    expect(downloadFiles(plan, context).map((file) => file.path)).toContain('macOS-mscp-release_27.0-os-rules.json')
+  })
+
+  it('lists a rule needing a value once even when it targets several outputs', () => {
+    const needsValue = ruleNeedingValue()
+    const input: DownloadPlanInput = {
+      ...planInput([scopedRule(needsValue, { outputs: ['compliance', 'remediation'] })], [needsValue]),
+      outputs: ['compliance', 'remediation'],
+    }
+    expect(planDownload(input).needsValue).toHaveLength(1)
+  })
+
+  it('moves rules the full check rejects to cannot generate', () => {
+    const noCheck = inlineRule({ upstreamId: 'no_check', overrides: { check: macosCheck(null) } })
+    const plan = planDownload(planInput([scopedRule(noCheck)], [noCheck]))
+
+    expect(plan.byOutput[0].generatable).toEqual([])
+    expect(plan.byOutput[0].cannotGenerate).toEqual([
+      { id: 'mscp.no_check', title: 'Rule no_check', reason: 'mSCP has no check for macOS 15.0.' },
+    ])
+    expect(plan.needsValue).toEqual([])
+  })
+
+  it('skips rules that are switched off', () => {
+    const rule = inlineRule({ upstreamId: 'off_rule' })
+    const plan = planDownload(planInput([scopedRule(rule, { included: false })], [rule]))
+    expect(plan.byOutput[0].generatable).toEqual([])
+    expect(plan.supportingChecksMarkdown).toBeNull()
+  })
+
+  it('builds a checklist-only download', () => {
+    const anchor = manualAnchor('manual_control')
+    const plan = planDownload(planInput([], [], [anchor]))
+
+    expect(plan.manual.map((entry) => entry.id)).toEqual(['mscp.manual_control'])
+    expect(plan.byOutput[0].generatable).toEqual([])
+    expect(downloadFiles(plan, context).map((file) => file.path)).toEqual([MANUAL_ATTESTATION_FILE])
+  })
+
+  it('credits the generatable rules that support a manual anchor', () => {
+    const anchor = manualAnchor('manual_control')
+    const supporter = inlineRule({ upstreamId: 'supporter' })
+    const unrelated = inlineRule({ upstreamId: 'unrelated' })
+    const plan = planDownload(
+      planInput([scopedRule(supporter, { supports: [supportOf(anchor.id)] }), scopedRule(unrelated)], [supporter, unrelated], [anchor]),
+    )
+    expect(plan.manual[0].automatedSupportRuleIds).toEqual(['mscp.supporter'])
+  })
+
+  it('lists supporting checks as included and switched-off rules as excluded', () => {
+    const anchor = manualAnchor('manual_control')
+    const seed = inlineRule({ upstreamId: 'seed_rule' })
+    const direct = inlineRule({ upstreamId: 'direct_supporter' })
+    const excluded = inlineRule({ upstreamId: 'excluded_supporter' })
+    const plan = planDownload(
+      planInput(
+        [
+          scopedRule(seed),
+          scopedRule(direct, { supports: [supportOf(anchor.id)] }),
+          scopedRule(excluded, { supports: [supportOf(anchor.id, 2)], included: false }),
+        ],
+        [seed, direct, excluded],
+        [anchor],
+      ),
+    )
+    const markdown = plan.supportingChecksMarkdown ?? ''
+    expect(markdown).toContain('## Direct')
+    expect(markdown).toContain('direct_supporter')
+    expect(markdown).not.toContain('seed_rule')
+    expect(markdown).toContain('## Excluded by you')
+    expect(markdown).toContain('excluded_supporter')
+    expect(downloadFiles(plan, context).map((file) => file.path)).toContain(SUPPORTING_CHECKS_FILE)
+  })
+
+  it('produces the same compliance files as today for a hand-picked selection', () => {
+    const rules = [inlineRule({ upstreamId: 'rule_a' }), inlineRule({ upstreamId: 'rule_b', section: 'auth' })]
+    const plan = planDownload(planInput(rules.map((rule) => scopedRule(rule, { groupKey: 'selected-rules' })), rules))
+
+    const legacyRules: GeneratableRule[] = rules.map((rule) => {
+      const result = classifyRule(rule, createSelectionEntry({ id: rule.id, path: 'unused' }), context.coveredVersions, vocabularyIndex)
+      if (result.kind !== 'generatable') throw new Error('expected generatable')
+      return result.rule
+    })
+    expect(downloadFiles(plan, context)).toEqual(buildBundleFiles(packChunks(legacyRules, vocabularyIndex), [], [], null))
+  })
+})
