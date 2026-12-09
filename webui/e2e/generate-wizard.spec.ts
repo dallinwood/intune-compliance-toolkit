@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 import { unzipSync } from 'fflate'
 import { continueToReview, downloadButton, reviewHeading, reviewRule, reviewTotal, settledReviewTotal } from './generateFlow'
 
@@ -293,6 +293,19 @@ test.describe('step 3', () => {
     await expect(secondCard.locator('input[type="text"], textarea, select').first()).toBeFocused()
   })
 
+  test('keyboard activation of Change or the value chip focuses the field', async ({ page }) => {
+    await openValuesStepWithAllRules(page)
+    const firstCard = ruleCards(page).first()
+    await firstCard.getByRole('button', { name: 'Change' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(firstCard.locator('input[type="text"], textarea, select').first()).toBeFocused()
+
+    const secondCard = ruleCards(page).nth(1)
+    await secondCard.getByTestId('value-chip').focus()
+    await page.keyboard.press('Enter')
+    await expect(secondCard.locator('input[type="text"], textarea, select').first()).toBeFocused()
+  })
+
   test('preset shows its name', async ({ page }) => {
     await openValuesStepWithAllRules(page)
     const card = ruleCards(page).first()
@@ -428,16 +441,115 @@ test.describe('step 4', () => {
     expect(fileNames.some((fileName) => fileName.endsWith('-discovery.sh'))).toBe(true)
   })
 
-  test('review shows automatable controls with their rules and no manual-controls panel', async ({ page }) => {
+  test('coverage summary opens a side sheet', async ({ page }) => {
     await reviewEssentialEightMl1OnMacos(page)
     await settledReviewTotal(page)
 
-    const panelToggle = page.getByRole('button', { name: /^\d+ automatable controls?/ })
-    await expect(page.getByRole('heading', { name: 'Automatable controls' })).toBeVisible()
-    await panelToggle.click()
-    await expect(page.getByText(/^Covered by /).first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Automatable controls' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /manual controls?/i })).toHaveCount(0)
-    await expect(page.getByText('Needs manual attestation')).toHaveCount(0)
+    const openButton = page.getByRole('button', { name: /^Coverage summary · \d+ controls?$/ })
+    await expect(openButton).toBeVisible()
+    const controlCount = Number(/(\d+) controls?$/.exec(await openButton.innerText())?.[1])
+
+    await openButton.click()
+    const sheet = page.getByRole('dialog', { name: 'Framework controls covered' })
+    await expect(sheet).toBeVisible()
+    await expect(sheet).toContainText('Listed in manual-attestation.md.')
+    await expect(sheet.getByRole('heading', { name: 'ASD Information Security Manual' })).toBeVisible()
+    const controls = sheet.getByTestId('coverage-control')
+    await expect(controls).toHaveCount(controlCount)
+    await expect(controls.first()).toContainText('Covered by ')
+
+    const firstControlId = (await controls.first().locator('span.font-mono').innerText()).trim()
+    await sheet.getByRole('searchbox', { name: 'Search controls' }).fill(firstControlId)
+    await expect(controls.first()).toContainText(firstControlId)
+    expect(await controls.count()).toBeLessThanOrEqual(controlCount)
+    await sheet.getByRole('searchbox', { name: 'Search controls' }).fill('zzz-no-such-control')
+    await expect(sheet).toContainText('No controls match.')
+
+    await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+  })
+
+  test('review covering strip lists frameworks', async ({ page }) => {
+    await openCoverStep(page)
+    await page.getByRole('button', { name: 'macOS', exact: true }).click()
+    await chooseFramework(page, /NIST macOS Security Compliance Project/)
+    await waitForRulesToLoad(page)
+    await continueToReview(page)
+
+    const chip = page.getByTestId('covering-chip')
+    await expect(chip).toHaveCount(1)
+    await expect(chip).toHaveText('NIST macOS Security Compliance Project')
+    await chip.click()
+    const popover = page.getByTestId('covering-popover')
+    await expect(popover).toContainText('All of this framework')
+    await page.keyboard.press('Escape')
+    await expect(popover).toHaveCount(0)
+
+    await chip.focus()
+    await page.keyboard.press('Enter')
+    await expect(popover).toContainText('All of this framework')
+  })
+
+  test('loading shows progress', async ({ page }) => {
+    const heldRequests: Route[] = []
+    await page.route('**/baselines/mscp/rules/*.json', (route) => {
+      heldRequests.push(route)
+    })
+    await chooseEssentialEightMl1OnMacos(page)
+    await waitForRulesToLoad(page)
+    await page.getByRole('button', { name: /^Review \d+ rules$/ }).click()
+
+    const loading = page.getByTestId('review-loading')
+    await expect(loading.getByRole('progressbar', { name: 'Loading rules…' })).toBeVisible()
+    await expect(loading).toContainText(/Loading rules… \d+ of \d+/)
+    await expect(page.getByTestId('checks-status')).toContainText('Running checks…')
+
+    await page.unroute('**/baselines/mscp/rules/*.json')
+    await Promise.all(heldRequests.map((route) => route.continue()))
+    await expect(loading).toHaveCount(0, { timeout: 60_000 })
+  })
+
+  test('one tick includes a removed warning rule', async ({ page }) => {
+    await page.addInitScript(
+      ({ ruleId }) => {
+        if (window.localStorage.getItem('seeded-removed-rule') !== null) return
+        window.localStorage.setItem('seeded-removed-rule', '1')
+        window.localStorage.setItem(
+          'intune-toolkit:generate-wizard',
+          JSON.stringify({
+            state: {
+              step: 'review',
+              outputs: ['compliance'],
+              platform: 'macos',
+              mode: 'frameworks',
+              frameworks: ['mscp'],
+              benchmarks: [],
+              followRelated: false,
+              disabledLinkedGroups: [],
+              ruleOverrides: { [ruleId]: 'exclude' },
+              includeAllVersionsRuleIds: [],
+              valuesFilter: null,
+            },
+            version: 3,
+          }),
+        )
+      },
+      { ruleId: NO_VERSION_RULE_ID },
+    )
+    await page.goto('/generate')
+    await expect(reviewHeading(page)).toBeVisible()
+    const totalBefore = await settledReviewTotal(page)
+    const row = await noVersionRuleRow(page)
+    const checkbox = row.getByRole('checkbox', { name: `Include ${NO_VERSION_UPSTREAM_ID}` })
+    await expect(checkbox).not.toBeChecked()
+
+    await checkbox.click()
+
+    await expect(checkbox).toBeChecked()
+    await expect(reviewTotal(page)).toHaveText(String(totalBefore + 1))
+    await expect(row.getByTestId('left-out-reason')).toHaveCount(0)
   })
 
   test('switching a linked framework off lowers the total', async ({ page }) => {

@@ -15,7 +15,8 @@ export interface FetchedRule {
 
 export type FetchedRulesState =
   | { status: 'idle' }
-  | { status: 'loading' }
+  // Rules finished (loaded or failed) so far out of all of them.
+  | { status: 'loading'; loadedCount: number; totalCount: number }
   // A rule that failed to load is in failedRuleIds with the reason; the others are still in rulesById,
   // so each caller decides which failures matter to it.
   | { status: 'ready'; rulesById: ReadonlyMap<string, FetchedRule>; failedRuleIds: ReadonlyMap<string, string> }
@@ -26,6 +27,7 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+const PROGRESS_FLUSH_INTERVAL_MILLISECONDS = 100
 const FIELD_SEPARATOR = '\t'
 const REF_SEPARATOR = '\n'
 
@@ -50,14 +52,31 @@ function refsOf(key: string): RuleRef[] {
 export function useFetchedRules(refs: readonly RuleRef[], active: boolean): FetchedRulesState {
   const key = keyOf(refs)
   const [loaded, setLoaded] = useState<{ key: string; outcome: Outcome } | null>(null)
+  const [progress, setProgress] = useState<{ key: string; finishedCount: number }>({ key, finishedCount: 0 })
 
   useEffect(() => {
     if (!active) return
     let cancelled = false
+    setProgress({ key, finishedCount: 0 })
+    // Hundreds of rules finish within moments and each state change re-renders the whole review, so the count is shown in batches.
+    let finishedCount = 0
+    let flushTimer: ReturnType<typeof setTimeout> | null = null
+    const countFinished = () => {
+      finishedCount += 1
+      if (flushTimer !== null) return
+      flushTimer = setTimeout(() => {
+        flushTimer = null
+        if (!cancelled) setProgress({ key, finishedCount })
+      }, PROGRESS_FLUSH_INTERVAL_MILLISECONDS)
+    }
     Promise.allSettled(
       refsOf(key).map(async (ref) => {
-        const overlaid = await fetchOverlaidRule(ref)
-        return { ref, rule: await resolveGeneratedCheckFiles(overlaid.rule, fetchReferencedText), overlaid }
+        try {
+          const overlaid = await fetchOverlaidRule(ref)
+          return { ref, rule: await resolveGeneratedCheckFiles(overlaid.rule, fetchReferencedText), overlaid }
+        } finally {
+          countFinished()
+        }
       }),
     ).then((settlements) => {
       if (cancelled) return
@@ -72,9 +91,11 @@ export function useFetchedRules(refs: readonly RuleRef[], active: boolean): Fetc
     })
     return () => {
       cancelled = true
+      if (flushTimer !== null) clearTimeout(flushTimer)
     }
   }, [key, active])
 
   if (loaded !== null && loaded.key === key) return loaded.outcome
-  return active ? { status: 'loading' } : { status: 'idle' }
+  if (!active) return { status: 'idle' }
+  return { status: 'loading', loadedCount: progress.key === key ? progress.finishedCount : 0, totalCount: refs.length }
 }

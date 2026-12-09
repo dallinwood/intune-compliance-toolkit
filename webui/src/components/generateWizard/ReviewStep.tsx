@@ -23,7 +23,6 @@ import {
 import type { WizardChoices, WizardStep } from '../../logic/generate/wizardState'
 import { buildGenerateChecks } from '../../logic/generateChecks'
 import { displayWithOdvs, usableOdvValues } from '../../logic/odv'
-import { upstreamRuleId } from '../../logic/ruleDisplay'
 import { termLabel } from '../../logic/vocabulary'
 import { buildZip, type BundleFile } from '../../logic/zipBundle'
 import { useRuleMappings } from '../../state/mappingsContext'
@@ -31,10 +30,15 @@ import { useSelectionStore } from '../../state/selectionStore'
 import { useVocabularyIndex } from '../../state/vocabularyContext'
 import type { ManifestSource } from '../../types/library'
 import { Button } from '@/components/ui/button'
-import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
+import { groupCoverageControls } from '../../logic/generate/coverageSummary'
+import { coveringChips } from '../../logic/generate/coveringChips'
+import type { FrameworkOption } from '../../logic/generate/frameworkCatalog'
 import { ruleNotes, type NotesFilter } from '../../logic/generate/ruleNotes'
 import { ChecksStatusLine } from './ChecksStatusLine'
+import { LoadingIndicator } from './LoadingIndicator'
 import { LinkedFrameworkPanel } from './LinkedFrameworkPanel'
+import { CoverageSummarySheet } from './CoverageSummarySheet'
+import { CoveringChips } from './CoveringChips'
 import { ReviewSidePanel } from './ReviewSidePanel'
 import { ScopeGroupPanel, type ReviewRuleView } from './ScopeGroupPanel'
 import { WizardFooter } from './WizardFooter'
@@ -47,7 +51,10 @@ export interface ReviewStepProps {
   outputs: readonly GenerateOutput[]
   platform: GeneratePlatformId
   mode: WizardChoices['mode']
+  frameworks: readonly string[]
   benchmarks: readonly string[]
+  selectedCount: number
+  frameworkOptions: readonly FrameworkOption[]
   followRelated: boolean
   disabledLinkedGroups: readonly string[]
   ruleOverrides: Readonly<Record<string, RuleOverride>>
@@ -76,27 +83,6 @@ function saveZip(files: BundleFile[]): void {
 
 function SectionHeading({ children }: { children: string }) {
   return <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{children}</h3>
-}
-
-function CollapsiblePanel({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  const [isOpen, setIsOpen] = useState(false)
-  return (
-    <section className="overflow-hidden rounded-lg border border-border bg-panel">
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-foreground">{title}</span>
-          <span className="block text-xs text-muted-foreground">{description}</span>
-        </span>
-        <DisclosureChevron isOpen={isOpen} />
-      </button>
-      {isOpen && <div className="border-t border-border px-4 pb-4">{children}</div>}
-    </section>
-  )
 }
 
 const NOTHING_TO_DOWNLOAD_REASON = 'Nothing to download: every rule is unticked or still needs a value.'
@@ -143,10 +129,14 @@ export function ReviewStep(props: ReviewStepProps) {
   const releaseChecks = loadedReleaseChecks !== null && loadedReleaseChecks.forInput === releaseCheckInput ? loadedReleaseChecks.result : null
 
   const generatedIds = new Set(plan?.byOutput.flatMap((outputPlan) => outputPlan.generatable.map((rule) => rule.id)) ?? [])
-  const rejectedById = new Map<string, CannotGenerateNote>()
-  for (const note of plan?.byOutput.flatMap((outputPlan) => outputPlan.cannotGenerate) ?? []) {
-    if (!generatedIds.has(note.id)) rejectedById.set(note.id, note)
-  }
+  const rejectedById = useMemo(() => {
+    const generatedRuleIds = new Set(plan?.byOutput.flatMap((outputPlan) => outputPlan.generatable.map((rule) => rule.id)) ?? [])
+    const rejected = new Map<string, CannotGenerateNote>()
+    for (const note of plan?.byOutput.flatMap((outputPlan) => outputPlan.cannotGenerate) ?? []) {
+      if (!generatedRuleIds.has(note.id)) rejected.set(note.id, note)
+    }
+    return rejected
+  }, [plan])
   const rejectedNotes = [...rejectedById.values()]
   const noMacosVersion = rejectedNotes.filter((note) => note.canIncludeAllVersions)
   const cannotGenerate = [
@@ -226,10 +216,24 @@ export function ReviewStep(props: ReviewStepProps) {
     return benchmark === null ? termLabel(vocabularyIndex, 'sources', framework) : benchmarkLabel(benchmark)
   }
 
+  // A rule ticked back in may turn out to list no macOS version; it is then included for all versions straight away,
+  // so one tick does what the user meant instead of leaving a second, blocked tick to make.
+  const [justTickedRuleIds, setJustTickedRuleIds] = useState<ReadonlySet<string>>(new Set())
+  const { onSetIncludeAllVersions } = props
+  useEffect(() => {
+    if (plan === null || justTickedRuleIds.size === 0) return
+    justTickedRuleIds.forEach((ruleId) => {
+      if (rejectedById.get(ruleId)?.canIncludeAllVersions === true) onSetIncludeAllVersions(ruleId, true)
+    })
+    setJustTickedRuleIds(new Set())
+  }, [plan, rejectedById, justTickedRuleIds, onSetIncludeAllVersions])
+
   const rowProps = {
     outputs,
-    onSetIncluded: (scopedRule: ScopedRule, included: boolean) =>
-      props.onSetRuleOverride(scopedRule.ruleId, overrideForInclusion(scopedRule, included, props.disabledLinkedGroups)),
+    onSetIncluded: (scopedRule: ScopedRule, included: boolean) => {
+      if (included && !scopedRule.included) setJustTickedRuleIds(new Set([...justTickedRuleIds, scopedRule.ruleId]))
+      props.onSetRuleOverride(scopedRule.ruleId, overrideForInclusion(scopedRule, included, props.disabledLinkedGroups))
+    },
     onChangeValues: hasValueStep ? () => props.onSetStep('values') : undefined,
     notesFilter,
   }
@@ -262,8 +266,9 @@ export function ReviewStep(props: ReviewStepProps) {
     ...(failedCount > 0 ? [`${pluralize(failedCount, 'rule', 'rules')} could not be loaded and ${failedCount === 1 ? 'is' : 'are'} left out.`] : []),
   ]
 
-  const automatableCount = plan?.manual.length ?? scope.automatableControlIds.length
+  const coverageGroups = useMemo(() => groupCoverageControls(plan?.manual ?? [], sources), [plan, sources])
   const coveringLabels = mode === 'selected' ? ['My selected rules'] : benchmarks.map(benchmarkLabel)
+  const chips = coveringChips({ mode, selectedCount: props.selectedCount, frameworks: props.frameworks, benchmarks, options: props.frameworkOptions })
 
   return (
     <>
@@ -282,11 +287,7 @@ export function ReviewStep(props: ReviewStepProps) {
               <span className="text-muted-foreground">for</span>
               <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">{platformLabel}</span>
               <span className="text-muted-foreground">covering</span>
-              {coveringLabels.map((label) => (
-                <span key={label} className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                  {label}
-                </span>
-              ))}
+              <CoveringChips chips={chips} />
               <Button type="button" variant="link" size="sm" className="ml-auto h-auto px-0" onClick={() => props.onSetStep('cover')}>
                 Change
               </Button>
@@ -334,42 +335,18 @@ export function ReviewStep(props: ReviewStepProps) {
                   </>
                 )}
               </div>
-
-              {automatableCount > 0 && (
-                <div className="space-y-3">
-                  <SectionHeading>Automatable controls</SectionHeading>
-                  <CollapsiblePanel
-                    title={pluralize(automatableCount, 'automatable control', 'automatable controls')}
-                    description="Controls your organisation attests by hand, partly covered by the rules above. Listed in manual-attestation.md."
-                  >
-                    {plan === null ? (
-                      <p className="pt-3 text-sm text-muted-foreground">Loading rules...</p>
-                    ) : (
-                      <ul className="space-y-2 pt-3 text-sm">
-                        {plan.manual.map((entry) => (
-                          <li key={entry.id} className="break-words">
-                            <span className="font-mono text-xs break-all">{upstreamRuleId(entry.id)}</span> - {entry.title}
-                            <span className="block text-xs text-muted-foreground">
-                              Covered by {entry.automatedSupportRuleIds.map(upstreamRuleId).join(', ')}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </CollapsiblePanel>
-                </div>
-              )}
             </div>
 
             <div className="lg:sticky lg:top-0 lg:self-start">
               <ReviewSidePanel
                 totals={totals}
-                loading={plan === null}
+                loadProgress={fetched.status === 'loading' ? fetched : null}
                 yourFrameworksLabel={mode === 'selected' ? 'Your selected rules' : coveringLabels.length === 1 ? coveringLabels[0] : 'Your frameworks'}
                 outputCounts={outputs.map((output) => ({
                   output,
                   count: plan?.byOutput.find((outputPlan) => outputPlan.output === output)?.generatable.length ?? 0,
                 }))}
+                coverageSummary={<CoverageSummarySheet groups={coverageGroups} />}
                 showsMacosComplianceGuide={
                   platform === 'macos' && (plan?.byOutput.find((outputPlan) => outputPlan.output === 'compliance')?.generatable.length ?? 0) > 0
                 }
@@ -402,7 +379,17 @@ export function ReviewStep(props: ReviewStepProps) {
             Back
           </Button>
         }
-        hint={<span className="lg:hidden">{hasNothingToDownload ? NOTHING_TO_DOWNLOAD_REASON : `${pluralize(totals.total, 'rule', 'rules')} ready`}</span>}
+        hint={
+          <span className="lg:hidden">
+            {plan === null ? (
+              <LoadingIndicator layout="inline" label="Loading rules…" />
+            ) : hasNothingToDownload ? (
+              NOTHING_TO_DOWNLOAD_REASON
+            ) : (
+              `${pluralize(totals.total, 'rule', 'rules')} ready`
+            )}
+          </span>
+        }
         primary={{ label: 'Download (.zip)', ...downloadAction, className: 'lg:hidden' }}
       />
     </>

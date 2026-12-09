@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { useFetchedRules } from '../hooks/useFetchedRules'
 import { CoverStep } from '../components/generateWizard/CoverStep'
+import { LoadingIndicator } from '../components/generateWizard/LoadingIndicator'
 import { OutputsStep } from '../components/generateWizard/OutputsStep'
 import { ReviewStep } from '../components/generateWizard/ReviewStep'
 import { ValuesStep } from '../components/generateWizard/ValuesStep'
@@ -152,6 +153,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     () => (fetchedRulesInScope === null ? [] : valueRuleEntries(fetchedRulesInScope.map((fetched) => fetched.rule), selections)),
     [fetchedRulesInScope, selections],
   )
+  const valueLoadProgress = fetchedValueRules.status === 'loading' ? fetchedValueRules : null
   const neededValueCount = neededEntries(valueEntries, ruleOverrides).length
   const scopedByRuleId = useMemo(() => new Map(scopedValueRules.map((scopedRule) => [scopedRule.ruleId, scopedRule])), [scopedValueRules])
   const benchmarkLabels = useMemo(
@@ -181,7 +183,10 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
           outputs={outputs}
           platform={platform}
           mode={mode}
+          frameworks={frameworks}
           benchmarks={benchmarks}
+          selectedCount={selectedRuleIds.size}
+          frameworkOptions={options}
           followRelated={followRelated}
           disabledLinkedGroups={disabledLinkedGroups}
           ruleOverrides={ruleOverrides}
@@ -228,6 +233,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
         {step === 'values' && (
           <ValuesStep
             fetchedRules={fetchedRulesInScope}
+            loadProgress={valueLoadProgress}
             failedCount={fetchedValueRules.status === 'ready' ? fetchedValueRules.failedRuleIds.size : 0}
             scopedByRuleId={scopedByRuleId}
             entries={valueEntries}
@@ -276,7 +282,11 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
             </Button>
           }
           hint={
-            fetchedRulesInScope === null ? 'Loading rules...' : <b className="font-semibold text-foreground">{`${neededValueCount} still need a value`}</b>
+            fetchedRulesInScope === null ? (
+              <LoadingIndicator layout="inline" label="Loading rules…" />
+            ) : (
+              <b className="font-semibold text-foreground">{`${neededValueCount} still need a value`}</b>
+            )
           }
           primary={{ label: 'Continue to review', disabled: false, onClick: () => setStep('review') }}
         />

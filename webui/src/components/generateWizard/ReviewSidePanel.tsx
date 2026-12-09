@@ -3,6 +3,7 @@ import { Download } from 'lucide-react'
 import { pluralize } from '../../lib/format'
 import { GENERATE_OUTPUT_LABELS, type GenerateOutput } from '../../logic/generate/platforms'
 import { Button } from '@/components/ui/button'
+import { LoadingIndicator, type LoadProgress } from './LoadingIndicator'
 
 const OUTPUT_FILE_DESCRIPTIONS: Record<GenerateOutput, { letter: string; files: string }> = {
   compliance: { letter: 'C', files: 'Discovery script + rules JSON for each policy' },
@@ -20,9 +21,12 @@ export interface ReviewTotals {
 
 export interface ReviewSidePanelProps {
   totals: ReviewTotals
-  loading: boolean
+  // Set while the rules are still loading; null once they have.
+  loadProgress: LoadProgress | null
   yourFrameworksLabel: string
   outputCounts: readonly { output: GenerateOutput; count: number }[]
+  // The control for opening the coverage summary; renders nothing when no control is covered.
+  coverageSummary: ReactNode
   showsMacosComplianceGuide: boolean
   checksLine: ReactNode
   download: { disabled: boolean; onClick: () => void }
@@ -61,7 +65,7 @@ function LegendLine({ colourClass, label, count }: { colourClass: string; label:
 }
 
 export function ReviewSidePanel(props: ReviewSidePanelProps) {
-  const { totals, loading, yourFrameworksLabel, outputCounts, showsMacosComplianceGuide, checksLine, download, nothingToDownloadReason, notes } = props
+  const { totals, loadProgress, yourFrameworksLabel, outputCounts, coverageSummary, showsMacosComplianceGuide, checksLine, download, nothingToDownloadReason, notes } = props
   const barTotal = Math.max(totals.fromYourFrameworks + totals.fromLinkedFrameworks + totals.removed, 1)
   const segments = [
     { colourClass: 'bg-primary', count: totals.fromYourFrameworks },
@@ -75,13 +79,13 @@ export function ReviewSidePanel(props: ReviewSidePanelProps) {
         <p data-testid="review-total" className="text-4xl font-bold text-foreground">
           {totals.total}
         </p>
-        <p className="text-sm text-muted-foreground">
-          {loading ? (
-            <span data-testid="review-loading">Loading rules...</span>
-          ) : (
-            `rules across ${pluralize(totals.frameworkCount, 'framework', 'frameworks')}`
-          )}
-        </p>
+        {loadProgress !== null ? (
+          <div data-testid="review-loading" className="pt-1">
+            <LoadingIndicator layout="inline" label="Loading rules…" progress={loadProgress} />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">{`rules across ${pluralize(totals.frameworkCount, 'framework', 'frameworks')}`}</p>
+        )}
       </div>
       <div className="flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
         {segments.map((segment) => (
@@ -107,6 +111,7 @@ export function ReviewSidePanel(props: ReviewSidePanelProps) {
           </li>
         ))}
       </ul>
+      {coverageSummary}
       {showsMacosComplianceGuide && <MacosComplianceGuide />}
       <div className="border-t border-border pt-3">{checksLine}</div>
       {/* Below lg the footer carries the download button, so it stays on screen. */}

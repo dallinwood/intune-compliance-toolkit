@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { cn } from '@/lib/utils'
+import { LoadingIndicator, type LoadProgress } from './LoadingIndicator'
 import { ValueRuleCard } from './ValueRuleCard'
 
 export type ValuesFilter = 'needed' | 'all'
@@ -18,6 +19,8 @@ export type ValuesFilter = 'needed' | 'all'
 export interface ValuesStepProps {
   // Null while the rules are still being fetched.
   fetchedRules: readonly FetchedRule[] | null
+  // Set while the rules are being fetched.
+  loadProgress: LoadProgress | null
   failedCount: number
   scopedByRuleId: ReadonlyMap<string, ScopedRule>
   entries: readonly ValueRuleEntry[]
@@ -177,7 +180,7 @@ export function ValuesStep(props: ValuesStepProps) {
             ))}
           </div>
 
-          {fetchedRules === null && <p className="text-sm text-muted-foreground">Loading rules...</p>}
+          {fetchedRules === null && <LoadingIndicator label="Loading rules…" progress={props.loadProgress ?? undefined} skeletonRowCount={3} />}
           {props.failedCount > 0 && (
             <p role="alert" className="text-sm text-destructive">
               {props.failedCount} rules could not be loaded and are not listed.

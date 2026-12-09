@@ -4,6 +4,7 @@ import { RadioGroup } from '@base-ui/react/radio-group'
 import { pluralize } from '../../lib/format'
 import type { NotesFilter } from '../../logic/generate/ruleNotes'
 import type { GenerateCheck } from '../../logic/generateChecks'
+import { LoadingIndicator } from './LoadingIndicator'
 
 export interface ChecksStatusLineProps {
   pending: boolean
@@ -35,7 +36,7 @@ export function ChecksStatusLine(props: ChecksStatusLineProps) {
   return (
     <div data-testid="checks-status" className="space-y-2">
       {pending ? (
-        <p className="text-sm text-muted-foreground">Running checks...</p>
+        <LoadingIndicator layout="inline" label="Running checks…" />
       ) : (
         <p className="flex items-center gap-2 text-sm">
           <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-success-foreground" />
