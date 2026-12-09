@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { CheckResult, Odv, Rule, RuleCheck } from '../types/library'
-import { NO_MACOS_VERSION_PROBLEM, generatedCheckItem, isNoVersionProblem, planRuleCheck, settingNameFor, type RuleCheckPlan } from './checkPlan'
+import { NO_DEFAULT_CHECK_PROBLEM, NO_MACOS_VERSION_PROBLEM, generatedCheckItem, isNoVersionProblem, planRuleCheck, settingNameFor, type RuleCheckPlan } from './checkPlan'
 import { applicabilityOfVersions, macosCheck } from './testRuleFixtures'
 
 // Pinned on purpose: these tests describe the exact shape of rules as release_27.0 stored them (27.1 changed some).
@@ -233,8 +233,20 @@ describe('planRuleCheck with inline rules', () => {
     expect(expectProblem(planRuleCheck(manual, COVERED_VERSIONS, {}, options))).toBe('This rule is assessed manually.')
     expect(expectProblem(planRuleCheck(missingValue, COVERED_VERSIONS, {}, options))).toBe('This rule needs an organization-defined value.')
     expect(isNoVersionProblem(expectProblem(planRuleCheck(badInteger, COVERED_VERSIONS, {}, options)))).toBe(false)
-    expect(expectProblem(planRuleCheck(noDefault, COVERED_VERSIONS, {}, options))).toBe(NO_MACOS_VERSION_PROBLEM)
-    expect(expectProblem(planRuleCheck(noResult, COVERED_VERSIONS, {}, options))).toBe(NO_MACOS_VERSION_PROBLEM)
+    expect(expectProblem(planRuleCheck(noDefault, COVERED_VERSIONS, {}, options))).toBe(NO_DEFAULT_CHECK_PROBLEM)
+    expect(expectProblem(planRuleCheck(noResult, COVERED_VERSIONS, {}, options))).toBe(NO_DEFAULT_CHECK_PROBLEM)
+  })
+
+  it('does not offer including for all versions a rule with no default check to run', () => {
+    const noVersion: Partial<Rule> = { applicability: [{ target: 'macOS', version: null, benchmarks: [] }] }
+    const noDefault = inlineRule({ ...noVersion, check: macosCheck(null) })
+    const noResult = inlineRule({ ...noVersion, check: macosCheck(check('echo PASS', null)) })
+
+    for (const rule of [noDefault, noResult]) {
+      const problem = expectProblem(planRuleCheck(rule, COVERED_VERSIONS, {}))
+      expect(problem).toBe(NO_DEFAULT_CHECK_PROBLEM)
+      expect(isNoVersionProblem(problem)).toBe(false)
+    }
   })
 
   it('ignores entries for other targets', () => {

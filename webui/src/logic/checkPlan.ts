@@ -55,6 +55,9 @@ export interface PlanRuleCheckOptions {
 
 export const NO_MACOS_VERSION_PROBLEM = 'mSCP does not map this rule to any macOS version.'
 
+// Hard failure: with no default check there is nothing to run on every version, so including all versions cannot help.
+export const NO_DEFAULT_CHECK_PROBLEM = 'mSCP gives this rule no default check to run on every macOS version.'
+
 export function isNoVersionProblem(problem: string): boolean {
   return problem === NO_MACOS_VERSION_PROBLEM
 }
@@ -235,9 +238,14 @@ function assemblePlan(
   }
 }
 
+function hasRunnableDefaultCheck(rule: Rule): boolean {
+  const defaultCheck = generatedCheckItem(rule)?.default ?? null
+  return Boolean(defaultCheck?.shell && defaultCheck.result)
+}
+
 function planForAllVersions(rule: Rule, odvs: ResolvedOdvs): RuleCheckPlanResult {
   const defaultCheck = generatedCheckItem(rule)?.default ?? null
-  if (!defaultCheck?.shell || !defaultCheck.result) return { problem: NO_MACOS_VERSION_PROBLEM }
+  if (!defaultCheck?.shell || !defaultCheck.result) return { problem: NO_DEFAULT_CHECK_PROBLEM }
   const newerBranch = resolveCheck(defaultCheck.shell, defaultCheck.result, odvs)
   if ('problem' in newerBranch) return newerBranch
   return assemblePlan(rule, odvs, [], OLDER_THAN_EVERY_MACOS_MAJOR, newerBranch, true)
@@ -252,7 +260,9 @@ export function planRuleCheck(
   if (rule.assessment.status !== 'automated') return { problem: 'This rule is assessed manually.' }
 
   const listedVersions = versionsForTarget(rule.applicability, GENERATED_TARGET).sort(byMajorAscending)
-  if (listedVersions.length === 0 && !options.assumeAllVersions) return { problem: NO_MACOS_VERSION_PROBLEM }
+  if (listedVersions.length === 0 && !options.assumeAllVersions) {
+    return { problem: hasRunnableDefaultCheck(rule) ? NO_MACOS_VERSION_PROBLEM : NO_DEFAULT_CHECK_PROBLEM }
+  }
 
   const odvs = resolveOdvs(rule, selected)
   if ('problem' in odvs) return odvs
