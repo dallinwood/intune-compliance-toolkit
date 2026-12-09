@@ -7,7 +7,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '../ui/dialog'
-import { ThemeToggle } from './ThemeToggle'
 import { ThirdPartyPackages } from './ThirdPartyPackages'
 
 const LINK_CLASS = 'underline hover:text-foreground'
@@ -59,7 +58,6 @@ export function AttributionFooter({ sources }: { sources: ManifestSource[] }) {
           </div>
         </DialogContent>
       </Dialog>
-      <ThemeToggle />
     </footer>
   )
 }

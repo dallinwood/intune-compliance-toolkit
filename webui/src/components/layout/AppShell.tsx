@@ -16,13 +16,13 @@ import { replaceFrameworkTab, replaceUnknownFramework, replaceUnknownRelease, re
 import { ALL_FRAMEWORKS, DEFAULT_VIEW_ID } from '../../state/urlState'
 import { resolveView } from '../../views/viewRegistry'
 import { MappingsContext } from '../../state/mappingsContext'
-import { useGenerateWizardStore } from '../../state/generateWizardStore'
 import { useSelectionStore } from '../../state/selectionStore'
 import { VocabularyContext } from '../../state/vocabularyContext'
 import type { ManifestSource } from '../../types/library'
 import type { RuleRow } from '../../types/rule-row'
 import { AttributionFooter } from './AttributionFooter'
 import { CommandPalette } from './CommandPalette'
+import { SettingsPanel } from './SettingsPanel'
 import { ViewTabs } from './ViewTabs'
 import { WarningsNotice } from './WarningsNotice'
 import { formatCount, pluralize } from '../../lib/format'
@@ -172,18 +172,13 @@ export function AppShell({
                       {formatCount(filteredRows.length)} of {pluralize(scopedRows.length, 'rule', 'rules')}
                     </span>
                   )}
-                  <SelectionToolbar
-                    rows={rows}
-                    sources={sources}
-                    selectedCount={knownSelections.length}
-                    onGenerate={() => {
-                      useGenerateWizardStore.getState().startFromSelection()
-                      useFilterStore.getState().setView('generate')
-                    }}
-                  />
+                  <SelectionToolbar selectedCount={knownSelections.length} />
                 </div>
               )}
-              <CommandPalette rows={rows} sources={sources} />
+              <div className="flex items-center gap-2">
+                <CommandPalette rows={rows} sources={sources} />
+                <SettingsPanel rows={rows} sources={sources} />
+              </div>
             </header>
             <ViewTabs activeViewId={activeView.id} />
             <WarningsNotice label="Display name problems" summary="Some display names could not be used:" warnings={vocabularyWarnings} />

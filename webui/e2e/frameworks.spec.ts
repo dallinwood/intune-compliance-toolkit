@@ -393,7 +393,7 @@ test('an unknown framework shows the grid and a disallowed sub-tab falls back to
   await expect(subTabs(page)).toHaveText(['Rules'])
 })
 
-test('Generate opens the Generate view and Back returns to the framework page', async ({ page }) => {
+test('the Generate tab opens the Generate view and Back returns to the framework page', async ({ page }) => {
   const ruleId = Object.keys(ismHistory.rules)[0]
   await page.addInitScript((selectedRuleId) => {
     const ref = { id: selectedRuleId, path: `asd_ism/rules/${selectedRuleId.slice(selectedRuleId.indexOf('.') + 1)}.json` }
@@ -403,7 +403,7 @@ test('Generate opens the Generate view and Back returns to the framework page', 
   await page.goto('/frameworks?framework=asd_ism&tab=rules')
   await expect(page.getByText('1 selected')).toBeVisible({ timeout: 10_000 })
 
-  await page.getByRole('button', { name: 'Generate' }).click()
+  await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Generate' }).click()
   await expect(page).toHaveURL(/\/generate/)
   await expect(subTabs(page)).toHaveCount(0)
 

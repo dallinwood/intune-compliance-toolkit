@@ -94,7 +94,6 @@ export function RuleTable({
   const size = useFilterStore((store) => store.size)
   const storedPage = useFilterStore((store) => store.page)
   const setPage = useFilterStore((store) => store.setPage)
-  const setSize = useFilterStore((store) => store.setSize)
 
   // A collapse moves the stored page (and the URL) back to the collapsed
   // section's own header when that is on an earlier page (later pages only
@@ -203,7 +202,6 @@ export function RuleTable({
                 pageCount={pages?.length ?? 1}
                 size={size}
                 onPageChange={changePage}
-                onSizeChange={setSize}
               />
             </>
           )}

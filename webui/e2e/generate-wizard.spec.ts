@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { unzipSync } from 'fflate'
 import { continueToReview, downloadButton, reviewRule, reviewTotal, settledReviewTotal } from './generateFlow'
-import { ALL_RULES_PATH } from './locations'
 
 const EMPTY_MAPPING_INDEX = { schema_version: 1, by_rule: {} }
 const EMPTY_CATALOG_INDEX = { schema_version: 1, vendors: [], products: [], licences: [], by_product: {} }
@@ -227,26 +226,5 @@ test.describe('step 4', () => {
     await expect(row).toContainText('removed by you')
     await expect(row.getByTestId('review-rule-title')).toHaveClass(/line-through/)
     await expect(reviewTotal(page)).toHaveText(String(totalBefore - 1))
-  })
-
-  test('toolbar Generate opens the wizard in selected mode', async ({ page }) => {
-    await page.addInitScript(() => {
-      const selections = Object.fromEntries(
-        ['os_gatekeeper_enable', 'os_airdrop_disable'].map((upstreamId) => {
-          const ref = { id: `mscp.${upstreamId}`, path: `mscp/rules/${upstreamId}.json` }
-          return [ref.id, { ref, enabled: true, odvValues: {} }]
-        }),
-      )
-      window.localStorage.setItem('intune-toolkit:selections', JSON.stringify({ state: { selections }, version: 3 }))
-      window.localStorage.setItem('intune-toolkit:generate-wizard', JSON.stringify({ state: { outputs: ['compliance'] }, version: 1 }))
-    })
-    await page.goto(ALL_RULES_PATH)
-    await expect(page.getByText('2 selected')).toBeVisible({ timeout: 15_000 })
-
-    await page.getByRole('button', { name: 'Generate' }).click()
-
-    await expect(page).toHaveURL(/\/generate/)
-    await expect(page.getByRole('heading', { name: 'What should it cover?' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'My selected rules · 2' })).toHaveAttribute('aria-pressed', 'true')
   })
 })

@@ -1037,7 +1037,11 @@ test('Version None and its page are restored from the URL', async ({ page }) => 
 const ruleTable = (page: Page) => page.getByTestId('rule-table')
 const ruleRows = (page: Page) => ruleTable(page).locator('table tbody tr')
 const sectionHeadings = (page: Page, level: number) => ruleTable(page).getByRole('heading', { level })
-const pageSizeSelect = (page: Page) => page.getByLabel('Rules per page')
+async function chooseRulesPerPage(page: Page, label: string) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('radio', { name: label, exact: true }).click()
+  await page.keyboard.press('Escape')
+}
 const pageStatus = (page: Page) => page.getByText(/^Page \d+ of \d+$/)
 
 test.describe('section tree and paging', () => {
@@ -1117,7 +1121,7 @@ test.describe('section tree and paging', () => {
     await pageNumber.press('Enter')
     await expect(pageStatus(page)).toHaveText('Page 1 of 104')
 
-    await pageSizeSelect(page).selectOption('200')
+    await chooseRulesPerPage(page, '200')
     await expect(pageStatus(page)).toHaveText('Page 1 of 26')
     await expect(ruleRows(page)).toHaveCount(200)
   })
@@ -1161,7 +1165,7 @@ test.describe('section tree and paging', () => {
 
   test('infinite scroll appends rule rows as the end of the table scrolls into view', async ({ page }) => {
     await openLibrary(page)
-    await pageSizeSelect(page).selectOption({ label: 'Infinite scroll' })
+    await chooseRulesPerPage(page, 'Infinite scroll')
     expect(new URL(page.url()).searchParams.has('size')).toBe(false)
     await page.getByRole('button', { name: 'Expand all' }).click()
     await expect(ruleRows(page)).toHaveCount(100)
@@ -1202,7 +1206,7 @@ test.describe('section tree and paging', () => {
 
   test('the page persists in the URL, and the size is remembered in this browser but never put in the URL', async ({ page }) => {
     await openLibrary(page)
-    await pageSizeSelect(page).selectOption('100')
+    await chooseRulesPerPage(page, '100')
     await page.getByRole('button', { name: 'Expand all' }).click()
     await page.getByRole('button', { name: 'Next page' }).click()
     await expect(pageStatus(page)).toHaveText('Page 2 of 52')
@@ -1212,14 +1216,14 @@ test.describe('section tree and paging', () => {
 
     await page.reload()
     await expect(ruleCount(page)).toHaveText('5,153 of 5,153 rules', { timeout: 10_000 })
-    await expect(pageSizeSelect(page)).toHaveValue('100')
+    await expect(pageStatus(page)).toHaveText(/^Page \d+ of 52$/)
     await page.getByRole('button', { name: 'Expand all' }).click()
     await expect(pageStatus(page)).toHaveText('Page 2 of 52')
     parameters = new URL(page.url()).searchParams
     expect(parameters.get('page')).toBe('2')
 
     await openLibrary(page)
-    await expect(pageSizeSelect(page)).toHaveValue('100')
+    await expect(pageStatus(page)).toHaveText(/^Page \d+ of 52$/)
   })
 })
 
@@ -1793,20 +1797,21 @@ test('a URL in a rule reference is a link that opens in a new tab', async ({ pag
 test.describe('light and dark theme', () => {
   const htmlElement = (page: Page) => page.locator('html')
 
-  test('the footer toggle switches the theme and the choice survives a reload', async ({ page }) => {
+  test('the Settings panel switches the theme and the choice survives a reload', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await openLibrary(page)
     await expect(htmlElement(page)).not.toHaveClass(/\bdark\b/)
 
-    await page.getByRole('button', { name: 'Switch to dark mode' }).click()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await page.getByRole('radio', { name: 'Dark' }).click()
     await expect(htmlElement(page)).toHaveClass(/\bdark\b/)
-    await expect(page.getByRole('button', { name: 'Switch to light mode' })).toBeVisible()
 
     await page.reload()
     await expect(htmlElement(page)).toHaveClass(/\bdark\b/)
-    await expect(page.getByRole('button', { name: 'Switch to light mode' })).toBeVisible()
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked()
 
-    await page.getByRole('button', { name: 'Switch to light mode' }).click()
+    await page.getByRole('radio', { name: 'Light' }).click()
     await expect(htmlElement(page)).not.toHaveClass(/\bdark\b/)
     await page.reload()
     await expect(htmlElement(page)).not.toHaveClass(/\bdark\b/)
@@ -1826,7 +1831,8 @@ test.describe('light and dark theme', () => {
       await page.goto(ALL_RULES_PATH)
       await expect(htmlElement(page)).toHaveClass(/\bdark\b/)
       await expect(page.getByText(/^5,153 of 5,153 rules$/)).toBeVisible({ timeout: 10_000 })
-      await expect(page.getByRole('button', { name: 'Switch to light mode' })).toBeVisible()
+      await page.getByRole('button', { name: 'Settings', exact: true }).click()
+      await expect(page.getByRole('radio', { name: 'Match system' })).toBeChecked()
     })
 
     test('a stored light choice wins over the OS preference', async ({ page }) => {

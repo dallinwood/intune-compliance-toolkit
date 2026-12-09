@@ -228,6 +228,7 @@ test('supporting check choices survive an export and an import', async ({ page }
   await page.goto(ALL_RULES_PATH)
   await expect(page.getByText('1 selected')).toBeVisible({ timeout: 15_000 })
 
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   const downloadEvent = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export', exact: true }).click()
   const exportedPath = await (await downloadEvent).path()
@@ -239,6 +240,7 @@ test('supporting check choices survive an export and an import', async ({ page }
   await page.reload()
   await expect(page.getByText('0 selected')).toBeVisible({ timeout: 15_000 })
 
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.locator('input[type="file"]').setInputFiles(exportedPath)
   await expect(page.getByText('1 selected')).toBeVisible()
   await expect
