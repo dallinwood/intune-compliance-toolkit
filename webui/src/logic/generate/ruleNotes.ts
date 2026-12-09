@@ -32,9 +32,9 @@ export function ruleNotes(checks: readonly GenerateCheck[]): RuleNotes {
   return { byRule, general }
 }
 
-export type NotesFilter = 'all' | 'notes' | 'warnings'
+export type NotesFilter = 'all' | 'notes' | 'warnings' | 'not-in-download'
 
-export function matchesNotesFilter(notes: readonly RuleNote[], filter: NotesFilter): boolean {
+export function matchesNotesFilter(notes: readonly RuleNote[], filter: Exclude<NotesFilter, 'not-in-download'>): boolean {
   if (filter === 'all') return true
   if (filter === 'notes') return notes.length > 0
   return notes.some((note) => note.severity === 'warning')
@@ -42,6 +42,29 @@ export function matchesNotesFilter(notes: readonly RuleNote[], filter: NotesFilt
 
 export function topSeverity(notes: readonly RuleNote[]): RuleNote['severity'] {
   return notes.some((note) => note.severity === 'warning') ? 'warning' : 'info'
+}
+
+export function matchesRuleFilter(rule: { notes: readonly RuleNote[]; notInDownload: boolean }, filter: NotesFilter): boolean {
+  if (filter === 'not-in-download') return rule.notInDownload
+  return matchesNotesFilter(rule.notes, filter)
+}
+
+export interface NotInDownloadCounts {
+  needsValue: number
+  noMacosVersion: number
+  cannotGenerate: number
+  couldNotLoad: number
+}
+
+export function notInDownloadReasons({ needsValue, noMacosVersion, cannotGenerate, couldNotLoad }: NotInDownloadCounts): string {
+  return [
+    needsValue > 0 ? `${needsValue} ${needsValue === 1 ? 'still needs' : 'still need'} a value` : null,
+    noMacosVersion > 0 ? `${noMacosVersion} ${noMacosVersion === 1 ? 'has' : 'have'} no macOS version listed` : null,
+    cannotGenerate > 0 ? `${cannotGenerate} can't be generated` : null,
+    couldNotLoad > 0 ? `${couldNotLoad} could not be loaded` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(' · ')
 }
 
 // The rules the "With warnings" filter shows, so a count of them always matches the rows listed.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerateCheck } from '../generateChecks'
-import { matchesNotesFilter, ruleNotes, rulesWithWarningIds, topSeverity } from './ruleNotes'
+import { matchesNotesFilter, matchesRuleFilter, notInDownloadReasons, ruleNotes, rulesWithWarningIds, topSeverity } from './ruleNotes'
 
 const valueCheck: GenerateCheck = {
   id: 'organization-value',
@@ -64,5 +64,29 @@ describe('rulesWithWarningIds', () => {
 
     expect(warningIds).toEqual(new Set(filteredIds))
     expect(warningIds).toEqual(new Set(['mscp.pwpolicy']))
+  })
+})
+
+describe('matchesRuleFilter', () => {
+  const warningNote = { severity: 'warning', message: 'm', detail: null, checkId: 'organization-value' } as const
+
+  it('shows only rules the download lacks for the not-in-download filter', () => {
+    expect(matchesRuleFilter({ notes: [], notInDownload: true }, 'not-in-download')).toBe(true)
+    expect(matchesRuleFilter({ notes: [warningNote], notInDownload: false }, 'not-in-download')).toBe(false)
+  })
+
+  it('leaves the other filters to the notes', () => {
+    expect(matchesRuleFilter({ notes: [warningNote], notInDownload: false }, 'warnings')).toBe(true)
+    expect(matchesRuleFilter({ notes: [], notInDownload: true }, 'notes')).toBe(false)
+    expect(matchesRuleFilter({ notes: [], notInDownload: false }, 'all')).toBe(true)
+  })
+})
+
+describe('notInDownloadReasons', () => {
+  it('lists only the reasons present, with their counts', () => {
+    expect(notInDownloadReasons({ needsValue: 30, noMacosVersion: 2, cannotGenerate: 2, couldNotLoad: 0 })).toBe(
+      "30 still need a value · 2 have no macOS version listed · 2 can't be generated",
+    )
+    expect(notInDownloadReasons({ needsValue: 1, noMacosVersion: 0, cannotGenerate: 0, couldNotLoad: 1 })).toBe('1 still needs a value · 1 could not be loaded')
   })
 })

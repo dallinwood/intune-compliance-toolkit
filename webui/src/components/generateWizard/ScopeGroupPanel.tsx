@@ -3,7 +3,7 @@ import type { GenerateOutput } from '../../logic/generate/platforms'
 import type { ScopedRule } from '../../logic/generate/scope'
 import { StickyNote, TriangleAlert } from 'lucide-react'
 import { pluralize } from '../../lib/format'
-import { NOTE_ICON_LABELS, matchesNotesFilter, type NotesFilter, type RuleNote } from '../../logic/generate/ruleNotes'
+import { NOTE_ICON_LABELS, matchesRuleFilter, type NotesFilter, type RuleNote } from '../../logic/generate/ruleNotes'
 import { upstreamRuleId } from '../../logic/ruleDisplay'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,7 @@ const EMPTY_LIST_MESSAGES: Record<NotesFilter, string> = {
   all: 'No rules here.',
   notes: 'No rules with notes here.',
   warnings: 'No rules with warnings here.',
+  'not-in-download': 'No rules left out of the download here.',
 }
 
 const OUTPUT_MARKERS: Record<GenerateOutput, { letter: string; label: string }> = {
@@ -35,6 +36,8 @@ export interface ReviewRuleView {
   notes: readonly RuleNote[]
   // Why the generator leaves the rule out of the download, whatever its scope choice says.
   leftOutReason: string | null
+  // Listed, but the download will not contain it: it needs a value, can't be generated, or lists no macOS version.
+  notInDownload: boolean
   // Set for a rule mSCP maps to no macOS version, whether or not the user included it for all versions.
   allVersions?: AllVersionsChoice
 }
@@ -178,7 +181,7 @@ function RuleLegend({ outputs, rules }: { outputs: readonly GenerateOutput[]; ru
 // Rules found through a related link sit in their own sub-group after the rest.
 export function ReviewRuleList({ rules, notesFilter, ...rowProps }: ReviewRuleListProps) {
   const [showsAll, setShowsAll] = useState(false)
-  const listed = rules.filter((rule) => matchesNotesFilter(rule.notes, notesFilter))
+  const listed = rules.filter((rule) => matchesRuleFilter(rule, notesFilter))
   const ordered = [...listed.filter((rule) => !rule.scopedRule.viaRelated), ...listed.filter((rule) => rule.scopedRule.viaRelated)]
   const shown = showsAll ? ordered : ordered.slice(0, COLLAPSED_ROW_COUNT)
   const shownSupporting = shown.filter((rule) => !rule.scopedRule.viaRelated)

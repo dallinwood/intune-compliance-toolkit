@@ -164,7 +164,8 @@ export function CoverStep(props: CoverStepProps) {
           )}
         </div>
 
-        <div className="lg:sticky lg:top-0 lg:self-start">
+        {/* In frameworks mode, lg:mt-[3.75rem] is the "Frameworks" heading and its hint (24px + 8px + 20px + 8px), so this box starts level with the first card. */}
+        <div className={cn('lg:sticky lg:top-0 lg:self-start', mode === 'frameworks' && 'lg:mt-[3.75rem]')}>
           <ScopeSummaryPanel
             total={total}
             platformLabel={platformLabel}

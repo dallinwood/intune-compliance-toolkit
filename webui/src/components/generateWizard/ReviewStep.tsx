@@ -33,7 +33,7 @@ import { Button } from '@/components/ui/button'
 import { groupCoverageControls } from '../../logic/generate/coverageSummary'
 import { coveringChips } from '../../logic/generate/coveringChips'
 import type { FrameworkOption } from '../../logic/generate/frameworkCatalog'
-import { ruleNotes, rulesWithWarningIds, type NotesFilter } from '../../logic/generate/ruleNotes'
+import { notInDownloadReasons, ruleNotes, rulesWithWarningIds, type NotesFilter } from '../../logic/generate/ruleNotes'
 import { ChecksStatusLine } from './ChecksStatusLine'
 import { LoadingIndicator } from './LoadingIndicator'
 import { LinkedFrameworkPanel } from './LinkedFrameworkPanel'
@@ -195,6 +195,11 @@ export function ReviewStep(props: ReviewStepProps) {
     return reason === undefined ? null : `Can't be generated: ${reason}`
   }
 
+  const unsupportedRuleIds = new Set(unsupportedScopedRules.map((scopedRule) => scopedRule.ruleId))
+  // Listed rows the download lacks, apart from ones the user unticked; the side panel's count and the filter both use this.
+  const isNotInDownload = (scopedRule: ScopedRule) =>
+    unsupportedRuleIds.has(scopedRule.ruleId) || (plan !== null && scopedRule.included && !generatedIds.has(scopedRule.ruleId))
+
   const viewOf = (scopedRule: ScopedRule): ReviewRuleView => {
     const rule = fetched.status === 'ready' ? fetched.rulesById.get(scopedRule.ruleId)?.rule : undefined
     const usableValues = rule === undefined ? {} : usableOdvValues(rule, selections[scopedRule.ruleId]?.odvValues ?? {})
@@ -209,6 +214,7 @@ export function ReviewStep(props: ReviewStepProps) {
       valueChip: rule !== undefined && rule.odvs.length > 0 && valueText !== '' ? valueText : null,
       notes: notesByRule.get(scopedRule.ruleId) ?? [],
       leftOutReason: leftOutReasonOf(scopedRule.ruleId),
+      notInDownload: isNotInDownload(scopedRule),
       allVersions:
         includedForAllVersionsIds.has(scopedRule.ruleId) || rejected?.canIncludeAllVersions === true ? allVersionsChoice(scopedRule.ruleId) : undefined,
     }
@@ -245,6 +251,16 @@ export function ReviewStep(props: ReviewStepProps) {
     notesFilter,
   }
 
+  const notInDownloadRules = [...scopedRules, ...unsupportedScopedRules].filter(isNotInDownload)
+  const needsValueCount = notInDownloadRules.filter((scopedRule) => needsValueIds.has(scopedRule.ruleId)).length
+  const noMacosVersionCount = notInDownloadRules.filter((scopedRule) => rejectedById.get(scopedRule.ruleId)?.canIncludeAllVersions === true).length
+  const cannotGenerateCount = notInDownloadRules.filter((scopedRule) => cannotGenerateIds.has(scopedRule.ruleId)).length
+  const notInDownloadText = notInDownloadReasons({
+    needsValue: needsValueCount,
+    noMacosVersion: noMacosVersionCount,
+    cannotGenerate: cannotGenerateCount,
+    couldNotLoad: notInDownloadRules.length - needsValueCount - noMacosVersionCount - cannotGenerateCount,
+  })
   const countsTowardsTotal = (scopedRule: ScopedRule) => scopedRule.included && (plan === null || generatedIds.has(scopedRule.ruleId))
   const countedRules = scopedRules.filter(countsTowardsTotal)
   const totals = {
@@ -252,10 +268,7 @@ export function ReviewStep(props: ReviewStepProps) {
     fromYourFrameworks: countedRules.filter((scopedRule) => scopedRule.placement === 'primary').length,
     fromLinkedFrameworks: countedRules.filter((scopedRule) => scopedRule.placement === 'linked').length,
     removed: scopedRules.filter((scopedRule) => !scopedRule.included).length,
-    // Ticked but not generated (no macOS version, or can't be generated) and seeds no output supports: listed rows the download lacks.
-    leftOut:
-      unsupportedScopedRules.length +
-      (plan === null ? 0 : scopedRules.filter((scopedRule) => scopedRule.included && !generatedIds.has(scopedRule.ruleId)).length),
+    leftOut: notInDownloadRules.length,
     frameworkCount: new Set(countedRules.map((scopedRule) => scopedRule.groupKey)).size,
   }
   const hasNothingToDownload = plan !== null && plan.ruleCount === 0
@@ -355,11 +368,14 @@ export function ReviewStep(props: ReviewStepProps) {
               </div>
             </div>
 
-            <div className="lg:sticky lg:top-0 lg:self-start">
+            {/* lg:mt-7 is the section heading (16px line + 12px gap), so this box starts level with the first panel. */}
+            <div className="lg:sticky lg:top-0 lg:mt-7 lg:self-start">
               <ReviewSidePanel
                 totals={totals}
                 loadProgress={fetched.status === 'loading' ? fetched : null}
                 yourFrameworksLabel={yourFrameworksLabel}
+                notInDownloadReasons={notInDownloadText}
+                onShowNotInDownload={() => setNotesFilter('not-in-download')}
                 outputCounts={outputs.map((output) => ({
                   output,
                   count: plan?.byOutput.find((outputPlan) => outputPlan.output === output)?.generatable.length ?? 0,

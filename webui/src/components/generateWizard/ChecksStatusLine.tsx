@@ -1,4 +1,4 @@
-import { CircleCheck, Info, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Info, StickyNote, TriangleAlert } from 'lucide-react'
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import { pluralize } from '../../lib/format'
@@ -23,6 +23,7 @@ const NOTES_FILTER_CHOICES: readonly { value: NotesFilter; label: string }[] = [
   { value: 'all', label: 'All rules' },
   { value: 'notes', label: 'With notes' },
   { value: 'warnings', label: 'With warnings' },
+  { value: 'not-in-download', label: 'Not in download' },
 ]
 
 // Nothing the checks find ever blocks the download; the per-rule detail lives on the rule rows.
@@ -30,7 +31,6 @@ export function ChecksStatusLine(props: ChecksStatusLineProps) {
   const { pending, rulesNeedingValueCount, rulesWithNotesCount, warningRuleCount, cannotGenerateCount, generalChecks, notesFilter, onSetNotesFilter } = props
   const counts = [
     rulesNeedingValueCount > 0 ? pluralize(rulesNeedingValueCount, 'rule needs a value', 'rules need a value') : null,
-    rulesWithNotesCount > 0 ? pluralize(rulesWithNotesCount, 'rule has notes', 'rules have notes') : null,
   ].filter((part) => part !== null)
 
   return (
@@ -55,6 +55,12 @@ export function ChecksStatusLine(props: ChecksStatusLineProps) {
           <span className="text-foreground">{pluralize(cannotGenerateCount, "rule can't be generated", "rules can't be generated")}</span>
         </p>
       )}
+      {rulesWithNotesCount > 0 && (
+        <p data-testid="rules-with-notes" className="flex items-center gap-2 text-sm">
+          <StickyNote aria-hidden="true" className="size-4 shrink-0 text-primary" />
+          <span className="text-foreground">{pluralize(rulesWithNotesCount, 'rule has notes', 'rules have notes')}</span>
+        </p>
+      )}
       {counts.length > 0 && <p className="text-sm text-muted-foreground">{counts.join(' · ')}</p>}
       {generalChecks.map((check) => (
         <p key={check.id} className="flex items-start gap-2 text-xs text-muted-foreground">
@@ -66,13 +72,13 @@ export function ChecksStatusLine(props: ChecksStatusLineProps) {
         aria-label="Which rules to show"
         value={notesFilter}
         onValueChange={(value) => onSetNotesFilter(value as NotesFilter)}
-        className="flex gap-1 rounded-lg border border-border bg-panel p-1"
+        className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-panel p-1"
       >
         {NOTES_FILTER_CHOICES.map((choice) => (
           <Radio.Root
             key={choice.value}
             value={choice.value}
-            className="flex-1 cursor-pointer rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-focus-ring data-checked:bg-primary data-checked:text-primary-foreground data-checked:hover:bg-primary"
+            className="cursor-pointer rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-focus-ring data-checked:bg-primary data-checked:text-primary-foreground data-checked:hover:bg-primary"
           >
             {choice.label}
           </Radio.Root>

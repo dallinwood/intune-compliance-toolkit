@@ -649,6 +649,25 @@ test.describe('step 4', () => {
     await expect(popover.getByRole('checkbox', { name: 'Include for all macOS versions' })).not.toBeChecked()
   })
 
+  test('the not in the download legend line explains itself and filters the rows to those rules', async ({ page }) => {
+    await reviewMscpOnMacos(page)
+    await settledReviewTotal(page)
+    const legendLine = page.getByRole('complementary', { name: 'Download summary' }).getByRole('button', { name: /^Not in the download \d+$/ })
+    const leftOutCount = Number((await legendLine.innerText()).match(/(\d+)$/)?.[1])
+    expect(leftOutCount).toBeGreaterThan(0)
+
+    await legendLine.hover()
+    await expect(page.getByRole('tooltip')).toContainText(/have no macOS version listed|has no macOS version listed/)
+
+    await legendLine.click()
+    const filter = page.getByRole('radiogroup', { name: 'Which rules to show' })
+    await expect(filter.getByRole('radio', { name: 'Not in download' })).toBeChecked()
+    for (const toggle of await page.locator('button[aria-expanded="false"][aria-controls]').all()) await toggle.click()
+    for (const showAll of await page.getByRole('button', { name: /^Show all/ }).all()) await showAll.click()
+    await expect(page.getByTestId('review-rule')).toHaveCount(leftOutCount)
+    await expect(page.getByTestId('rules-with-notes')).toHaveText(/^\d+ rules? ha(s|ve) notes$/)
+  })
+
   test('include for all macOS versions adds the rule', async ({ page }) => {
     await reviewMscpOnMacos(page)
     const totalBefore = await settledReviewTotal(page)

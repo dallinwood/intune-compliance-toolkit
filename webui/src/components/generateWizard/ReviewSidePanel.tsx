@@ -3,6 +3,7 @@ import { Download } from 'lucide-react'
 import { pluralize } from '../../lib/format'
 import { GENERATE_OUTPUT_LABELS, type GenerateOutput } from '../../logic/generate/platforms'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { LoadingIndicator, type LoadProgress } from './LoadingIndicator'
 
 const OUTPUT_FILE_DESCRIPTIONS: Record<GenerateOutput, { letter: string; files: string }> = {
@@ -26,6 +27,9 @@ export interface ReviewSidePanelProps {
   // Set while the rules are still loading; null once they have.
   loadProgress: LoadProgress | null
   yourFrameworksLabel: string
+  // Why listed rules are not in the download, shown on hover; the legend line also filters the listed rules to them.
+  notInDownloadReasons: string
+  onShowNotInDownload: () => void
   outputCounts: readonly { output: GenerateOutput; count: number }[]
   // The control for opening the coverage summary; renders nothing when no control is covered.
   coverageSummary: ReactNode
@@ -56,13 +60,35 @@ function MacosComplianceGuide() {
   )
 }
 
-function LegendLine({ colourClass, label, count }: { colourClass: string; label: string; count: number }) {
+function LegendLineContent({ colourClass, label, count }: { colourClass: string; label: string; count: number }) {
+  return (
+    <>
+      <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${colourClass}`} />
+      <span className="min-w-0 flex-1 text-left text-muted-foreground">{label}</span>
+      <span className="font-semibold text-foreground">{count}</span>
+    </>
+  )
+}
+
+function LegendLine(props: { colourClass: string; label: string; count: number }) {
   return (
     <div className="flex items-center gap-2 text-sm">
-      <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${colourClass}`} />
-      <span className="min-w-0 flex-1 text-muted-foreground">{label}</span>
-      <span className="font-semibold text-foreground">{count}</span>
+      <LegendLineContent {...props} />
     </div>
+  )
+}
+
+function LegendFilterLine({ tooltip, onClick, ...line }: { colourClass: string; label: string; count: number; tooltip: string; onClick: () => void }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<button type="button" onClick={onClick} />}
+        className="-mx-1 flex w-[calc(100%+0.5rem)] cursor-pointer items-center gap-2 rounded-sm px-1 text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
+      >
+        <LegendLineContent {...line} />
+      </TooltipTrigger>
+      <TooltipContent>{tooltip}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -99,7 +125,17 @@ export function ReviewSidePanel(props: ReviewSidePanelProps) {
         <LegendLine colourClass="bg-primary" label={yourFrameworksLabel} count={totals.fromYourFrameworks} />
         <LegendLine colourClass="bg-chart-2" label="Linked frameworks" count={totals.fromLinkedFrameworks} />
         <LegendLine colourClass="bg-muted-foreground/30" label="Removed" count={totals.removed} />
-        <LegendLine colourClass="bg-warning-foreground/40" label="Not in the download" count={totals.leftOut} />
+        {totals.leftOut > 0 ? (
+          <LegendFilterLine
+            colourClass="bg-warning-foreground/40"
+            label="Not in the download"
+            count={totals.leftOut}
+            tooltip={props.notInDownloadReasons}
+            onClick={props.onShowNotInDownload}
+          />
+        ) : (
+          <LegendLine colourClass="bg-warning-foreground/40" label="Not in the download" count={0} />
+        )}
       </div>
       <ul className="space-y-2 border-t border-border pt-3">
         {outputCounts.map(({ output, count }) => (
