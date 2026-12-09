@@ -1,31 +1,35 @@
-import { useState } from 'react'
-import type { FrameworkCard } from '../../logic/generate/frameworkCatalog'
+import type { FrameworkOption } from '../../logic/generate/frameworkCatalog'
 import { GENERATE_PLATFORMS, platformById, type GenerateOutput, type GeneratePlatformId } from '../../logic/generate/platforms'
 import { isPlatformSupported } from '../../logic/generate/registry'
-import type { ScopeCounts } from '../../logic/generate/scope'
+import { SELECTED_RULES_GROUP, groupKeyParts, type CoverageBreakdown } from '../../logic/generate/scope'
 import type { WizardChoices } from '../../logic/generate/wizardState'
-import { Label } from '@/components/ui/label'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { cn } from '@/lib/utils'
+import { BenchmarkChips } from './BenchmarkChips'
 import { FrameworkCardGrid } from './FrameworkCardGrid'
+import { MappingSwitch } from './MappingSwitch'
 import { ScopeSummaryPanel } from './ScopeSummaryPanel'
 
 const PILL_BASE = 'rounded-sm px-2 py-0.5 text-xs font-medium'
 
-const EMPTY_COUNTS: ScopeCounts = { primary: 0, linked: 0, related: 0, automatableControls: 0, total: 0 }
+const EMPTY_BREAKDOWN: CoverageBreakdown = { byGroup: [], overlap: 0, direct: 0, linked: 0, related: 0, automatableControls: 0 }
 
 export interface CoverStepProps {
   outputs: readonly GenerateOutput[]
   platform: GeneratePlatformId | null
   mode: WizardChoices['mode']
+  frameworks: readonly string[]
   benchmarks: readonly string[]
   followRelated: boolean
   selectedCount: number
-  cards: readonly FrameworkCard[]
-  ruleCountByBenchmark: ReadonlyMap<string, number>
-  counts: ScopeCounts | null
+  options: readonly FrameworkOption[]
+  ruleCountByFramework: ReadonlyMap<string, number>
+  // Rule counts by framework source name, then benchmark code.
+  ruleCountByBenchmark: ReadonlyMap<string, ReadonlyMap<string, number>>
+  total: number
+  breakdown: CoverageBreakdown | null
   onChoosePlatform: (platform: GeneratePlatformId) => void
   onChooseMode: (mode: WizardChoices['mode']) => void
+  onToggleFramework: (sourceName: string) => void
   onToggleBenchmark: (benchmark: string) => void
   onSetFollowRelated: (followRelated: boolean) => void
 }
@@ -55,38 +59,42 @@ function SegmentButton({ isActive, disabled, onClick, children }: SegmentButtonP
 }
 
 export function CoverStep(props: CoverStepProps) {
-  const { outputs, platform, mode, benchmarks, followRelated, selectedCount, cards, ruleCountByBenchmark, counts } = props
-  const [search, setSearch] = useState('')
+  const { outputs, platform, mode, frameworks, benchmarks, followRelated, selectedCount, options, total, breakdown } = props
   const platformLabel = platform === null ? '' : platformById(platform).label
-  const labelByBenchmark = new Map(cards.map((card) => [card.benchmark, card.label]))
-  const chosenLabels = benchmarks.map((benchmark) => labelByBenchmark.get(benchmark) ?? benchmark)
-  const chips = [...(platform === null ? [] : [platformLabel]), ...(mode === 'selected' ? ['My selected rules'] : chosenLabels)]
-  const directLabel =
-    mode === 'selected'
-      ? 'Directly from your selected rules'
-      : chosenLabels.length === 1
-        ? `Directly from ${chosenLabels[0]}`
-        : 'Directly from your frameworks'
+
+  const optionBySource = new Map(options.map((option) => [option.sourceName, option]))
+  const benchmarkLabelByCode = new Map(options.flatMap((option) => option.benchmarks.map((benchmark) => [benchmark.code, benchmark.label] as const)))
+  const groupLabel = (groupKey: string): string => {
+    if (groupKey === SELECTED_RULES_GROUP) return 'Your selected rules'
+    const { framework, benchmark } = groupKeyParts(groupKey)
+    const frameworkLabel = optionBySource.get(framework)?.label ?? framework
+    return benchmark === null ? frameworkLabel : `${frameworkLabel} · ${benchmarkLabelByCode.get(benchmark) ?? benchmark}`
+  }
+  const chosenOptions = options.filter((option) => frameworks.includes(option.sourceName))
 
   return (
     <section className="space-y-6">
-      <div className="space-y-1">
-        <h2 className="text-lg font-semibold text-foreground">What should it cover?</h2>
-        <p className="text-sm text-muted-foreground">
-          Choose frameworks and we will gather every automatable rule for you, or use rules you have picked by hand.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="Coverage source" className="inline-flex gap-1 rounded-lg border border-border bg-panel p-1">
-          <SegmentButton isActive={mode === 'frameworks'} onClick={() => props.onChooseMode('frameworks')}>
-            Frameworks
-          </SegmentButton>
-          <SegmentButton isActive={mode === 'selected'} disabled={selectedCount === 0} onClick={() => props.onChooseMode('selected')}>
-            {`My selected rules · ${selectedCount}`}
-          </SegmentButton>
+      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div className="min-w-0 space-y-3">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold text-foreground">What should it cover?</h2>
+            <p className="text-sm text-muted-foreground">
+              Choose frameworks, then narrow them with benchmarks if you want to. Only rules that can be checked automatically are counted.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div role="group" aria-label="Coverage source" className="inline-flex gap-1 rounded-lg border border-border bg-panel p-1">
+              <SegmentButton isActive={mode === 'frameworks'} onClick={() => props.onChooseMode('frameworks')}>
+                Frameworks
+              </SegmentButton>
+              <SegmentButton isActive={mode === 'selected'} disabled={selectedCount === 0} onClick={() => props.onChooseMode('selected')}>
+                {`My selected rules · ${selectedCount}`}
+              </SegmentButton>
+            </div>
+            {selectedCount === 0 && <span className="text-sm text-muted-foreground">Select rules in the Frameworks tab first</span>}
+          </div>
         </div>
-        {selectedCount === 0 && <span className="text-sm text-muted-foreground">Select rules in the Frameworks tab first</span>}
+        <MappingSwitch followRelated={followRelated} onSetFollowRelated={props.onSetFollowRelated} />
       </div>
 
       <div className="space-y-2">
@@ -123,25 +131,33 @@ export function CoverStep(props: CoverStepProps) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-6">
           {mode === 'frameworks' ? (
-            <div className="space-y-2">
-              <h3 className="text-base font-semibold text-foreground">Frameworks</h3>
-              <p className="text-sm text-muted-foreground">
-                {platform === null
-                  ? 'Choose a platform to see the frameworks that apply to it.'
-                  : `Pick as many as you need. Numbers show about how many automatable ${platformLabel} rules each one brings in.`}
-              </p>
-              {platform !== null && (
-                <FrameworkCardGrid
-                  cards={cards}
-                  ruleCountByBenchmark={ruleCountByBenchmark}
+            <>
+              <div className="space-y-2">
+                <h3 className="text-base font-semibold text-foreground">Frameworks</h3>
+                <p className="text-sm text-muted-foreground">
+                  {platform === null
+                    ? 'Choose a platform to see the frameworks that apply to it.'
+                    : 'Pick one or more. A framework with no benchmark chosen covers all of it.'}
+                </p>
+                {platform !== null && (
+                  <FrameworkCardGrid
+                    options={options}
+                    ruleCountByFramework={props.ruleCountByFramework}
+                    chosenFrameworks={frameworks}
+                    platformLabel={platformLabel}
+                    onToggle={props.onToggleFramework}
+                  />
+                )}
+              </div>
+              {platform !== null && chosenOptions.length > 0 && (
+                <BenchmarkChips
+                  chosenOptions={chosenOptions}
+                  benchmarkCounts={props.ruleCountByBenchmark}
                   chosenBenchmarks={benchmarks}
-                  platformLabel={platformLabel}
-                  search={search}
-                  onSearchChange={setSearch}
                   onToggle={props.onToggleBenchmark}
                 />
               )}
-            </div>
+            </>
           ) : (
             <div className="space-y-2">
               <h3 className="text-base font-semibold text-foreground">Your selected rules</h3>
@@ -150,34 +166,17 @@ export function CoverStep(props: CoverStepProps) {
               </p>
             </div>
           )}
-
-          <div className="space-y-2">
-            <h3 className="text-base font-semibold text-foreground">Mapping</h3>
-            <RadioGroup
-              aria-label="Mapping"
-              value={followRelated ? 'related' : 'supported'}
-              onValueChange={(value) => props.onSetFollowRelated(value === 'related')}
-            >
-              <div className="flex items-start gap-3">
-                <RadioGroupItem id="mapping-supported" value="supported" className="mt-0.5" />
-                <Label htmlFor="mapping-supported" className="flex flex-col items-start gap-0.5">
-                  <span className="font-semibold">Supported rules only</span>
-                  <span className="text-sm font-normal text-muted-foreground">Only rules that directly support a control in your frameworks.</span>
-                </Label>
-              </div>
-              <div className="flex items-start gap-3">
-                <RadioGroupItem id="mapping-related" value="related" className="mt-0.5" />
-                <Label htmlFor="mapping-related" className="flex flex-col items-start gap-0.5">
-                  <span className="font-semibold">Also follow related rules</span>
-                  <span className="text-sm font-normal text-muted-foreground">Adds looser matches that are related to a control but do not support it outright.</span>
-                </Label>
-              </div>
-            </RadioGroup>
-          </div>
         </div>
 
         <div className="lg:sticky lg:top-0 lg:self-start">
-          <ScopeSummaryPanel counts={counts ?? EMPTY_COUNTS} followRelated={followRelated} chips={chips} directLabel={directLabel} />
+          <ScopeSummaryPanel
+            total={total}
+            platformLabel={platformLabel}
+            breakdown={breakdown ?? EMPTY_BREAKDOWN}
+            followRelated={followRelated}
+            isSelectedMode={mode === 'selected'}
+            groupLabel={groupLabel}
+          />
         </div>
       </div>
     </section>

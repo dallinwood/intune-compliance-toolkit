@@ -1,47 +1,68 @@
-import type { ScopeCounts } from '../../logic/generate/scope'
+import type { CoverageBreakdown } from '../../logic/generate/scope'
 
 export interface ScopeSummaryPanelProps {
-  counts: ScopeCounts
+  total: number
+  platformLabel: string
+  breakdown: CoverageBreakdown
   followRelated: boolean
-  chips: readonly string[]
-  directLabel: string
+  isSelectedMode: boolean
+  groupLabel: (groupKey: string) => string
 }
 
-function SummaryLine({ label, value }: { label: string; value: string }) {
+interface SummaryLineProps {
+  label: string
+  value: string
+  valueTestId?: string
+}
+
+function SummaryLine({ label, value, valueTestId }: SummaryLineProps) {
   return (
     <div className="flex items-baseline justify-between gap-3 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-semibold text-foreground">{value}</span>
+      <span className="min-w-0 text-foreground">{label}</span>
+      <span data-testid={valueTestId} className="shrink-0 font-semibold text-foreground">
+        {value}
+      </span>
     </div>
   )
 }
 
-export function ScopeSummaryPanel({ counts, followRelated, chips, directLabel }: ScopeSummaryPanelProps) {
+function SubHeading({ children }: { children: string }) {
+  return <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{children}</h4>
+}
+
+export function ScopeSummaryPanel({ total, platformLabel, breakdown, followRelated, isSelectedMode, groupLabel }: ScopeSummaryPanelProps) {
+  const groupRows = breakdown.byGroup.filter((group) => group.count > 0)
   return (
-    <aside aria-label="Scope summary" data-testid="scope-summary" className="space-y-3 rounded-lg border border-border bg-panel p-4">
-      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">So far</h3>
+    <aside aria-label="Scope summary" data-testid="scope-summary" className="space-y-4 rounded-lg border border-border bg-panel p-4">
       <div>
+        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Will be loaded</h3>
         <p data-testid="scope-total" className="text-4xl font-bold text-foreground">
-          {counts.total}
+          {total}
         </p>
-        <p className="text-sm text-muted-foreground">about {counts.total} automatable rules will be loaded</p>
+        <p className="text-sm text-muted-foreground">automated {platformLabel === '' ? '' : `${platformLabel} `}rules</p>
       </div>
-      {chips.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {chips.map((chip) => (
-            <span key={chip} className="rounded-sm bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
-              {chip}
-            </span>
+
+      {groupRows.length > 0 && (
+        <div className="space-y-1.5 border-t border-border pt-3">
+          <SubHeading>By framework</SubHeading>
+          {groupRows.map((group) => (
+            <SummaryLine key={group.groupKey} label={groupLabel(group.groupKey)} value={String(group.count)} valueTestId="framework-row-value" />
           ))}
+          {breakdown.overlap > 0 && <SummaryLine label="In both" value={`−${breakdown.overlap}`} valueTestId="framework-row-value" />}
         </div>
       )}
+
       <div className="space-y-1.5 border-t border-border pt-3">
-        <SummaryLine label={directLabel} value={String(counts.primary)} />
-        <SummaryLine label="From linked frameworks" value={`+${counts.linked}`} />
-        {followRelated && <SummaryLine label="Of which found through related rules" value={String(counts.related)} />}
-        <SummaryLine label="Controls covered through automated rules" value={String(counts.automatableControls)} />
+        <SubHeading>How they were found</SubHeading>
+        <SummaryLine label={isSelectedMode ? 'Your selected rules' : 'Map straight to a chosen control'} value={String(breakdown.direct)} />
+        <SummaryLine label="Through a linked framework" value={String(breakdown.linked)} />
+        {followRelated && <SummaryLine label="Of which related" value={String(breakdown.related)} />}
       </div>
-      <p className="text-xs text-muted-foreground">You will be able to remove linked frameworks or single rules on the next step.</p>
+
+      {breakdown.automatableControls > 0 && (
+        <p className="border-t border-border pt-3 text-sm text-foreground">{`Covers ${breakdown.automatableControls} controls through automated rules`}</p>
+      )}
+      <p className="text-xs text-muted-foreground">You can untick linked frameworks or single rules on the review step.</p>
     </aside>
   )
 }

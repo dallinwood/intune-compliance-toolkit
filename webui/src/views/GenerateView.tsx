@@ -7,9 +7,9 @@ import { ReviewStep } from '../components/generateWizard/ReviewStep'
 import { ValuesStep } from '../components/generateWizard/ValuesStep'
 import { WizardFooter } from '../components/generateWizard/WizardFooter'
 import { WizardProgress, type WizardProgressStep } from '../components/generateWizard/WizardProgress'
-import { benchmarkCardsOf, frameworkOptions } from '../logic/generate/frameworkCatalog'
+import { frameworkOptions } from '../logic/generate/frameworkCatalog'
 import { GENERATE_OUTPUT_LABELS, platformById } from '../logic/generate/platforms'
-import { benchmarkRuleCount, resolveScope, type ScopedRule } from '../logic/generate/scope'
+import { benchmarkRuleCount, coverageBreakdown, frameworkRuleCount, resolveScope, type ScopedRule } from '../logic/generate/scope'
 import { neededEntries, valueRuleEntries } from '../logic/generate/valueStep'
 import { useGenerateWizardStore } from '../state/generateWizardStore'
 import { useRuleMappings } from '../state/mappingsContext'
@@ -57,7 +57,6 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     () => (platform === null ? [] : frameworkOptions([...rowsById.values()], sources, platformById(platform), vocabularyIndex)),
     [platform, rowsById, sources, vocabularyIndex],
   )
-  const cards = useMemo(() => benchmarkCardsOf(options), [options])
   const carryingSourcesByBenchmark = useMemo(() => {
     const carryingSources = new Map<string, string[]>()
     for (const option of options) {
@@ -66,36 +65,31 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     return carryingSources
   }, [options])
 
-  // Transitional until the step shows framework cards: a benchmark card stands for every framework carrying it,
-  // which is what round 1 seeded.
-  const handleToggleBenchmark = (benchmark: string) => {
-    const carryingSources = carryingSourcesByBenchmark.get(benchmark) ?? []
-    const isChoosing = !benchmarks.includes(benchmark)
-    toggleBenchmark(benchmark)
-    for (const sourceName of carryingSources) {
-      const option = options.find((candidate) => candidate.sourceName === sourceName)
-      if (option === undefined) continue
-      const optionBenchmarks = option.benchmarks.map((candidate) => candidate.code)
-      const stillNarrowed = benchmarks.some((chosen) => chosen !== benchmark && optionBenchmarks.includes(chosen))
-      if (isChoosing && !frameworks.includes(sourceName)) toggleFramework(sourceName, optionBenchmarks)
-      if (!isChoosing && frameworks.includes(sourceName) && !stillNarrowed) toggleFramework(sourceName, optionBenchmarks)
-    }
-  }
-
-  // Counted without the user's switches so a card's number is what that
-  // framework alone brings, and does not move when other cards are chosen.
-  // Summed over the sources carrying the benchmark (each carries its own in today's library) until Task 5.
-  const ruleCountByBenchmark = useMemo(() => {
-    const counts = new Map<string, number>()
-    if (platform === null) return counts
+  // Counted without the user's choices so a number is what that framework or benchmark alone brings,
+  // and does not move when other cards are chosen.
+  const { ruleCountByFramework, ruleCountByBenchmark } = useMemo(() => {
+    const frameworkCounts = new Map<string, number>()
+    const benchmarkCounts = new Map<string, Map<string, number>>()
+    if (platform === null) return { ruleCountByFramework: frameworkCounts, ruleCountByBenchmark: benchmarkCounts }
     const countInput = { outputs, platform, selectedRuleIds: NO_RULES, followRelated, disabledLinkedGroups: [], ruleOverrides: {}, rowsById, byRule }
-    for (const card of cards) {
-      const carryingSources = carryingSourcesByBenchmark.get(card.benchmark) ?? []
-      const ruleCount = carryingSources.reduce((sum, source) => sum + benchmarkRuleCount(countInput, source, card.benchmark), 0)
-      counts.set(card.benchmark, ruleCount)
+    for (const option of options) {
+      frameworkCounts.set(option.sourceName, frameworkRuleCount(countInput, option.sourceName))
+      benchmarkCounts.set(
+        option.sourceName,
+        new Map(option.benchmarks.map((benchmark) => [benchmark.code, benchmarkRuleCount(countInput, option.sourceName, benchmark.code)])),
+      )
     }
-    return counts
-  }, [cards, carryingSourcesByBenchmark, platform, outputs, followRelated, rowsById, byRule])
+    return { ruleCountByFramework: frameworkCounts, ruleCountByBenchmark: benchmarkCounts }
+  }, [options, platform, outputs, followRelated, rowsById, byRule])
+
+  const handleToggleFramework = (sourceName: string) => {
+    const option = options.find((candidate) => candidate.sourceName === sourceName)
+    const otherChosenOptions = options.filter((candidate) => candidate.sourceName !== sourceName && frameworks.includes(candidate.sourceName))
+    const benchmarksOnlyHere = (option?.benchmarks ?? [])
+      .map((benchmark) => benchmark.code)
+      .filter((code) => !otherChosenOptions.some((other) => other.benchmarks.some((benchmark) => benchmark.code === code)))
+    toggleFramework(sourceName, benchmarksOnlyHere)
+  }
 
   const scope = useMemo(
     () =>
@@ -112,14 +106,14 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     normalize({
       offeredFrameworks: new Set(options.map((option) => option.sourceName)),
       frameworksByBenchmark: carryingSourcesByBenchmark,
-      offeredBenchmarks: new Set(cards.map((card) => card.benchmark)),
+      offeredBenchmarks: new Set(carryingSourcesByBenchmark.keys()),
       scopeRuleIds: new Set(
         scope === null ? [] : [...scope.primary, ...scope.linked].map((scopedRule) => scopedRule.ruleId).concat(scope.cannotGenerate.map((rule) => rule.ruleId)),
       ),
       linkedGroupKeys: new Set(scope === null ? [] : scope.linkedGroups.map((group) => group.groupKey)),
       selectedCount: selectedRuleIds.size,
     })
-  }, [rowsById, options, cards, carryingSourcesByBenchmark, scope, selectedRuleIds, normalize])
+  }, [rowsById, options, carryingSourcesByBenchmark, scope, selectedRuleIds, normalize])
 
   const scopedValueRules = useMemo(
     () =>
@@ -156,7 +150,10 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
   )
   const neededValueCount = neededEntries(valueEntries, ruleOverrides).length
   const scopedByRuleId = useMemo(() => new Map(scopedValueRules.map((scopedRule) => [scopedRule.ruleId, scopedRule])), [scopedValueRules])
-  const benchmarkLabels = useMemo(() => new Map(cards.map((card) => [card.benchmark, card.label])), [cards])
+  const benchmarkLabels = useMemo(
+    () => new Map(options.flatMap((option) => option.benchmarks.map((benchmark) => [benchmark.code, benchmark.label] as const))),
+    [options],
+  )
 
   const steps: WizardProgressStep[] = [
     { id: 'outputs', label: 'What to create' },
@@ -167,7 +164,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     { id: 'review', label: 'Review & download' },
   ]
   const totalRules = scope?.counts.total ?? 0
-  const manualCount = scope?.anchorIds.length ?? 0
+  const breakdown = useMemo(() => (scope === null ? null : coverageBreakdown(scope)), [scope])
   const progress = <WizardProgress steps={steps} current={step} />
 
   if (step === 'review' && scope !== null && platform !== null) {
@@ -205,15 +202,19 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
             outputs={outputs}
             platform={platform}
             mode={mode}
+            frameworks={frameworks}
             benchmarks={benchmarks}
             followRelated={followRelated}
             selectedCount={selectedRuleIds.size}
-            cards={cards}
+            options={options}
+            ruleCountByFramework={ruleCountByFramework}
             ruleCountByBenchmark={ruleCountByBenchmark}
-            counts={scope?.counts ?? null}
+            total={totalRules}
+            breakdown={breakdown}
             onChoosePlatform={choosePlatform}
             onChooseMode={chooseMode}
-            onToggleBenchmark={handleToggleBenchmark}
+            onToggleFramework={handleToggleFramework}
+            onToggleBenchmark={toggleBenchmark}
             onSetFollowRelated={setFollowRelated}
           />
         )}
@@ -253,9 +254,8 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
             </Button>
           }
           primary={{
-            label: hasValueStep ? 'Continue' : totalRules === 0 && manualCount > 0 ? 'Review manual controls' : `Review ${totalRules} rules`,
-            // A run of only manual controls still downloads, as the attestation checklist.
-            disabled: totalRules === 0 && manualCount === 0,
+            label: hasValueStep ? 'Continue' : `Review ${totalRules} rules`,
+            disabled: totalRules === 0,
             onClick: () => setStep(hasValueStep ? 'values' : 'review'),
           }}
         />

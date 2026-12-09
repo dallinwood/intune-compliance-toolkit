@@ -40,33 +40,3 @@ export function frameworkOptions(
     ...CONTROL_FRAMEWORK_SOURCES.map((sourceName) => optionFor(sourceName, 'control')),
   ]
 }
-
-export type FrameworkGroup = 'ASD' | 'NIST' | 'Platform benchmarks'
-
-export interface FrameworkCard {
-  benchmark: string
-  label: string
-  group: FrameworkGroup
-}
-
-const GROUP_ORDER: readonly FrameworkGroup[] = ['ASD', 'NIST', 'Platform benchmarks']
-
-function groupOf(option: FrameworkOption): FrameworkGroup {
-  if (option.kind === 'platform') return 'Platform benchmarks'
-  return option.sourceName.startsWith('asd_') ? 'ASD' : 'NIST'
-}
-
-// Transitional: one card per benchmark, until the step shows framework cards with their benchmarks nested.
-export function benchmarkCardsOf(options: readonly FrameworkOption[]): FrameworkCard[] {
-  const groupByBenchmark = new Map<string, FrameworkGroup>()
-  const labelByBenchmark = new Map<string, string>()
-  for (const option of [...options].sort((left, right) => Number(right.kind === 'control') - Number(left.kind === 'control'))) {
-    for (const benchmark of option.benchmarks) {
-      labelByBenchmark.set(benchmark.code, benchmark.label)
-      if (option.kind === 'control' || !groupByBenchmark.has(benchmark.code)) groupByBenchmark.set(benchmark.code, groupOf(option))
-    }
-  }
-  return [...groupByBenchmark]
-    .map(([benchmark, group]) => ({ benchmark, group, label: labelByBenchmark.get(benchmark) ?? benchmark }))
-    .sort((left, right) => GROUP_ORDER.indexOf(left.group) - GROUP_ORDER.indexOf(right.group) || compareText(left.label, right.label))
-}

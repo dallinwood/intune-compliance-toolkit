@@ -1,102 +1,66 @@
 import { Check } from 'lucide-react'
-import { useMemo } from 'react'
-import type { FrameworkCard, FrameworkGroup } from '../../logic/generate/frameworkCatalog'
-import { Input } from '@/components/ui/input'
+import type { FrameworkOption } from '../../logic/generate/frameworkCatalog'
 import { cn } from '@/lib/utils'
 
-const GROUP_HEADINGS: Record<FrameworkGroup, string> = {
-  ASD: 'Australian Government · ASD',
-  NIST: 'NIST',
-  'Platform benchmarks': 'Platform benchmarks',
-}
-
 export interface FrameworkCardGridProps {
-  cards: readonly FrameworkCard[]
-  ruleCountByBenchmark: ReadonlyMap<string, number>
-  chosenBenchmarks: readonly string[]
+  options: readonly FrameworkOption[]
+  ruleCountByFramework: ReadonlyMap<string, number>
+  chosenFrameworks: readonly string[]
   platformLabel: string
-  search: string
-  onSearchChange: (search: string) => void
-  onToggle: (benchmark: string) => void
+  onToggle: (sourceName: string) => void
 }
 
-export function FrameworkCardGrid({
-  cards,
-  ruleCountByBenchmark,
-  chosenBenchmarks,
-  platformLabel,
-  search,
-  onSearchChange,
-  onToggle,
-}: FrameworkCardGridProps) {
-  const groups = useMemo(() => {
-    const needle = search.trim().toLowerCase()
-    const matching = cards.filter((card) => needle === '' || card.label.toLowerCase().includes(needle))
-    const cardsByGroup = new Map<FrameworkGroup, FrameworkCard[]>()
-    for (const card of matching) {
-      const groupCards = cardsByGroup.get(card.group) ?? []
-      groupCards.push(card)
-      cardsByGroup.set(card.group, groupCards)
-    }
-    return [...cardsByGroup]
-  }, [cards, search])
+function tagFor(option: FrameworkOption): string {
+  if (option.kind === 'platform') return 'Platform baseline'
+  if (option.benchmarks.length === 0) return 'No benchmarks'
+  return option.benchmarks.length === 1 ? '1 benchmark' : `${option.benchmarks.length} benchmarks`
+}
+
+export function FrameworkCardGrid({ options, ruleCountByFramework, chosenFrameworks, platformLabel, onToggle }: FrameworkCardGridProps) {
+  // A chosen framework can drop to 0 rules (for example after turning related rules off); it stays so it can be unticked.
+  const visibleOptions = options.filter(
+    (option) => (ruleCountByFramework.get(option.sourceName) ?? 0) > 0 || chosenFrameworks.includes(option.sourceName),
+  )
+  if (visibleOptions.length === 0) return <p className="text-sm text-muted-foreground">No frameworks bring {platformLabel} rules yet.</p>
 
   return (
-    <div className="space-y-4">
-      <Input
-        type="search"
-        aria-label="Search frameworks"
-        placeholder="Search frameworks..."
-        value={search}
-        onChange={(event) => onSearchChange(event.target.value)}
-      />
-      {groups.length === 0 && <p className="text-sm text-muted-foreground">No frameworks match your search.</p>}
-      {groups.map(([group, groupCards]) => (
-        <div key={group} className="space-y-2">
-          <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{GROUP_HEADINGS[group]}</h4>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {groupCards.map((card) => {
-              const ruleCount = ruleCountByBenchmark.get(card.benchmark) ?? 0
-              const hasRules = ruleCount > 0
-              const isChosen = chosenBenchmarks.includes(card.benchmark)
-              // A chosen card can drop to 0 rules (e.g. after turning related rules off); it must stay untickable.
-              const isClickable = hasRules || isChosen
-              return (
-                <button
-                  key={card.benchmark}
-                  type="button"
-                  aria-pressed={isChosen}
-                  aria-disabled={isClickable ? undefined : true}
-                  onClick={() => {
-                    if (isClickable) onToggle(card.benchmark)
-                  }}
-                  className={cn(
-                    'relative flex flex-col gap-1 rounded-lg border bg-panel p-3 pr-9 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
-                    isClickable ? 'cursor-pointer' : 'cursor-not-allowed',
-                    !hasRules && 'opacity-60',
-                    isChosen ? 'border-primary bg-primary/10 ring-2 ring-primary hover:bg-primary/15' : 'border-border',
-                    hasRules && !isChosen && 'hover:bg-muted',
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      'absolute top-3 right-3 flex size-5 items-center justify-center rounded-sm border',
-                      isChosen ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background',
-                    )}
-                  >
-                    {isChosen && <Check className="size-3.5" />}
-                  </span>
-                  <span className="text-sm font-semibold text-foreground">{card.label}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {hasRules ? `about ${ruleCount} rules` : `No ${platformLabel} rules mapped yet`}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      ))}
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {visibleOptions.map((option) => {
+        const ruleCount = ruleCountByFramework.get(option.sourceName) ?? 0
+        const hasRules = ruleCount > 0
+        const isChosen = chosenFrameworks.includes(option.sourceName)
+        const throughMappings = option.kind === 'control' ? ' through mappings' : ''
+        return (
+          <button
+            key={option.sourceName}
+            type="button"
+            data-testid="framework-card"
+            aria-pressed={isChosen}
+            onClick={() => onToggle(option.sourceName)}
+            className={cn(
+              'relative flex cursor-pointer flex-col items-start gap-1 rounded-lg border bg-panel p-3 pr-9 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
+              !hasRules && 'opacity-60',
+              isChosen ? 'border-primary bg-primary/10 ring-2 ring-primary hover:bg-primary/15' : 'border-border',
+              hasRules && !isChosen && 'hover:bg-muted',
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                'absolute top-3 right-3 flex size-5 items-center justify-center rounded-sm border',
+                isChosen ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background',
+              )}
+            >
+              {isChosen && <Check className="size-3.5" />}
+            </span>
+            <span className="text-sm font-semibold text-foreground">{option.label}</span>
+            <span className="text-xs text-muted-foreground">
+              {hasRules ? `about ${ruleCount} ${platformLabel} rules${throughMappings}` : `No ${platformLabel} rules mapped yet`}
+            </span>
+            <span className="rounded-sm bg-muted px-2 py-0.5 text-xs font-medium text-foreground">{tagFor(option)}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }

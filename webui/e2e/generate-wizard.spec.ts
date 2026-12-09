@@ -43,10 +43,29 @@ async function openCoverStep(page: Page) {
   await expect(page.getByRole('heading', { name: 'What should it cover?' })).toBeVisible()
 }
 
+const frameworkCard = (page: Page, name: RegExp) => page.getByTestId('framework-card').filter({ hasText: name })
+const benchmarkChip = (page: Page, name: RegExp) => page.getByTestId('benchmark-chip').filter({ hasText: name })
+const benchmarksSection = (page: Page) => page.getByTestId('benchmarks-section')
+const mappingBox = (page: Page) => page.getByRole('group', { name: 'Mapping' })
+
+async function chooseFramework(page: Page, name: RegExp) {
+  const card = frameworkCard(page, name)
+  await expect(card).toContainText(/about \d+/, { timeout: 30_000 })
+  await card.click()
+  await expect(card).toHaveAttribute('aria-pressed', 'true')
+}
+
+async function chooseBenchmark(page: Page, name: RegExp) {
+  const chip = benchmarkChip(page, name)
+  await chip.click()
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+}
+
 async function chooseEssentialEightMl1OnMacos(page: Page) {
   await openCoverStep(page)
   await page.getByRole('button', { name: 'macOS', exact: true }).click()
-  await page.getByRole('button', { name: /Essential Eight ML1/ }).click()
+  await chooseFramework(page, /ASD Information Security Manual/)
+  await chooseBenchmark(page, /Essential Eight ML1/)
 }
 
 const summaryTotal = (page: Page) => page.getByTestId('scope-total')
@@ -58,7 +77,7 @@ test.describe('step 2', () => {
     await expect(async () => {
       expect(Number(await summaryTotal(page).innerText())).toBeGreaterThan(0)
     }).toPass({ timeout: 30_000 })
-    const directLine = page.getByTestId('scope-summary').getByText(/^Directly from/)
+    const directLine = page.getByTestId('scope-summary').getByText('Map straight to a chosen control')
     await expect(directLine).toBeVisible()
     expect(Number(await directLine.locator('xpath=following-sibling::span').innerText())).toBeGreaterThan(0)
 
@@ -74,9 +93,9 @@ test.describe('step 2', () => {
     }).toPass({ timeout: 30_000 })
     const totalBefore = Number(await summaryTotal(page).innerText())
 
-    await page.getByRole('radio', { name: /Also follow related rules/ }).click()
+    await mappingBox(page).getByRole('button', { name: '+ Related' }).click()
 
-    await expect(page.getByText('Of which found through related rules')).toBeVisible()
+    await expect(page.getByText('Of which related')).toBeVisible()
     await expect(async () => {
       expect(Number(await summaryTotal(page).innerText())).toBeGreaterThanOrEqual(totalBefore)
     }).toPass()
@@ -86,18 +105,69 @@ test.describe('step 2', () => {
   test('a chosen framework card that drops to 0 rules can still be unticked', async ({ page }) => {
     await openCoverStep(page)
     await page.getByRole('button', { name: 'macOS', exact: true }).click()
-    await page.getByRole('radio', { name: /Also follow related rules/ }).click()
-    const userDevicesCard = page.getByRole('button', { name: /E4EIT User devices/ })
-    await expect(userDevicesCard).toContainText(/about \d+ rules/, { timeout: 30_000 })
-    await userDevicesCard.click()
-    await expect(userDevicesCard).toHaveAttribute('aria-pressed', 'true')
+    await mappingBox(page).getByRole('button', { name: '+ Related' }).click()
+    const essentialsCard = frameworkCard(page, /ASD Essentials for enterprise IT/)
+    await expect(essentialsCard).toContainText(/about \d+ macOS rules/, { timeout: 30_000 })
+    await essentialsCard.click()
+    await expect(essentialsCard).toHaveAttribute('aria-pressed', 'true')
 
-    await page.getByRole('radio', { name: /Supported rules only/ }).click()
-    await expect(userDevicesCard).toContainText('No macOS rules mapped yet')
-    await expect(userDevicesCard).not.toHaveAttribute('aria-disabled', 'true')
-    await userDevicesCard.click()
-    await expect(userDevicesCard).toHaveAttribute('aria-pressed', 'false')
-    await expect(userDevicesCard).toHaveAttribute('aria-disabled', 'true')
+    await mappingBox(page).getByRole('button', { name: 'Supported only' }).click()
+    await expect(essentialsCard).toContainText('No macOS rules mapped yet')
+    await essentialsCard.click()
+    await expect(essentialsCard).toHaveCount(0)
+  })
+
+  test('frameworks then benchmarks', async ({ page }) => {
+    await openCoverStep(page)
+    await page.getByRole('button', { name: 'macOS', exact: true }).click()
+
+    await expect(frameworkCard(page, /NIST macOS Security Compliance Project/)).toBeVisible({ timeout: 30_000 })
+    await expect(frameworkCard(page, /NIST SP 800-53 Rev\. 5/)).toBeVisible()
+    await expect(frameworkCard(page, /ASD Information Security Manual/)).toBeVisible()
+    await expect(benchmarksSection(page)).toHaveCount(0)
+
+    await chooseFramework(page, /ASD Information Security Manual/)
+    await expect(benchmarksSection(page)).toBeVisible()
+    await expect(benchmarksSection(page).getByRole('heading', { name: 'ASD Information Security Manual' })).toBeVisible()
+    await expect(benchmarksSection(page).getByTestId('benchmark-chip').filter({ hasText: /Essential Eight ML1/ })).toBeVisible()
+  })
+
+  test('hides frameworks that generate nothing', async ({ page }) => {
+    await openCoverStep(page)
+    await page.getByRole('button', { name: 'macOS', exact: true }).click()
+    await expect(frameworkCard(page, /ASD Information Security Manual/)).toBeVisible({ timeout: 30_000 })
+    await expect(frameworkCard(page, /ASD Essentials for enterprise IT/)).toHaveCount(0)
+
+    await mappingBox(page).getByRole('button', { name: '+ Related' }).click()
+    await expect(frameworkCard(page, /ASD Essentials for enterprise IT/)).toBeVisible()
+  })
+
+  test('no manual counts on step 2', async ({ page }) => {
+    await chooseEssentialEightMl1OnMacos(page)
+    await waitForRulesToLoad(page)
+    await mappingBox(page).getByRole('button', { name: '+ Related' }).click()
+    expect(await page.locator('main').innerText()).not.toMatch(/manual (control|rule|count)|\d+ manual/i)
+    await expect(page.getByRole('button', { name: 'Review manual controls' })).toHaveCount(0)
+  })
+
+  test('the breakdown adds up', async ({ page }) => {
+    await openCoverStep(page)
+    await page.getByRole('button', { name: 'macOS', exact: true }).click()
+    await chooseFramework(page, /NIST SP 800-53 Rev\. 5/)
+    await chooseBenchmark(page, /800-53 Moderate/)
+    await chooseFramework(page, /ASD Information Security Manual/)
+    await chooseBenchmark(page, /Essential Eight ML1/)
+    await waitForRulesToLoad(page)
+
+    const summary = page.getByTestId('scope-summary')
+    await expect(summary.getByText('By framework')).toBeVisible()
+    await expect(async () => {
+      const rowValues = await summary.getByTestId('framework-row-value').allInnerTexts()
+      const total = Number(await summaryTotal(page).innerText())
+      const rowSum = rowValues.reduce((sum, text) => sum + Number(text.replace('\u2212', '-')), 0)
+      expect(rowValues.length).toBeGreaterThanOrEqual(2)
+      expect(rowSum).toBe(total)
+    }).toPass({ timeout: 30_000 })
   })
 
   test('selected mode is disabled with nothing selected', async ({ page }) => {
@@ -125,8 +195,8 @@ test.describe('step 3', () => {
     await expect(progress.getByText('Set values')).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Review \d+ rules$/ })).toBeVisible()
 
-    await page.getByRole('button', { name: /Essential Eight ML1/ }).click()
-    await page.getByRole('button', { name: /CIS Level 1/ }).first().click()
+    await chooseFramework(page, /NIST macOS Security Compliance Project/)
+    await chooseBenchmark(page, /CIS Level 1/)
     await waitForRulesToLoad(page)
     await expect(progress.getByText('Set values')).toBeVisible()
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
@@ -136,7 +206,8 @@ test.describe('step 3', () => {
   test('a default value can be replaced and shows as set', async ({ page }) => {
     await openCoverStep(page)
     await page.getByRole('button', { name: 'macOS', exact: true }).click()
-    await page.getByRole('button', { name: /CIS Level 1/ }).first().click()
+    await chooseFramework(page, /NIST macOS Security Compliance Project/)
+    await chooseBenchmark(page, /CIS Level 1/)
     await waitForRulesToLoad(page)
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
 
@@ -156,7 +227,8 @@ test.describe('step 3', () => {
   test('filling with a framework sets every listed value that framework has', async ({ page }) => {
     await openCoverStep(page)
     await page.getByRole('button', { name: 'macOS', exact: true }).click()
-    await page.getByRole('button', { name: /CIS Level 1/ }).first().click()
+    await chooseFramework(page, /NIST macOS Security Compliance Project/)
+    await chooseBenchmark(page, /CIS Level 1/)
     await waitForRulesToLoad(page)
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
     await page.getByRole('radio', { name: /All rules with values/ }).click()
@@ -178,8 +250,9 @@ async function reviewEssentialEightMl1OnMacos(page: Page) {
 async function reviewNist80053ModerateWithRelatedOnMacos(page: Page) {
   await openCoverStep(page)
   await page.getByRole('button', { name: 'macOS', exact: true }).click()
-  await page.getByRole('button', { name: /800-53 Moderate/ }).click()
-  await page.getByRole('radio', { name: /Also follow related rules/ }).click()
+  await chooseFramework(page, /NIST SP 800-53 Rev\. 5/)
+  await chooseBenchmark(page, /800-53 Moderate/)
+  await mappingBox(page).getByRole('button', { name: '+ Related' }).click()
   await waitForRulesToLoad(page)
   await continueToReview(page)
 }
