@@ -559,7 +559,7 @@ test('the Generate review offers a download with defaults and leaves an uncovere
   const downloadEvent = page.waitForEvent('download')
   await download.click()
   const downloadedBundle = await downloadEvent
-  expect(downloadedBundle.suggestedFilename()).toMatch(/^intune-toolkit-bundle-\d{4}-\d{2}-\d{2}\.zip$/)
+  expect(downloadedBundle.suggestedFilename()).toMatch(/^intune-toolkit-bundle-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}\.zip$/)
   const files = unzipSync(new Uint8Array(await readFile(await downloadedBundle.path())))
   expect(Object.keys(files)).not.toContain('manual-attestation.md')
 })

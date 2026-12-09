@@ -431,7 +431,7 @@ test.describe('step 4', () => {
     const downloadEvent = page.waitForEvent('download')
     await downloadButton(page).click()
     const download = await downloadEvent
-    expect(download.suggestedFilename()).toMatch(/^intune-toolkit-bundle-\d{4}-\d{2}-\d{2}\.zip$/)
+    expect(download.suggestedFilename()).toMatch(/^intune-toolkit-bundle-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}\.zip$/)
     const files = unzipSync(new Uint8Array(await readFile(await download.path())))
     const fileNames = Object.keys(files)
     expect(fileNames).toContain('manual-attestation.md')

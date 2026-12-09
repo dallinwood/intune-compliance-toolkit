@@ -25,6 +25,7 @@ import { buildGenerateChecks } from '../../logic/generateChecks'
 import { displayWithOdvs, usableOdvValues } from '../../logic/odv'
 import { ruleValueLabel } from '../../logic/generate/valueStep'
 import { termLabel } from '../../logic/vocabulary'
+import { bundleContentHash, bundleFileName } from '../../logic/bundleHash'
 import { buildZip, type BundleFile } from '../../logic/zipBundle'
 import { useRuleMappings } from '../../state/mappingsContext'
 import { useSelectionStore } from '../../state/selectionStore'
@@ -71,12 +72,13 @@ export interface ReviewStepProps {
   onSetLinkedGroupEnabled: (groupKey: string, enabled: boolean) => void
 }
 
-function saveZip(files: BundleFile[]): void {
+async function saveZip(files: BundleFile[]): Promise<void> {
   const zipBytes = buildZip(files)
+  const fileName = bundleFileName(new Date(), await bundleContentHash(files))
   const url = URL.createObjectURL(new Blob([zipBytes as BlobPart], { type: 'application/zip' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = `intune-toolkit-bundle-${new Date().toISOString().slice(0, 10)}.zip`
+  link.download = fileName
   link.click()
   // Revoking synchronously can cancel the download in some browsers before
   // it has read the blob.
@@ -286,7 +288,7 @@ export function ReviewStep(props: ReviewStepProps) {
   const downloadAction = {
     disabled: plan === null || hasNothingToDownload,
     onClick: () => {
-      if (plan !== null) saveZip(downloadFiles(plan, context))
+      if (plan !== null) void saveZip(downloadFiles(plan, context))
     },
   }
 
