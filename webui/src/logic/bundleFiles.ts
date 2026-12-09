@@ -30,16 +30,18 @@ export function complianceChunkFiles(chunks: Chunk[]): BundleFile[] {
   })
 }
 
-// The files every bundle carries regardless of output: one manual-attestation
-// report for the rules no script checks, and the supporting-checks report when
-// any supporting check is included.
+// The reports shared by every output: the manual-attestation report when any
+// control is automatable, and the supporting-checks report when any supporting
+// check is included.
 export function sharedReportFiles(
   manualEntries: ManualAttestationEntry[],
   sources: ManifestSource[],
   supportingChecksMarkdown: string | null,
 ): BundleFile[] {
   return [
-    { path: MANUAL_ATTESTATION_FILE, content: buildManualAttestationMarkdown(manualEntries, sources) },
+    ...(manualEntries.length === 0
+      ? []
+      : [{ path: MANUAL_ATTESTATION_FILE, content: buildManualAttestationMarkdown(manualEntries, sources) }]),
     ...(supportingChecksMarkdown === null ? [] : [{ path: SUPPORTING_CHECKS_FILE, content: supportingChecksMarkdown }]),
   ]
 }

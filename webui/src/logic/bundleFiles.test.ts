@@ -27,7 +27,6 @@ describe('buildBundleFiles', () => {
     expect(paths).toEqual([
       'macOS-mscp-release_27.0-auth-discovery.sh',
       'macOS-mscp-release_27.0-auth-rules.json',
-      'manual-attestation.md',
     ])
 
     const script = files[0].content
@@ -47,7 +46,6 @@ describe('buildBundleFiles', () => {
       'macOS-mscp-release_27.0-os-part1-rules.json',
       'macOS-mscp-release_27.0-os-part2-discovery.sh',
       'macOS-mscp-release_27.0-os-part2-rules.json',
-      'manual-attestation.md',
     ])
   })
 
@@ -61,11 +59,11 @@ describe('buildBundleFiles', () => {
     const paths = buildBundleFiles(packChunks(rules, vocabularyIndex, { maxRulesPerChunk: 2 }), [], [], null).map((file) => file.path)
 
     expect(new Set(paths).size).toBe(paths.length)
-    expect(paths).toHaveLength(2 * (3 + 3 + 2 + 2) + 1)
+    expect(paths).toHaveLength(2 * (3 + 3 + 2 + 2))
   })
 
-  it('always includes manual-attestation.md, even with no chunks', () => {
-    expect(buildBundleFiles([], [], [], null).map((file) => file.path)).toEqual(['manual-attestation.md'])
+  it('omits manual-attestation.md when there are no entries', () => {
+    expect(buildBundleFiles([], [], [], null)).toEqual([])
   })
 
   it('credits the sources it is given in manual-attestation.md', () => {
@@ -110,8 +108,8 @@ describe('buildBundleFiles', () => {
   it('adds supporting-checks.md only when its content is given', () => {
     const without = buildBundleFiles([], [], [], null).map((file) => file.path)
     const withFile = buildBundleFiles([], [], [], '# Supporting checks\n')
-    expect(without).toEqual(['manual-attestation.md'])
-    expect(withFile.map((file) => file.path)).toEqual(['manual-attestation.md', 'supporting-checks.md'])
-    expect(withFile[1].content).toBe('# Supporting checks\n')
+    expect(without).toEqual([])
+    expect(withFile.map((file) => file.path)).toEqual(['supporting-checks.md'])
+    expect(withFile[0].content).toBe('# Supporting checks\n')
   })
 })

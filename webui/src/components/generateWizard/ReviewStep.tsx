@@ -32,7 +32,6 @@ import { useVocabularyIndex } from '../../state/vocabularyContext'
 import type { ManifestSource } from '../../types/library'
 import { Button } from '@/components/ui/button'
 import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
-import { ManualAttestationReport } from '../generate/ManualAttestationReport'
 import { ChecksStatusLine } from './ChecksStatusLine'
 import { LinkedFrameworkPanel } from './LinkedFrameworkPanel'
 import { ReviewSidePanel } from './ReviewSidePanel'
@@ -194,7 +193,7 @@ export function ReviewStep(props: ReviewStepProps) {
     removed: scopedRules.filter((scopedRule) => !scopedRule.included).length,
     frameworkCount: new Set(countedRules.map((scopedRule) => scopedRule.groupKey)).size,
   }
-  const hasNothingToDownload = plan !== null && plan.ruleCount === 0 && plan.manual.length === 0
+  const hasNothingToDownload = plan !== null && plan.ruleCount === 0
   const downloadAction = {
     disabled: plan === null || hasNothingToDownload,
     onClick: () => {
@@ -217,7 +216,7 @@ export function ReviewStep(props: ReviewStepProps) {
     ...scope.cannotGenerate.map(({ ruleId, reason }) => ({ id: ruleId, title: rowsById.get(ruleId)?.title ?? ruleId, reason })),
     ...rejectedById.values(),
   ]
-  const manualCount = plan?.manual.length ?? scope.anchorIds.length
+  const automatableCount = plan?.manual.length ?? scope.automatableControlIds.length
   const coveringLabels = mode === 'selected' ? ['My selected rules'] : benchmarks.map(benchmarkLabel)
 
   return (
@@ -290,32 +289,47 @@ export function ReviewStep(props: ReviewStepProps) {
                 )}
               </div>
 
-              {(manualCount > 0 || cannotGenerate.length > 0) && (
+              {automatableCount > 0 && (
                 <div className="space-y-3">
-                  <SectionHeading>Not generated</SectionHeading>
-                  {manualCount > 0 && (
-                    <NotGeneratedPanel
-                      title={pluralize(manualCount, 'manual control', 'manual controls')}
-                      description="Need a person to check them. Downloaded as an attestation checklist instead."
-                    >
-                      {plan === null ? <p className="pt-3 text-sm text-muted-foreground">Loading rules...</p> : <ManualAttestationReport entries={plan.manual} />}
-                    </NotGeneratedPanel>
-                  )}
-                  {cannotGenerate.length > 0 && (
-                    <NotGeneratedPanel
-                      title={`${pluralize(cannotGenerate.length, 'rule', 'rules')} can't be generated`}
-                      description="Left out of the download, each with the reason."
-                    >
+                  <SectionHeading>Automatable controls</SectionHeading>
+                  <NotGeneratedPanel
+                    title={pluralize(automatableCount, 'automatable control', 'automatable controls')}
+                    description="Controls your organisation attests by hand, partly covered by the rules above. Listed in manual-attestation.md."
+                  >
+                    {plan === null ? (
+                      <p className="pt-3 text-sm text-muted-foreground">Loading rules...</p>
+                    ) : (
                       <ul className="space-y-2 pt-3 text-sm">
-                        {cannotGenerate.map((note) => (
-                          <li key={note.id} className="break-words">
-                            <span className="font-mono text-xs break-all">{upstreamRuleId(note.id)}</span> - {note.title}
-                            <span className="block text-xs text-muted-foreground">{note.reason}</span>
+                        {plan.manual.map((entry) => (
+                          <li key={entry.id} className="break-words">
+                            <span className="font-mono text-xs break-all">{upstreamRuleId(entry.id)}</span> - {entry.title}
+                            <span className="block text-xs text-muted-foreground">
+                              Covered by {entry.automatedSupportRuleIds.map(upstreamRuleId).join(', ')}
+                            </span>
                           </li>
                         ))}
                       </ul>
-                    </NotGeneratedPanel>
-                  )}
+                    )}
+                  </NotGeneratedPanel>
+                </div>
+              )}
+
+              {cannotGenerate.length > 0 && (
+                <div className="space-y-3">
+                  <SectionHeading>Not generated</SectionHeading>
+                  <NotGeneratedPanel
+                    title={`${pluralize(cannotGenerate.length, 'rule', 'rules')} can't be generated`}
+                    description="Left out of the download, each with the reason."
+                  >
+                    <ul className="space-y-2 pt-3 text-sm">
+                      {cannotGenerate.map((note) => (
+                        <li key={note.id} className="break-words">
+                          <span className="font-mono text-xs break-all">{upstreamRuleId(note.id)}</span> - {note.title}
+                          <span className="block text-xs text-muted-foreground">{note.reason}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </NotGeneratedPanel>
                 </div>
               )}
             </div>

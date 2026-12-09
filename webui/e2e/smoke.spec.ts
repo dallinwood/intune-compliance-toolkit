@@ -6,7 +6,15 @@ import type { HistoryIndex } from '../src/logic/historyIndex'
 import { addChangedKinds, buildMappingIndex } from '../src/logic/mappingIndex'
 import { buildOverlayIndex } from '../src/logic/overlayIndex'
 import { openFacetGroup } from './facets'
-import { downloadButton, reviewRule, reviewSelectionForMacos, reviewTotal, settledReviewTotal } from './generateFlow'
+import {
+  chooseSelectionForMacos,
+  downloadButton,
+  expectStepTwoCannotContinue,
+  reviewRule,
+  reviewSelectionForMacos,
+  reviewTotal,
+  settledReviewTotal,
+} from './generateFlow'
 import { ALL_RULES_PATH } from './locations'
 
 const ruleCount = (page: Page) => page.getByText(/^[\d,]+ of [\d,]+ rules$/)
@@ -377,30 +385,18 @@ test('searching an ISM control id finds exactly that control', async ({ page }) 
   await expect(page.getByRole('checkbox', { name: 'Select ism-1667' })).toBeVisible()
 })
 
-test('an ISM control flows to the manual attestation report', async ({ page }) => {
+test('a selection of one ISM control alone cannot continue past step 2, since no automated rule covers it', async ({ page }) => {
   await page.goto(ALL_RULES_PATH)
   const row = await searchForSingleRow(page, 'ism-1667', 'Microsoft Office is blocked from creating child processes.')
   await row.getByRole('checkbox').click()
   await expect(page.getByText('1 selected')).toBeVisible()
 
-  await reviewSelectionForMacos(page)
+  await chooseSelectionForMacos(page)
 
-  const download = downloadButton(page)
-  await settledReviewTotal(page)
-  await expect(download).toBeEnabled()
-
-  const downloadEvent = page.waitForEvent('download')
-  await download.click()
-  const zipPath = await (await downloadEvent).path()
-  const files = unzipSync(new Uint8Array(await readFile(zipPath)))
-
-  expect(Object.keys(files)).toContain('manual-attestation.md')
-  const report = new TextDecoder().decode(files['manual-attestation.md'])
-  expect(report).toContain('ism-1667')
-  expect(report).toContain('Microsoft Office is blocked from creating child processes.')
+  await expectStepTwoCannotContinue(page)
 })
 
-test('a mixed mSCP and ISM manual selection credits both sources in the attestation report', async ({ page }) => {
+test('a mixed mSCP and ISM manual selection cannot continue past step 2', async ({ page }) => {
   await page.goto(ALL_RULES_PATH)
   for (const [search, title] of [
     ['os_application_sandboxing', 'Ensure Separate Execution Domain for Processes'],
@@ -411,20 +407,9 @@ test('a mixed mSCP and ISM manual selection credits both sources in the attestat
   }
   await expect(page.getByText('2 selected')).toBeVisible()
 
-  await reviewSelectionForMacos(page)
-  const download = downloadButton(page)
-  await settledReviewTotal(page)
-  await expect(download).toBeEnabled()
+  await chooseSelectionForMacos(page)
 
-  const downloadEvent = page.waitForEvent('download')
-  await download.click()
-  const zipPath = await (await downloadEvent).path()
-  const files = unzipSync(new Uint8Array(await readFile(zipPath)))
-
-  expect(Object.keys(files)).toContain('manual-attestation.md')
-  const report = new TextDecoder().decode(files['manual-attestation.md'])
-  expect(report).toContain('Rule content from the ASD Information Security Manual')
-  expect(report).toContain('Rule content from the NIST macOS Security Compliance Project')
+  await expectStepTwoCannotContinue(page)
 })
 
 // The row's onClick skips toggling expand when the click landed on an
@@ -548,7 +533,7 @@ test('an unreachable facet option greys out, fades, then disappears', async ({ p
   await expect(unreachableBenchmark).toHaveCount(0)
 })
 
-test('the Generate review offers a download with defaults and lists an inherent rule for manual attestation', async ({ page }) => {
+test('the Generate review offers a download with defaults and leaves an uncovered inherent rule out of it', async ({ page }) => {
   await page.goto(ALL_RULES_PATH)
   for (const [search, title] of [
     ['os_gatekeeper_enable', 'Enable Gatekeeper'],
@@ -567,15 +552,16 @@ test('the Generate review offers a download with defaults and lists an inherent 
   await expect(download).toBeEnabled()
   await expect(page.getByText('Fix these before generating')).toHaveCount(0)
 
-  await page.getByRole('button', { name: /manual control/ }).click()
-  const manualList = page.getByRole('region', { name: /Needs manual attestation/ })
-  await expect(manualList).toContainText('os_application_sandboxing')
-  await expect(manualList).toContainText('Met by the platform by design.')
+  await expect(page.getByRole('button', { name: /manual controls?/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Automatable controls' })).toHaveCount(0)
   await expect(page.getByText('Require a Minimum Password Length of 6 Characters')).toBeVisible()
 
   const downloadEvent = page.waitForEvent('download')
   await download.click()
-  expect((await downloadEvent).suggestedFilename()).toMatch(/^intune-toolkit-bundle-\d{4}-\d{2}-\d{2}\.zip$/)
+  const downloadedBundle = await downloadEvent
+  expect(downloadedBundle.suggestedFilename()).toMatch(/^intune-toolkit-bundle-\d{4}-\d{2}-\d{2}\.zip$/)
+  const files = unzipSync(new Uint8Array(await readFile(await downloadedBundle.path())))
+  expect(Object.keys(files)).not.toContain('manual-attestation.md')
 })
 
 test('the Generate review flags a selected rule with an invalid organisation value instead of blocking', async ({ page }) => {
@@ -594,7 +580,7 @@ test('the Generate review flags a selected rule with an invalid organisation val
   await expect(page.getByText('Fix these before generating')).toHaveCount(0)
 })
 
-test('the Generate review downloads a manual-only selection as a zip holding manual-attestation.md', async ({ page }) => {
+test('a manual-only selection cannot continue past step 2', async ({ page }) => {
   await page.addInitScript(() => {
     const ref = { id: 'mscp.os_application_sandboxing', path: 'mscp/rules/os_application_sandboxing.json' }
     const persisted = { state: { selections: { [ref.id]: { ref, enabled: true, odvValues: {} } } }, version: 3 }
@@ -602,19 +588,10 @@ test('the Generate review downloads a manual-only selection as a zip holding man
   })
   await page.goto(ALL_RULES_PATH)
   await expect(page.getByText('1 selected')).toBeVisible({ timeout: 10_000 })
-  await reviewSelectionForMacos(page)
 
-  const download = downloadButton(page)
-  await settledReviewTotal(page)
-  await expect(download).toBeEnabled()
+  await chooseSelectionForMacos(page)
 
-  const downloadEvent = page.waitForEvent('download')
-  await download.click()
-  const zipPath = await (await downloadEvent).path()
-  const files = unzipSync(new Uint8Array(await readFile(zipPath)))
-
-  expect(Object.keys(files)).toEqual(['manual-attestation.md'])
-  expect(new TextDecoder().decode(files['manual-attestation.md'])).toContain('**os_application_sandboxing**')
+  await expectStepTwoCannotContinue(page)
 })
 
 // A re-import can drop or rename a rule that is still saved as selected.

@@ -271,9 +271,25 @@ test.describe('step 4', () => {
     await downloadButton(page).click()
     const download = await downloadEvent
     expect(download.suggestedFilename()).toMatch(/^intune-toolkit-bundle-\d{4}-\d{2}-\d{2}\.zip$/)
-    const fileNames = Object.keys(unzipSync(new Uint8Array(await readFile(await download.path()))))
+    const files = unzipSync(new Uint8Array(await readFile(await download.path())))
+    const fileNames = Object.keys(files)
     expect(fileNames).toContain('manual-attestation.md')
+    const report = new TextDecoder().decode(files['manual-attestation.md'])
+    expect(report).toContain('Automated support:')
+    expect(report).toContain('Rule content from the ASD Information Security Manual')
     expect(fileNames.some((fileName) => fileName.endsWith('-discovery.sh'))).toBe(true)
+  })
+
+  test('review shows automatable controls with their rules and no manual-controls panel', async ({ page }) => {
+    await reviewEssentialEightMl1OnMacos(page)
+    await settledReviewTotal(page)
+
+    const panelToggle = page.getByRole('button', { name: /^\d+ automatable controls?/ })
+    await expect(page.getByRole('heading', { name: 'Automatable controls' })).toBeVisible()
+    await panelToggle.click()
+    await expect(page.getByText(/^Covered by /).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /manual controls?/i })).toHaveCount(0)
+    await expect(page.getByText('Needs manual attestation')).toHaveCount(0)
   })
 
   test('switching a linked framework off lowers the total', async ({ page }) => {

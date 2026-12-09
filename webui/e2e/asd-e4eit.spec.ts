@@ -1,11 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { unzipSync } from 'fflate'
 import type { HistoryIndex } from '../src/logic/historyIndex'
 import { addChangedKinds, buildMappingIndex } from '../src/logic/mappingIndex'
 import { openFacetGroup } from './facets'
-import { downloadButton, reviewSelectionForMacos, settledReviewTotal } from './generateFlow'
+import { chooseSelectionForMacos, expectStepTwoCannotContinue } from './generateFlow'
 import { ALL_RULES_PATH } from './locations'
 
 const TOTAL_RULES = '5,153'
@@ -90,25 +88,15 @@ test.describe('ASD E4EIT rules with no mappings loaded', () => {
     await expect(detail.locator('p').filter({ hasText: /^From / })).toContainText('IT.PRO-13.1')
   })
 
-  test('selecting an E4EIT action credits ASD Essentials for enterprise IT in the attestation report', async ({ page }) => {
+  test('a selection of one E4EIT action alone cannot continue past step 2, since no automated rule covers it', async ({ page }) => {
     await page.getByPlaceholder('Search title or id…').fill('IT.PRO-13.1')
     await expect(page.locator('table tbody tr')).toHaveCount(1)
     await page.locator('table tbody tr').getByRole('checkbox').click()
     await expect(page.getByText('1 selected')).toBeVisible()
 
-    await reviewSelectionForMacos(page)
-    const download = downloadButton(page)
-    await settledReviewTotal(page)
-    await expect(download).toBeEnabled()
-    const downloadEvent = page.waitForEvent('download')
-    await download.click()
-    const zipPath = await (await downloadEvent).path()
-    const files = unzipSync(new Uint8Array(await readFile(zipPath)))
+    await chooseSelectionForMacos(page)
 
-    expect(Object.keys(files)).toEqual(['manual-attestation.md'])
-    const report = new TextDecoder().decode(files['manual-attestation.md'])
-    expect(report).toContain('it.pro-13.1')
-    expect(report).toContain('ASD Essentials for enterprise IT')
+    await expectStepTwoCannotContinue(page)
   })
 
   test('the Sources & licences dialog lists ASD Essentials for enterprise IT', async ({ page }) => {

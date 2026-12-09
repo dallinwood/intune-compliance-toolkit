@@ -112,7 +112,7 @@ test('the supporting rules of selected manual controls are listed, through other
   await expect(reviewRule(page, CHAIN_SUPPORTER)).toContainText('linked via os_error_message, which supports ism-1622')
   await expect(reviewRule(page, CHAIN_SUPPORTER).getByRole('checkbox')).toBeChecked()
 
-  await expect(page.getByRole('button', { name: /2 manual controls/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /2 automatable controls/ })).toBeVisible()
 })
 
 test('a removed supporting rule leaves the total and the download lists it as excluded', async ({ page }) => {

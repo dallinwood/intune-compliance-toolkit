@@ -108,13 +108,32 @@ describe('planDownload', () => {
     expect(plan.supportingChecksMarkdown).toBeNull()
   })
 
-  it('builds a checklist-only download', () => {
+  it('lists only anchors covered by a generatable rule', () => {
+    const covered = manualAnchor('covered_control')
+    const uncovered = manualAnchor('uncovered_control')
+    const supporter = inlineRule({ upstreamId: 'supporter' })
+    const plan = planDownload(planInput([scopedRule(supporter, { supports: [supportOf(covered.id)] })], [supporter], [covered, uncovered]))
+
+    expect(plan.manual.map((entry) => entry.id)).toEqual(['mscp.covered_control'])
+    expect(plan.manual[0].automatedSupportRuleIds).toEqual(['mscp.supporter'])
+  })
+
+  it('omits the checklist file when no control is automatable', () => {
     const anchor = manualAnchor('manual_control')
     const plan = planDownload(planInput([], [], [anchor]))
 
-    expect(plan.manual.map((entry) => entry.id)).toEqual(['mscp.manual_control'])
+    expect(plan.manual).toEqual([])
     expect(plan.byOutput[0].generatable).toEqual([])
-    expect(downloadFiles(plan, context).map((file) => file.path)).toEqual([MANUAL_ATTESTATION_FILE])
+    expect(downloadFiles(plan, context)).toEqual([])
+  })
+
+  it('omits the checklist file for a control whose only supporter is switched off', () => {
+    const anchor = manualAnchor('manual_control')
+    const supporter = inlineRule({ upstreamId: 'supporter' })
+    const plan = planDownload(planInput([scopedRule(supporter, { supports: [supportOf(anchor.id)], included: false })], [supporter], [anchor]))
+
+    expect(plan.manual).toEqual([])
+    expect(downloadFiles(plan, context).map((file) => file.path)).not.toContain(MANUAL_ATTESTATION_FILE)
   })
 
   it('credits the generatable rules that support a manual anchor', () => {

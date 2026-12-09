@@ -74,6 +74,8 @@ function manualEntries(input: DownloadPlanInput, generatableScopedRules: readonl
       .filter((scopedRule) => scopedRule.supports.some((supportedControl) => supportedControl.controlId === anchorId))
       .map((scopedRule) => scopedRule.ruleId)
       .sort((left, right) => compareText(upstreamRuleId(left), upstreamRuleId(right)))
+    // A manual control nothing generated covers is not worth attesting here, so it is not listed at all.
+    if (supporterIds.length === 0) return []
     return [{ ...classification.entry, automatedSupportRuleIds: supporterIds }]
   })
 }

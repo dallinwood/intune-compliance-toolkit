@@ -15,8 +15,8 @@ export async function continueToReview(page: Page) {
   await expect(reviewHeading(page)).toBeVisible()
 }
 
-// From the Generate tab to the review of the selected rules as macOS compliance policies.
-export async function reviewSelectionForMacos(page: Page) {
+// From the Generate tab to step 2 with the selected rules chosen for macOS compliance policies.
+export async function chooseSelectionForMacos(page: Page) {
   await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Generate' }).click()
   await expect(page).toHaveURL(/\/generate/)
   await page.getByRole('button', { name: /Compliance policies/ }).click()
@@ -24,7 +24,18 @@ export async function reviewSelectionForMacos(page: Page) {
   await page.getByRole('button', { name: /^My selected rules/ }).click()
   await expect(page.getByRole('button', { name: /^My selected rules/ })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'macOS', exact: true }).click()
+}
+
+// From the Generate tab to the review of the selected rules as macOS compliance policies.
+export async function reviewSelectionForMacos(page: Page) {
+  await chooseSelectionForMacos(page)
   await continueToReview(page)
+}
+
+// A selection of manual controls alone brings no generatable rule, so step 2 offers no way forward.
+export async function expectStepTwoCannotContinue(page: Page) {
+  await expect(page.getByTestId('scope-total')).toHaveText('0')
+  await expect(page.getByRole('button', { name: /^(Review .+|Continue)$/ })).toBeDisabled()
 }
 
 // Waits for the review to finish loading its rules, then returns the number of rules it will generate.

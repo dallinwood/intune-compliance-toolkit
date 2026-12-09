@@ -62,7 +62,7 @@ export function buildManualAttestationMarkdown(entries: ManualAttestationEntry[]
   if (entries.length === 0) {
     lines.push('No selected rules need manual attestation.', '')
   } else {
-    lines.push('The generated discovery scripts do not check these selected rules. Verify each one manually.', '')
+    lines.push('These controls cannot be fully checked by a script, but the automated rules in this bundle cover part of each. Verify each one manually.', '')
     const supported = entries.filter((entry) => entry.automatedSupportRuleIds.length > 0)
     if (supported.length === 0) {
       lines.push(...entries.flatMap(entryLines))
