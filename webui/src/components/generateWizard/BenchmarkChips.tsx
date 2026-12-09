@@ -26,9 +26,9 @@ export function BenchmarkChips({ chosenOptions, benchmarkCounts, chosenBenchmark
         Benchmarks <span className="text-sm font-normal text-muted-foreground">· optional</span>
       </h3>
       <p className="text-sm text-muted-foreground">
-        Only benchmarks from the frameworks you picked. Choose some to narrow a framework down; leave a framework empty to cover all of it.
+        Only benchmarks from the frameworks you selected. Choose some to narrow a framework down; all benchmarks from a framework will be included if none are selected.
       </p>
-      {groups.length === 0 && <p className="text-sm text-muted-foreground">The frameworks you picked have no benchmarks to narrow them by.</p>}
+      {groups.length === 0 && <p className="text-sm text-muted-foreground">The frameworks you selected have no benchmarks to narrow them by.</p>}
       {groups.map(({ option, chips }) => (
         <div key={option.sourceName} className="space-y-1.5">
           <h4 className="text-sm font-semibold text-foreground">{option.label}</h4>
