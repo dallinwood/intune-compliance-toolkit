@@ -4,7 +4,6 @@ import type { KindFingerprints } from './ruleChanges'
 import {
   buildGenerateChecks,
   newestReleaseChange,
-  severityCounts,
   type GenerateCheckInput,
 } from './generateChecks'
 
@@ -216,14 +215,5 @@ describe('newestReleaseChange', () => {
     expect(newestReleaseChange(historyWith([fingerprints()]), 'mscp.rule.a')).toBeNull()
     expect(newestReleaseChange(historyWith([fingerprints(), fingerprints({ scope: 's2' })]), 'mscp.missing')).toBeNull()
     expect(newestReleaseChange(historyWith([fingerprints(), null]), 'mscp.rule.a')).toBeNull()
-  })
-})
-
-describe('severityCounts', () => {
-  const warningCheck = buildGenerateChecks(inputWith({ needsValue: [{ id: 'mscp.a', title: 'A', reason: 'r' }] }))
-  const noteCheck = buildGenerateChecks(inputWith({ historyUnavailableSourceLabels: ['S'] }))
-
-  it('counts checks per severity', () => {
-    expect(severityCounts([...warningCheck, ...noteCheck])).toEqual({ error: 0, warning: 1, info: 1 })
   })
 })

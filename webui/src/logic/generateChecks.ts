@@ -163,9 +163,3 @@ export function buildGenerateChecks(input: GenerateCheckInput): GenerateCheck[] 
   // Array.prototype.sort is stable, so equal severities keep catalogue order.
   return checks.sort((first, second) => SEVERITY_ORDER.indexOf(first.severity) - SEVERITY_ORDER.indexOf(second.severity))
 }
-
-export function severityCounts(checks: readonly GenerateCheck[]): Record<CheckSeverity, number> {
-  const counts: Record<CheckSeverity, number> = { error: 0, warning: 0, info: 0 }
-  for (const check of checks) counts[check.severity] += 1
-  return counts
-}

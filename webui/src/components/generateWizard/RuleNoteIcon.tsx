@@ -31,11 +31,11 @@ export function RuleNoteIcon({ notes, onSetValues }: RuleNoteIconProps) {
       >
         <Icon aria-hidden="true" className="size-3.5" />
       </PopoverTrigger>
-      <PopoverContent align="end" data-testid="rule-note-popover" className="w-80 space-y-3 p-3">
+      <PopoverContent align="end" data-testid="rule-note-popover" aria-label={NOTE_ICON_LABELS[severity]} className="w-80 space-y-3 p-3">
         {notes.map((note, position) => {
           const actionLabel = ACTION_LABELS[note.checkId]
           return (
-            <div key={position} className="space-y-1">
+            <div key={`${note.checkId}-${position}`} className="space-y-1">
               <p className="flex items-start gap-1.5 text-sm text-foreground">
                 {note.severity === 'warning' && <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-foreground" />}
                 <span className="min-w-0 break-words">{note.message}</span>

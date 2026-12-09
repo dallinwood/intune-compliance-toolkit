@@ -382,6 +382,7 @@ test.describe('step 4', () => {
     await expect(icon).toBeVisible({ timeout: 15_000 })
     await icon.click()
     await expect(page.getByTestId('rule-note-popover')).toContainText('Changed in the newest release')
+    await expect(page.getByRole('dialog', { name: 'Note' })).toBeVisible()
   })
 
   test('show only rules with notes filters the list', async ({ page }) => {
