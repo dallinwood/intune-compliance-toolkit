@@ -270,6 +270,29 @@ test.describe('step 3', () => {
     await expect(header).toBeFocused()
   })
 
+  test('clicking a value chip opens the card with the field focused', async ({ page }) => {
+    await openValuesStepWithAllRules(page)
+    const card = ruleCards(page).first()
+    await card.getByTestId('value-chip').click()
+
+    await expect(openCards(page)).toHaveCount(1)
+    const field = card.locator('input[type="text"], textarea').first()
+    await expect(field).toBeFocused()
+    await page.keyboard.type('x')
+    await expect(field).toHaveValue(/x$/)
+  })
+
+  test('clicking Change or the header focuses the field, keyboard keeps the header', async ({ page }) => {
+    await openValuesStepWithAllRules(page)
+    const firstCard = ruleCards(page).first()
+    await firstCard.getByRole('button', { name: 'Change' }).click()
+    await expect(firstCard.locator('input[type="text"], textarea, select').first()).toBeFocused()
+
+    const secondCard = ruleCards(page).nth(1)
+    await secondCard.locator('button[aria-expanded]').click()
+    await expect(secondCard.locator('input[type="text"], textarea, select').first()).toBeFocused()
+  })
+
   test('preset shows its name', async ({ page }) => {
     await openValuesStepWithAllRules(page)
     const card = ruleCards(page).first()
@@ -330,7 +353,31 @@ async function reviewNist80053ModerateWithRelatedOnMacos(page: Page) {
   await continueToReview(page)
 }
 
+async function scrollHeightExcess(page: Page) {
+  await page.evaluate(() => {
+    document.querySelector('main')!.scrollTop = Number.MAX_SAFE_INTEGER
+    window.scrollTo(0, Number.MAX_SAFE_INTEGER)
+  })
+  return page.evaluate(() => ({
+    documentExcess: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    pageScrollY: window.scrollY,
+  }))
+}
+
 test.describe('step 4', () => {
+  test('review step does not scroll past the footer', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await chooseEssentialEightMl1OnMacos(page)
+    await waitForRulesToLoad(page)
+    expect(await scrollHeightExcess(page)).toEqual({ documentExcess: 0, pageScrollY: 0 })
+
+    await continueToReview(page)
+    expect(await settledReviewTotal(page)).toBeGreaterThan(0)
+    expect(await scrollHeightExcess(page)).toEqual({ documentExcess: 0, pageScrollY: 0 })
+    const footerBottom = await page.locator('footer').first().evaluate((element) => element.getBoundingClientRect().bottom)
+    expect(footerBottom).toBeLessThanOrEqual(800)
+  })
+
   test('E8 ML1 macOS run downloads a zip', async ({ page }) => {
     await reviewEssentialEightMl1OnMacos(page)
     expect(await settledReviewTotal(page)).toBeGreaterThan(0)

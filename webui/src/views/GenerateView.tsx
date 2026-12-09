@@ -194,7 +194,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <main className="flex-1 space-y-6 overflow-y-auto px-4 py-6">
+      <main className="relative flex-1 space-y-6 overflow-y-auto px-4 py-6">
         {progress}
         {step === 'outputs' && <OutputsStep chosen={outputs} onToggle={toggleOutput} />}
         {step === 'cover' && (

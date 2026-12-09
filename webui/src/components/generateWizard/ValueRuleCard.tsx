@@ -1,3 +1,4 @@
+import { useEffect, useRef, type MouseEvent } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { scopedRuleRelation, type ScopedRule } from '../../logic/generate/scope'
 import { ruleValueLabel, type ValueLabelKind, type ValueRuleEntry } from '../../logic/generate/valueStep'
@@ -12,6 +13,7 @@ import { cn } from '@/lib/utils'
 import { OrgDefinedValueInput } from '../rules/OrgDefinedValueInput'
 
 const NO_STORED_VALUES: OdvValues = {}
+const FIELD_SELECTOR = 'input, textarea, select'
 
 const LABEL_KIND_CLASS: Record<ValueLabelKind, string> = {
   default: 'bg-success text-success-foreground',
@@ -36,6 +38,22 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excl
   const setOdvValue = useSelectionStore((store) => store.setOdvValue)
   const clearOdvValue = useSelectionStore((store) => store.clearOdvValue)
   const vocabularyIndex = useVocabularyIndex()
+  const fieldsRef = useRef<HTMLDivElement>(null)
+  const focusFieldOnOpenRef = useRef(false)
+
+  // A keyboard click has detail 0 and must leave focus on the header; only a pointer
+  // click means "I want to edit this value", so only it moves focus into the field.
+  function toggleFromClick(event: MouseEvent) {
+    focusFieldOnOpenRef.current = !expanded && event.detail > 0
+    onToggle()
+  }
+
+  useEffect(() => {
+    if (expanded && focusFieldOnOpenRef.current) {
+      fieldsRef.current?.querySelector<HTMLElement>(FIELD_SELECTOR)?.focus()
+    }
+    focusFieldOnOpenRef.current = false
+  }, [expanded])
 
   const usableValues = usableOdvValues(rule, storedValues)
   const title = displayWithOdvs(rule.title, usableValues)
@@ -52,7 +70,7 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excl
   )
 
   const heading = (
-    <button type="button" aria-expanded={expanded} onClick={onToggle} className="min-w-40 flex-1 space-y-0.5 rounded-sm text-left">
+    <button type="button" aria-expanded={expanded} onClick={toggleFromClick} className="min-w-40 flex-1 space-y-0.5 rounded-sm text-left">
       <span className="block text-sm font-semibold break-words text-foreground">{title}</span>
       <span className="block text-xs break-words text-muted-foreground">
         <span className="font-mono break-all">{upstreamRuleId(rule.id)}</span>
@@ -86,22 +104,28 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excl
       <div className={cn('flex flex-wrap gap-3', expanded ? 'items-start' : 'items-center')}>
         {heading}
         {!expanded && chipText !== '' && (
-          <span title={chipText} className="max-w-full min-w-0 truncate rounded-sm bg-muted px-2 py-0.5 font-mono text-xs text-foreground">
+          <button
+            type="button"
+            data-testid="value-chip"
+            title={chipText}
+            onClick={toggleFromClick}
+            className="max-w-full min-w-0 cursor-pointer truncate rounded-sm bg-muted px-2 py-0.5 font-mono text-xs text-foreground"
+          >
             {chipText}
-          </span>
+          </button>
         )}
         {!expanded && chipText === '' && <span className="text-xs text-muted-foreground">No value yet</span>}
         {badgeElement}
         {revertButton}
         {!expanded && (
-          <Button type="button" size="xs" variant="ghost" onClick={onToggle}>
+          <Button type="button" size="xs" variant="ghost" onClick={toggleFromClick}>
             Change
           </Button>
         )}
       </div>
       {expanded && (
         <>
-          <div className="space-y-4">
+          <div ref={fieldsRef} className="space-y-4">
             {rule.odvs.map((odv) => (
               <OrgDefinedValueInput
                 key={odv.name}
