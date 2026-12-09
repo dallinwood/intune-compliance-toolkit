@@ -9,6 +9,9 @@ import {
 
 const EMPTY_INPUT: GenerateCheckInput = {
   needsValue: [],
+  cannotGenerate: [],
+  noMacosVersion: [],
+  includedForAllVersions: [],
   skippedCustomChanges: [],
   customChanges: [],
   newestReleaseChanges: [],
@@ -54,6 +57,45 @@ describe('buildGenerateChecks', () => {
     expect(checks[0].occurrences).toEqual([
       { ruleId: 'mscp.a', title: 'A', detail: 'Organization value is invalid: x' },
       { ruleId: 'mscp.b', title: 'B', detail: 'Needs an organization value' },
+    ])
+  })
+
+  it('rules that cannot be generated become one warning with the reason as detail', () => {
+    const checks = buildGenerateChecks(
+      inputWith({ cannotGenerate: [{ id: 'mscp.os_gatekeeper_rearm', title: 'Rearm', reason: 'mSCP does not map this rule to any macOS version.' }] }),
+    )
+    expect(checks).toEqual([
+      {
+        id: 'cannot-generate',
+        severity: 'warning',
+        message: "Can't be generated, so it is left out of the download.",
+        occurrences: [{ ruleId: 'mscp.os_gatekeeper_rearm', title: 'Rearm', detail: 'mSCP does not map this rule to any macOS version.' }],
+      },
+    ])
+  })
+
+  it('rules mSCP lists no macOS version for become a warning, not a cannot-generate one', () => {
+    const checks = buildGenerateChecks(inputWith({ noMacosVersion: [{ id: 'mscp.os_gatekeeper_rearm', title: 'Rearm' }] }))
+    expect(checks).toEqual([
+      {
+        id: 'no-macos-version',
+        severity: 'warning',
+        message: "mSCP doesn't list which macOS versions this rule applies to, so it's left out of the download.",
+        occurrences: [{ ruleId: 'mscp.os_gatekeeper_rearm', title: 'Rearm', detail: null }],
+      },
+    ])
+    expect(checks[0].message).not.toContain("can't be generated")
+  })
+
+  it('rules included for all macOS versions become a warning', () => {
+    const checks = buildGenerateChecks(inputWith({ includedForAllVersions: [{ id: 'mscp.os_firewall_log_enable', title: 'Firewall log' }] }))
+    expect(checks).toEqual([
+      {
+        id: 'included-for-all-versions',
+        severity: 'warning',
+        message: 'Included for all macOS versions. It may not behave correctly on every version.',
+        occurrences: [{ ruleId: 'mscp.os_firewall_log_enable', title: 'Firewall log', detail: null }],
+      },
     ])
   })
 
@@ -169,6 +211,9 @@ describe('buildGenerateChecks', () => {
   it('orders warnings, then notes, then catalogue order; occurrences by upstream id', () => {
     const checks = buildGenerateChecks({
       needsValue: [{ id: 'mscp.x', title: 'X', reason: 'r' }],
+      cannotGenerate: [{ id: 'mscp.y', title: 'Y', reason: 'r' }],
+      noMacosVersion: [{ id: 'mscp.w', title: 'W' }],
+      includedForAllVersions: [{ id: 'mscp.z', title: 'Z' }],
       skippedCustomChanges: [{ ruleId: 'mscp.x', title: 'X', skipped: [{ overlayId: 'o', message: 'm' }] }],
       customChanges: [
         { ruleId: 'asd_ism.b.1', title: 'B', result: { kind: 'unknown', release: 'v1' } },
@@ -180,6 +225,9 @@ describe('buildGenerateChecks', () => {
     })
     expect(checks.map((check) => check.id)).toEqual([
       'organization-value',
+      'cannot-generate',
+      'no-macos-version',
+      'included-for-all-versions',
       'custom-changes-not-applied',
       'custom-changes-outdated',
       'custom-changes-older-release',

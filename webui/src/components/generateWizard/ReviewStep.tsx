@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { useFetchedRules } from '../../hooks/useFetchedRules'
 import { pluralize } from '../../lib/format'
-import { downloadFiles, planDownload, type DownloadPlanRuleNote } from '../../logic/generate/downloadPlan'
+import { downloadFiles, planDownload, type CannotGenerateNote } from '../../logic/generate/downloadPlan'
 import { GENERATE_OUTPUT_LABELS, platformById, type GenerateOutput, type GeneratePlatformId } from '../../logic/generate/platforms'
 import {
   loadReleaseChecks,
@@ -32,7 +32,7 @@ import { useVocabularyIndex } from '../../state/vocabularyContext'
 import type { ManifestSource } from '../../types/library'
 import { Button } from '@/components/ui/button'
 import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
-import { ruleNotes } from '../../logic/generate/ruleNotes'
+import { ruleNotes, type NotesFilter } from '../../logic/generate/ruleNotes'
 import { ChecksStatusLine } from './ChecksStatusLine'
 import { LinkedFrameworkPanel } from './LinkedFrameworkPanel'
 import { ReviewSidePanel } from './ReviewSidePanel'
@@ -51,12 +51,14 @@ export interface ReviewStepProps {
   followRelated: boolean
   disabledLinkedGroups: readonly string[]
   ruleOverrides: Readonly<Record<string, RuleOverride>>
+  includeAllVersionsRuleIds: readonly string[]
   benchmarkLabels: ReadonlyMap<string, string>
   sources: ManifestSource[]
   coveredVersions: string[]
   hasValueStep: boolean
   onSetStep: (step: WizardStep) => void
   onSetRuleOverride: (ruleId: string, override: RuleOverride | null) => void
+  onSetIncludeAllVersions: (ruleId: string, include: boolean) => void
   onSetLinkedGroupEnabled: (groupKey: string, enabled: boolean) => void
 }
 
@@ -76,7 +78,7 @@ function SectionHeading({ children }: { children: string }) {
   return <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{children}</h3>
 }
 
-function NotGeneratedPanel({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+function CollapsiblePanel({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false)
   return (
     <section className="overflow-hidden rounded-lg border border-border bg-panel">
@@ -100,7 +102,7 @@ function NotGeneratedPanel({ title, description, children }: { title: string; de
 const NOTHING_TO_DOWNLOAD_REASON = 'Nothing to download: every rule is unticked or still needs a value.'
 
 export function ReviewStep(props: ReviewStepProps) {
-  const { scope, outputs, platform, mode, benchmarks, ruleOverrides, benchmarkLabels, sources, coveredVersions, hasValueStep } = props
+  const { scope, outputs, platform, mode, benchmarks, ruleOverrides, includeAllVersionsRuleIds, benchmarkLabels, sources, coveredVersions, hasValueStep } = props
   const { rowsById } = useRuleMappings()
   const vocabularyIndex = useVocabularyIndex()
   const selections = useSelectionStore((store) => store.selections)
@@ -114,7 +116,10 @@ export function ReviewStep(props: ReviewStepProps) {
   )
   const fetched = useFetchedRules(refs, true)
   const fetchedRules = useMemo(() => (fetched.status === 'ready' ? [...fetched.rulesById.values()] : null), [fetched])
-  const context = useMemo(() => ({ coveredVersions, vocabularyIndex, sources }), [coveredVersions, vocabularyIndex, sources])
+  const context = useMemo(
+    () => ({ coveredVersions, vocabularyIndex, sources, allVersionsRuleIds: new Set(includeAllVersionsRuleIds) }),
+    [coveredVersions, vocabularyIndex, sources, includeAllVersionsRuleIds],
+  )
 
   const plan = useMemo(() => {
     if (fetchedRules === null) return null
@@ -137,6 +142,18 @@ export function ReviewStep(props: ReviewStepProps) {
   // A result loaded for a previous set of rules is never shown as current.
   const releaseChecks = loadedReleaseChecks !== null && loadedReleaseChecks.forInput === releaseCheckInput ? loadedReleaseChecks.result : null
 
+  const generatedIds = new Set(plan?.byOutput.flatMap((outputPlan) => outputPlan.generatable.map((rule) => rule.id)) ?? [])
+  const rejectedById = new Map<string, CannotGenerateNote>()
+  for (const note of plan?.byOutput.flatMap((outputPlan) => outputPlan.cannotGenerate) ?? []) {
+    if (!generatedIds.has(note.id)) rejectedById.set(note.id, note)
+  }
+  const rejectedNotes = [...rejectedById.values()]
+  const noMacosVersion = rejectedNotes.filter((note) => note.canIncludeAllVersions)
+  const cannotGenerate = [
+    ...scope.cannotGenerate.map(({ ruleId, reason }) => ({ id: ruleId, title: rowsById.get(ruleId)?.title ?? ruleId, reason })),
+    ...rejectedNotes.filter((note) => !note.canIncludeAllVersions),
+  ]
+
   const checkedRuleIds = new Set([...scopedRules.filter((scopedRule) => scopedRule.included).map((scopedRule) => scopedRule.ruleId), ...scope.anchorIds])
   const skippedCustomChanges = (fetchedRules ?? [])
     .filter(({ rule, overlaid }) => checkedRuleIds.has(rule.id) && overlaid.skipped.length > 0)
@@ -144,24 +161,48 @@ export function ReviewStep(props: ReviewStepProps) {
   // Rules missing an organisation value are a warning, never a block: the rest still downloads.
   const checks = buildGenerateChecks({
     needsValue: plan?.needsValue ?? [],
+    cannotGenerate,
+    noMacosVersion,
+    includedForAllVersions: plan?.includedForAllVersions ?? [],
     skippedCustomChanges,
     ...releaseChecksFor(releaseChecks ?? NO_RELEASE_CHECKS, checkedRuleIds),
   })
 
   const { byRule: notesByRule, general: generalChecks } = ruleNotes(checks)
-  const [showsOnlyRulesWithNotes, setShowsOnlyRulesWithNotes] = useState(false)
+  const [notesFilter, setNotesFilter] = useState<NotesFilter>('all')
 
   const needsValueIds = new Set(plan?.needsValue.map((note) => note.id) ?? [])
-  const generatedIds = new Set(plan?.byOutput.flatMap((outputPlan) => outputPlan.generatable.map((rule) => rule.id)) ?? [])
-  const rejectedById = new Map<string, DownloadPlanRuleNote>()
-  for (const note of plan?.byOutput.flatMap((outputPlan) => outputPlan.cannotGenerate) ?? []) {
-    if (!generatedIds.has(note.id)) rejectedById.set(note.id, note)
+  const includedForAllVersionsIds = new Set(plan?.includedForAllVersions.map((rule) => rule.id) ?? [])
+  const allVersionsChoice = (ruleId: string) => ({
+    included: includeAllVersionsRuleIds.includes(ruleId),
+    onSetIncluded: (include: boolean) => props.onSetIncludeAllVersions(ruleId, include),
+  })
+  // Seeds no chosen output can generate have no scope entry; they are listed, left out, in the panel that seeds them.
+  const unsupportedScopedRules: ScopedRule[] = scope.cannotGenerate.map(({ ruleId, groupKey }) => ({
+    ruleId,
+    placement: 'primary',
+    groupKey,
+    groupKeys: [groupKey],
+    viaRelated: false,
+    isSeed: true,
+    supports: [],
+    outputs: [],
+    included: false,
+  }))
+  const unsupportedReasons = new Map(scope.cannotGenerate.map(({ ruleId, reason }) => [ruleId, reason]))
+  // "Can't be generated" is kept for rules nothing can bring into the download.
+  const leftOutReasonOf = (ruleId: string): string | null => {
+    const rejected = rejectedById.get(ruleId)
+    if (rejected?.canIncludeAllVersions) return "Left out: mSCP doesn't list which macOS versions this rule applies to."
+    const reason = rejected?.reason ?? unsupportedReasons.get(ruleId)
+    return reason === undefined ? null : `Can't be generated: ${reason}`
   }
 
   const viewOf = (scopedRule: ScopedRule): ReviewRuleView => {
     const rule = fetched.status === 'ready' ? fetched.rulesById.get(scopedRule.ruleId)?.rule : undefined
     const usableValues = rule === undefined ? {} : usableOdvValues(rule, selections[scopedRule.ruleId]?.odvValues ?? {})
     const valueText = Object.values(usableValues).map(String).join(', ')
+    const rejected = rejectedById.get(scopedRule.ruleId)
     return {
       scopedRule,
       title: displayWithOdvs(rule?.title ?? rowsById.get(scopedRule.ruleId)?.title ?? scopedRule.ruleId, usableValues),
@@ -170,11 +211,14 @@ export function ReviewStep(props: ReviewStepProps) {
       needsValue: needsValueIds.has(scopedRule.ruleId),
       valueChip: rule !== undefined && rule.odvs.length > 0 && valueText !== '' ? valueText : null,
       notes: notesByRule.get(scopedRule.ruleId) ?? [],
+      leftOutReason: leftOutReasonOf(scopedRule.ruleId),
+      allVersions:
+        includedForAllVersionsIds.has(scopedRule.ruleId) || rejected?.canIncludeAllVersions === true ? allVersionsChoice(scopedRule.ruleId) : undefined,
     }
   }
-  const viewsIn = (rules: readonly ScopedRule[], groupKey: string) =>
-    rules.filter((scopedRule) => scopedRule.groupKey === groupKey && !rejectedById.has(scopedRule.ruleId)).map(viewOf)
-  const primaryGroupKeys = [...new Set(scope.primary.map((scopedRule) => scopedRule.groupKey))]
+  const viewsIn = (rules: readonly ScopedRule[], groupKey: string) => rules.filter((scopedRule) => scopedRule.groupKey === groupKey).map(viewOf)
+  const primaryRules = [...scope.primary, ...unsupportedScopedRules]
+  const primaryGroupKeys = [...new Set(primaryRules.map((scopedRule) => scopedRule.groupKey))]
   const benchmarkLabel = (benchmark: string) => benchmarkLabels.get(benchmark) ?? termLabel(vocabularyIndex, 'benchmarks', benchmark)
   const primaryLabel = (groupKey: string) => {
     if (groupKey === SELECTED_RULES_GROUP) return 'Your selected rules'
@@ -187,7 +231,7 @@ export function ReviewStep(props: ReviewStepProps) {
     onSetIncluded: (scopedRule: ScopedRule, included: boolean) =>
       props.onSetRuleOverride(scopedRule.ruleId, overrideForInclusion(scopedRule, included, props.disabledLinkedGroups)),
     onChangeValues: hasValueStep ? () => props.onSetStep('values') : undefined,
-    showsOnlyRulesWithNotes,
+    notesFilter,
   }
 
   const countsTowardsTotal = (scopedRule: ScopedRule) => scopedRule.included && (plan === null || generatedIds.has(scopedRule.ruleId))
@@ -218,10 +262,6 @@ export function ReviewStep(props: ReviewStepProps) {
     ...(failedCount > 0 ? [`${pluralize(failedCount, 'rule', 'rules')} could not be loaded and ${failedCount === 1 ? 'is' : 'are'} left out.`] : []),
   ]
 
-  const cannotGenerate = [
-    ...scope.cannotGenerate.map(({ ruleId, reason }) => ({ id: ruleId, title: rowsById.get(ruleId)?.title ?? ruleId, reason })),
-    ...rejectedById.values(),
-  ]
   const automatableCount = plan?.manual.length ?? scope.automatableControlIds.length
   const coveringLabels = mode === 'selected' ? ['My selected rules'] : benchmarks.map(benchmarkLabel)
 
@@ -263,7 +303,7 @@ export function ReviewStep(props: ReviewStepProps) {
                     key={groupKey}
                     label={primaryLabel(groupKey)}
                     platformLabel={platformLabel}
-                    rules={viewsIn(scope.primary, groupKey)}
+                    rules={viewsIn(primaryRules, groupKey)}
                     {...rowProps}
                   />
                 ))}
@@ -298,7 +338,7 @@ export function ReviewStep(props: ReviewStepProps) {
               {automatableCount > 0 && (
                 <div className="space-y-3">
                   <SectionHeading>Automatable controls</SectionHeading>
-                  <NotGeneratedPanel
+                  <CollapsiblePanel
                     title={pluralize(automatableCount, 'automatable control', 'automatable controls')}
                     description="Controls your organisation attests by hand, partly covered by the rules above. Listed in manual-attestation.md."
                   >
@@ -316,26 +356,7 @@ export function ReviewStep(props: ReviewStepProps) {
                         ))}
                       </ul>
                     )}
-                  </NotGeneratedPanel>
-                </div>
-              )}
-
-              {cannotGenerate.length > 0 && (
-                <div className="space-y-3">
-                  <SectionHeading>Not generated</SectionHeading>
-                  <NotGeneratedPanel
-                    title={`${pluralize(cannotGenerate.length, 'rule', 'rules')} can't be generated`}
-                    description="Left out of the download, each with the reason."
-                  >
-                    <ul className="space-y-2 pt-3 text-sm">
-                      {cannotGenerate.map((note) => (
-                        <li key={note.id} className="break-words">
-                          <span className="font-mono text-xs break-all">{upstreamRuleId(note.id)}</span> - {note.title}
-                          <span className="block text-xs text-muted-foreground">{note.reason}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </NotGeneratedPanel>
+                  </CollapsiblePanel>
                 </div>
               )}
             </div>
@@ -357,9 +378,13 @@ export function ReviewStep(props: ReviewStepProps) {
                     pending={releaseChecks === null}
                     rulesNeedingValueCount={needsValueIds.size}
                     rulesWithNotesCount={notesByRule.size}
+                    warningRuleCount={
+                      new Set([...noMacosVersion, ...(plan?.includedForAllVersions ?? []), ...(plan?.needsValue ?? [])].map((note) => note.id)).size
+                    }
+                    cannotGenerateCount={cannotGenerate.length}
                     generalChecks={generalChecks}
-                    showsOnlyRulesWithNotes={showsOnlyRulesWithNotes}
-                    onSetShowsOnlyRulesWithNotes={setShowsOnlyRulesWithNotes}
+                    notesFilter={notesFilter}
+                    onSetNotesFilter={setNotesFilter}
                   />
                 }
                 download={downloadAction}

@@ -12,6 +12,9 @@ export type CheckSeverity = 'error' | 'warning' | 'info'
 
 export const GENERATE_CHECK_IDS = [
   'organization-value',
+  'cannot-generate',
+  'no-macos-version',
+  'included-for-all-versions',
   'custom-changes-not-applied',
   'custom-changes-outdated',
   'custom-changes-older-release',
@@ -45,6 +48,12 @@ export type NewestReleaseChange =
 export interface GenerateCheckInput {
   // Rules left out of the download until they have a valid organisation value.
   needsValue: readonly { id: string; title: string; reason: string }[]
+  // Rules the generator cannot build a check for, with no way to include them.
+  cannotGenerate: readonly { id: string; title: string; reason: string }[]
+  // Rules left out only because mSCP lists no macOS version; the user may include them for every version.
+  noMacosVersion: readonly { id: string; title: string }[]
+  // Rules mSCP maps to no macOS version that the user included for every version.
+  includedForAllVersions: readonly { id: string; title: string }[]
   skippedCustomChanges: readonly { ruleId: string; title: string; skipped: readonly SkippedOverlay[] }[]
   customChanges: readonly { ruleId: string; title: string; result: CustomChangeResult }[]
   newestReleaseChanges: readonly { ruleId: string; title: string; change: NewestReleaseChange }[]
@@ -53,6 +62,9 @@ export interface GenerateCheckInput {
 
 const SEVERITY_BY_CHECK_ID: Record<GenerateCheckId, CheckSeverity> = {
   'organization-value': 'warning',
+  'cannot-generate': 'warning',
+  'no-macos-version': 'warning',
+  'included-for-all-versions': 'warning',
   'custom-changes-not-applied': 'warning',
   'custom-changes-outdated': 'warning',
   'custom-changes-older-release': 'info',
@@ -65,6 +77,9 @@ const SEVERITY_ORDER: readonly CheckSeverity[] = ['error', 'warning', 'info']
 const STATIC_MESSAGES: Record<Exclude<GenerateCheckId, 'history-unavailable'>, string> = {
   'organization-value':
     'Left out of the download until each has a valid organisation value. Set them in the Set values step.',
+  'cannot-generate': "Can't be generated, so it is left out of the download.",
+  'no-macos-version': "mSCP doesn't list which macOS versions this rule applies to, so it's left out of the download.",
+  'included-for-all-versions': 'Included for all macOS versions. It may not behave correctly on every version.',
   'custom-changes-not-applied':
     'Custom changes could not be applied to these rules; they are shown and generated as imported.',
   'custom-changes-outdated':
@@ -122,6 +137,9 @@ function newestReleaseDetail(change: NewestReleaseChange): string {
 export function buildGenerateChecks(input: GenerateCheckInput): GenerateCheck[] {
   const occurrencesById: Record<Exclude<GenerateCheckId, 'history-unavailable'>, CheckOccurrence[]> = {
     'organization-value': input.needsValue.map(({ id, title, reason }) => ({ ruleId: id, title, detail: reason })),
+    'cannot-generate': input.cannotGenerate.map(({ id, title, reason }) => ({ ruleId: id, title, detail: reason })),
+    'no-macos-version': input.noMacosVersion.map(({ id, title }) => ({ ruleId: id, title, detail: null })),
+    'included-for-all-versions': input.includedForAllVersions.map(({ id, title }) => ({ ruleId: id, title, detail: null })),
     'custom-changes-not-applied': input.skippedCustomChanges.flatMap(({ ruleId, title, skipped }) =>
       skipped.map(({ overlayId, message }) => ({ ruleId, title, detail: `${overlayId}: ${message}` })),
     ),

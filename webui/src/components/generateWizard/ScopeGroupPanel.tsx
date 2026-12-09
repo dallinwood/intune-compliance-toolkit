@@ -1,17 +1,23 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { GenerateOutput } from '../../logic/generate/platforms'
 import type { ScopedRule } from '../../logic/generate/scope'
 import { StickyNote, TriangleAlert } from 'lucide-react'
 import { pluralize } from '../../lib/format'
-import { NOTE_ICON_LABELS, type RuleNote } from '../../logic/generate/ruleNotes'
+import { NOTE_ICON_LABELS, matchesNotesFilter, type NotesFilter, type RuleNote } from '../../logic/generate/ruleNotes'
 import { upstreamRuleId } from '../../logic/ruleDisplay'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
-import { RuleNoteIcon } from './RuleNoteIcon'
+import { RuleNoteIcon, type AllVersionsChoice } from './RuleNoteIcon'
 
 const COLLAPSED_ROW_COUNT = 10
+
+const EMPTY_LIST_MESSAGES: Record<NotesFilter, string> = {
+  all: 'No rules here.',
+  notes: 'No rules with notes here.',
+  warnings: 'No rules with warnings here.',
+}
 
 const OUTPUT_MARKERS: Record<GenerateOutput, { letter: string; label: string }> = {
   compliance: { letter: 'C', label: 'Compliance policy' },
@@ -27,6 +33,15 @@ export interface ReviewRuleView {
   needsValue: boolean
   valueChip: string | null
   notes: readonly RuleNote[]
+  // Why the generator leaves the rule out of the download, whatever its scope choice says.
+  leftOutReason: string | null
+  // Set for a rule mSCP maps to no macOS version, whether or not the user included it for all versions.
+  allVersions?: AllVersionsChoice
+}
+
+// A rule the generator rejects is never in the download, whatever its scope choice says.
+function isInDownload(rule: ReviewRuleView): boolean {
+  return rule.scopedRule.included && rule.leftOutReason === null
 }
 
 export interface ReviewRuleListProps {
@@ -35,7 +50,7 @@ export interface ReviewRuleListProps {
   onSetIncluded: (scopedRule: ScopedRule, included: boolean) => void
   // Undefined when the run has no values step to go back to.
   onChangeValues: (() => void) | undefined
-  showsOnlyRulesWithNotes: boolean
+  notesFilter: NotesFilter
 }
 
 function OutputMarkers({ outputs, ruleOutputs }: { outputs: readonly GenerateOutput[]; ruleOutputs: readonly GenerateOutput[] }) {
@@ -63,30 +78,45 @@ function OutputMarkers({ outputs, ruleOutputs }: { outputs: readonly GenerateOut
   )
 }
 
-function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues }: { rule: ReviewRuleView } & Omit<ReviewRuleListProps, 'rules' | 'showsOnlyRulesWithNotes'>) {
+function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues }: { rule: ReviewRuleView } & Omit<ReviewRuleListProps, 'rules' | 'notesFilter'>) {
   const { scopedRule } = rule
+  const reasonId = useId()
   const upstreamId = upstreamRuleId(scopedRule.ruleId)
   const explanation = [upstreamId, rule.relation, rule.removedByYou ? 'removed by you' : null].filter((part) => part !== null).join(' · ')
+  const isBlocked = rule.leftOutReason !== null
+  const isIncluded = isInDownload(rule)
+  // Ticking a rejected rule can only mean including it for all macOS versions; any other rejection cannot be undone here.
+  const setIncluded = (checked: boolean) => {
+    if (rule.allVersions !== undefined && (isBlocked || rule.allVersions.included)) rule.allVersions.onSetIncluded(checked)
+    else onSetIncluded(scopedRule, checked)
+  }
   return (
     <li
       data-testid="review-rule"
       data-rule-id={scopedRule.ruleId}
-      className={cn('flex items-start gap-3 border-t border-border px-4 py-2.5', !scopedRule.included && 'bg-muted/40')}
+      className={cn('flex items-start gap-3 border-t border-border px-4 py-2.5', !isIncluded && 'bg-muted/40')}
     >
       <Checkbox
-        checked={scopedRule.included}
-        onCheckedChange={(checked) => onSetIncluded(scopedRule, checked)}
+        checked={isIncluded}
+        disabled={isBlocked && rule.allVersions === undefined}
+        onCheckedChange={setIncluded}
         aria-label={`Include ${upstreamId}`}
+        aria-describedby={isBlocked ? reasonId : undefined}
         className="mt-0.5"
       />
       <div className="min-w-0 flex-1 space-y-1">
         <p
           data-testid="review-rule-title"
-          className={cn('text-sm break-words', scopedRule.included ? 'text-foreground' : 'text-muted-foreground', rule.removedByYou && 'line-through')}
+          className={cn('text-sm break-words', isIncluded ? 'text-foreground' : 'text-muted-foreground', rule.removedByYou && 'line-through')}
         >
           {rule.title}
         </p>
         <p className="text-xs break-words text-muted-foreground">{explanation}</p>
+        {isBlocked && (
+          <p id={reasonId} data-testid="left-out-reason" className="text-xs break-words text-foreground">
+            {rule.leftOutReason}
+          </p>
+        )}
         {(rule.valueChip !== null || rule.needsValue || scopedRule.viaRelated) && (
           <div className="flex flex-wrap items-center gap-2">
             {scopedRule.viaRelated && <Badge variant="secondary">Related</Badge>}
@@ -105,8 +135,8 @@ function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues }: { rule:
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        {rule.notes.length > 0 && <RuleNoteIcon notes={rule.notes} onSetValues={onChangeValues} />}
-        <OutputMarkers outputs={outputs} ruleOutputs={scopedRule.outputs} />
+        {rule.notes.length > 0 && <RuleNoteIcon notes={rule.notes} onSetValues={onChangeValues} allVersions={rule.allVersions} />}
+        {!isBlocked && <OutputMarkers outputs={outputs} ruleOutputs={scopedRule.outputs} />}
       </div>
     </li>
   )
@@ -146,16 +176,20 @@ function RuleLegend({ outputs, rules }: { outputs: readonly GenerateOutput[]; ru
 }
 
 // Rules found through a related link sit in their own sub-group after the rest.
-export function ReviewRuleList({ rules, showsOnlyRulesWithNotes, ...rowProps }: ReviewRuleListProps) {
+export function ReviewRuleList({ rules, notesFilter, ...rowProps }: ReviewRuleListProps) {
   const [showsAll, setShowsAll] = useState(false)
-  const listed = showsOnlyRulesWithNotes ? rules.filter((rule) => rule.notes.length > 0) : rules
+  const listed = rules.filter((rule) => matchesNotesFilter(rule.notes, notesFilter))
   const ordered = [...listed.filter((rule) => !rule.scopedRule.viaRelated), ...listed.filter((rule) => rule.scopedRule.viaRelated)]
   const shown = showsAll ? ordered : ordered.slice(0, COLLAPSED_ROW_COUNT)
   const shownSupporting = shown.filter((rule) => !rule.scopedRule.viaRelated)
   const shownRelated = shown.filter((rule) => rule.scopedRule.viaRelated)
   return (
     <>
-      {ordered.length === 0 && <p className="border-t border-border px-4 py-2.5 text-sm text-muted-foreground">No rules with notes here.</p>}
+      {ordered.length === 0 && (
+        <p className="border-t border-border px-4 py-2.5 text-sm text-muted-foreground">
+          {EMPTY_LIST_MESSAGES[notesFilter]}
+        </p>
+      )}
       <ul>
         {shownSupporting.map((rule) => (
           <ReviewRuleRow key={rule.scopedRule.ruleId} rule={rule} {...rowProps} />
@@ -190,7 +224,7 @@ export interface ScopeGroupPanelProps extends Omit<ReviewRuleListProps, 'rules'>
 }
 
 export function ScopeGroupPanel({ label, platformLabel, rules, ...listProps }: ScopeGroupPanelProps) {
-  const includedCount = rules.filter((rule) => rule.scopedRule.included).length
+  const includedCount = rules.filter(isInDownload).length
   return (
     <section data-testid="scope-group" aria-label={label} className="overflow-hidden rounded-lg border border-border bg-panel">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">

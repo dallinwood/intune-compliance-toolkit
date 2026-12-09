@@ -7,6 +7,7 @@ import {
   chooseMode,
   choosePlatform,
   normalizeChoices,
+  setIncludeAllVersions,
   setLinkedGroupEnabled,
   setRuleOverride,
   startFromSelection,
@@ -28,6 +29,7 @@ export interface GenerateWizardState extends WizardChoices {
   setFollowRelated: (followRelated: boolean) => void
   setLinkedGroupEnabled: (groupKey: string, enabled: boolean) => void
   setRuleOverride: (ruleId: string, override: RuleOverride | null) => void
+  setIncludeAllVersions: (ruleId: string, include: boolean) => void
   setValuesFilter: (valuesFilter: WizardChoices['valuesFilter']) => void
   startFromSelection: () => void
   normalize: (context: NormalizeContext) => void
@@ -46,6 +48,7 @@ export const useGenerateWizardStore = create<GenerateWizardState>()(
       setFollowRelated: (followRelated) => set({ followRelated }),
       setLinkedGroupEnabled: (groupKey, enabled) => set((state) => setLinkedGroupEnabled(state, groupKey, enabled)),
       setRuleOverride: (ruleId, override) => set((state) => setRuleOverride(state, ruleId, override)),
+      setIncludeAllVersions: (ruleId, include) => set((state) => setIncludeAllVersions(state, ruleId, include)),
       setValuesFilter: (valuesFilter) => set({ valuesFilter }),
       startFromSelection: () => set((state) => startFromSelection(state)),
       // normalizeChoices returns the same object when nothing changed, which
@@ -54,9 +57,10 @@ export const useGenerateWizardStore = create<GenerateWizardState>()(
     }),
     {
       name: 'intune-toolkit:generate-wizard',
-      version: 2,
-      // Version 1 chose benchmarks only. Nothing to rewrite: the default merge supplies empty frameworks and
-      // normalizeChoices turns the benchmarks into frameworks once the library has loaded.
+      version: 3,
+      // Version 1 chose benchmarks only; version 2 had no includeAllVersionsRuleIds. Nothing to rewrite: the
+      // default merge supplies the missing fields and normalizeChoices turns the benchmarks into frameworks
+      // once the library has loaded.
       migrate: (persistedState) => persistedState as GenerateWizardState,
       storage: createJSONStorage(() => localStorage),
     },

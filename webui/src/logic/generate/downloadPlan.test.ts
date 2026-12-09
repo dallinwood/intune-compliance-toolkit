@@ -12,7 +12,7 @@ import type { GeneratorContext } from './registry'
 import type { ScopedRule, ScopeResult } from './scope'
 
 const vocabularyIndex = committedVocabularyIndex()
-const context: GeneratorContext = { coveredVersions: ['27.0', '26.0', '15.0'], vocabularyIndex, sources: [] }
+const context: GeneratorContext = { coveredVersions: ['27.0', '26.0', '15.0'], vocabularyIndex, sources: [], allVersionsRuleIds: new Set() }
 
 function scopedRule(rule: Rule, overrides: Partial<ScopedRule> = {}): ScopedRule {
   return {
@@ -96,9 +96,35 @@ describe('planDownload', () => {
 
     expect(plan.byOutput[0].generatable).toEqual([])
     expect(plan.byOutput[0].cannotGenerate).toEqual([
-      { id: 'mscp.no_check', title: 'Rule no_check', reason: 'mSCP has no check for macOS 15.0.' },
+      { id: 'mscp.no_check', title: 'Rule no_check', reason: 'mSCP has no check for macOS 15.0.', canIncludeAllVersions: false },
     ])
     expect(plan.needsValue).toEqual([])
+  })
+
+  it('offers to include a rule mSCP maps to no macOS version for all versions, and leaves it out by default', () => {
+    const noVersion = inlineRule({ upstreamId: 'no_version', overrides: { applicability: [] } })
+    const plan = planDownload(planInput([scopedRule(noVersion)], [noVersion]))
+
+    expect(plan.byOutput[0].cannotGenerate).toEqual([
+      { id: 'mscp.no_version', title: 'Rule no_version', reason: 'mSCP does not map this rule to any macOS version.', canIncludeAllVersions: true },
+    ])
+    expect(plan.includedForAllVersions).toEqual([])
+    expect(plan.ruleCount).toBe(0)
+  })
+
+  it('generates a no-version rule the user included for all macOS versions, with a note, into the download', () => {
+    const noVersion = inlineRule({ upstreamId: 'no_version', overrides: { applicability: [] } })
+    const listed = inlineRule({ upstreamId: 'listed_rule' })
+    const allVersionsContext: GeneratorContext = { ...context, allVersionsRuleIds: new Set([noVersion.id, listed.id]) }
+    const plan = planDownload({ ...planInput([scopedRule(noVersion), scopedRule(listed)], [noVersion, listed]), context: allVersionsContext })
+
+    expect(plan.byOutput[0].cannotGenerate).toEqual([])
+    expect(plan.byOutput[0].generatable.map((rule) => rule.id)).toEqual(['mscp.no_version', 'mscp.listed_rule'])
+    // Only a rule that really needed the assumption is flagged, not one mSCP maps to versions.
+    expect(plan.includedForAllVersions).toEqual([{ id: 'mscp.no_version', title: 'Rule no_version' }])
+    expect(plan.ruleCount).toBe(2)
+    const rulesJson = downloadFiles(plan, allVersionsContext).find((file) => file.path === 'macOS-mscp-release_27.0-os-rules.json')
+    expect(rulesJson?.content).toContain('no_version')
   })
 
   it('skips rules that are switched off', () => {

@@ -168,6 +168,13 @@ describe('classifyRule', () => {
     })
   })
 
+  it('generates a rule mSCP maps to no macOS version when asked to assume every version', () => {
+    const rule = inlineRule({ overrides: { applicability: [] } })
+    const result = classifyRule(rule, selectionFor(rule, {}), COVERED_VERSIONS, vocabularyIndex, { assumeAllVersions: true })
+
+    expect(expectGeneratable(result).plan).toMatchObject({ branches: [], newerThan: '0', assumesAllVersions: true })
+  })
+
   it('generates the real pwpolicy_minimum_length_enforce with no admin input', () => {
     const rule = expectGeneratable(classify(realRule('pwpolicy_minimum_length_enforce')))
 

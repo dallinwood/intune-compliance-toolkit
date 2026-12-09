@@ -24,6 +24,7 @@ function plan(overrides: Partial<RuleCheckPlan> = {}): RuleCheckPlan {
     newerBranch: null,
     odvValues: { value: 15 },
     exportedOdvs: {},
+    assumesAllVersions: false,
     ...overrides,
   }
 }

@@ -6,6 +6,7 @@ import type { Rule } from '../../types/library'
 import { sharedReportFiles } from '../bundleFiles'
 import { compareText } from '../catalogIndex'
 import type { GeneratableRule, ManualAttestationEntry } from '../chunking'
+import { isNoVersionProblem } from '../checkPlan'
 import { displayWithOdvs } from '../odv'
 import { upstreamRuleId } from '../ruleDisplay'
 import { createSelectionEntry, type SelectionMap } from '../selectionEntry'
@@ -31,10 +32,15 @@ export interface DownloadPlanRuleNote {
   reason: string
 }
 
+export interface CannotGenerateNote extends DownloadPlanRuleNote {
+  // True when the only obstacle is that mSCP lists no macOS version, so the user may include it for all versions.
+  canIncludeAllVersions: boolean
+}
+
 export interface DownloadPlanOutput {
   output: GenerateOutput
   generatable: GeneratableRule[]
-  cannotGenerate: DownloadPlanRuleNote[]
+  cannotGenerate: CannotGenerateNote[]
 }
 
 export interface DownloadPlan {
@@ -42,6 +48,8 @@ export interface DownloadPlan {
   byOutput: DownloadPlanOutput[]
   needsValue: DownloadPlanRuleNote[]
   manual: ManualAttestationEntry[]
+  // Generated rules that run their default check on every macOS version because the user included them.
+  includedForAllVersions: { id: string; title: string }[]
   supportingChecksMarkdown: string | null
   // Distinct rules that at least one output generates.
   ruleCount: number
@@ -102,7 +110,7 @@ export function planDownload(input: DownloadPlanInput): DownloadPlan {
         generatableByRuleId.set(scopedRule.ruleId, classification.rule)
       } else if (classification.kind === 'manual') {
         const { id, title, reason } = classification.entry
-        outputPlan.cannotGenerate.push({ id, title, reason })
+        outputPlan.cannotGenerate.push({ id, title, reason, canIncludeAllVersions: isNoVersionProblem(reason) })
       } else {
         const { id, title, reason } = classification.entry
         needsValue.push({ id, title, reason })
@@ -129,6 +137,9 @@ export function planDownload(input: DownloadPlanInput): DownloadPlan {
     byOutput: [...byOutput.values()],
     needsValue,
     manual: manualEntries(input, generatableScopedRules),
+    includedForAllVersions: [...generatableByRuleId.values()]
+      .filter((rule) => rule.plan.assumesAllVersions)
+      .map(({ id, title }) => ({ id, title })),
     supportingChecksMarkdown:
       includedEntries.length === 0 ? null : buildSupportingChecksMarkdown(includedEntries, excludedEntries, upstreamRuleId),
     ruleCount: generatableByRuleId.size,

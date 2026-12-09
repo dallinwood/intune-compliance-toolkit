@@ -1,6 +1,6 @@
 import type { Rule } from '../types/library'
 import { serializeRulesJson } from './bundleFiles'
-import { planRuleCheck, type RuleCheckPlan } from './checkPlan'
+import { planRuleCheck, type PlanRuleCheckOptions, type RuleCheckPlan } from './checkPlan'
 import { GENERATION_LIMITS } from './limitsConfig'
 import { additionalInfoFor, manualReasonText } from './manualAttestationReport'
 import { displayWithOdvs, resolveOdvValue, usableOdvValues } from './odv'
@@ -57,6 +57,7 @@ export function classifyRule(
   selection: SelectionEntry,
   coveredVersions: string[],
   index: VocabularyIndex,
+  planOptions: PlanRuleCheckOptions = {},
 ): ClassificationResult {
   const manual = (reason: string): ClassificationResult => {
     const displayOdvs = usableOdvValues(rule, selection.odvValues)
@@ -87,7 +88,7 @@ export function classifyRule(
     odvValues[odv.name] = resolution.value
   }
 
-  const plan = planRuleCheck(rule, coveredVersions, odvValues)
+  const plan = planRuleCheck(rule, coveredVersions, odvValues, planOptions)
   if ('problem' in plan) return manual(plan.problem)
 
   return {

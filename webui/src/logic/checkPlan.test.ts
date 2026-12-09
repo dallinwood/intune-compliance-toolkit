@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { CheckResult, Odv, Rule, RuleCheck } from '../types/library'
-import { generatedCheckItem, planRuleCheck, settingNameFor, type RuleCheckPlan } from './checkPlan'
+import { NO_MACOS_VERSION_PROBLEM, generatedCheckItem, isNoVersionProblem, planRuleCheck, settingNameFor, type RuleCheckPlan } from './checkPlan'
 import { applicabilityOfVersions, macosCheck } from './testRuleFixtures'
 
 // Pinned on purpose: these tests describe the exact shape of rules as release_27.0 stored them (27.1 changed some).
@@ -188,6 +188,53 @@ describe('planRuleCheck with inline rules', () => {
     const rule = inlineRule({ applicability: [{ target: 'macOS', version: null, benchmarks: [] }] })
 
     expect(expectProblem(planRuleCheck(rule, COVERED_VERSIONS, {}))).toBe('mSCP does not map this rule to any macOS version.')
+  })
+
+  it('includes a no-version rule for all versions when asked', () => {
+    const rule = realRule('os_firewall_log_enable')
+    const plan = expectPlan(planRuleCheck(rule, COVERED_VERSIONS, {}, { assumeAllVersions: true }))
+    const defaultCheck = rule.check!.macOS[0].default!
+
+    expect(plan).toMatchObject({ reporting: 'raw', dataType: 'String', operand: 'true', assumesAllVersions: true })
+    expect(plan.branches).toEqual([])
+    expect(plan.newerThan).toBe('0')
+    expect(plan.newerBranch).toEqual({ shell: defaultCheck.shell, expected: { type: 'string', value: 'true' } })
+  })
+
+  it('marks a plan built from listed versions as not assuming all versions, even when asked', () => {
+    expect(expectPlan(planRuleCheck(inlineRule(), COVERED_VERSIONS, {})).assumesAllVersions).toBe(false)
+    expect(expectPlan(planRuleCheck(inlineRule(), COVERED_VERSIONS, {}, { assumeAllVersions: true }))).toEqual(
+      expectPlan(planRuleCheck(inlineRule(), COVERED_VERSIONS, {})),
+    )
+  })
+
+  it('still refuses a no-version rule by default', () => {
+    const rule = realRule('os_gatekeeper_rearm')
+    const problem = expectProblem(planRuleCheck(rule, COVERED_VERSIONS, {}))
+
+    expect(problem).toBe(NO_MACOS_VERSION_PROBLEM)
+    expect(isNoVersionProblem(problem)).toBe(true)
+    expect(expectProblem(planRuleCheck(rule, COVERED_VERSIONS, {}, { assumeAllVersions: false }))).toBe(NO_MACOS_VERSION_PROBLEM)
+  })
+
+  it('does not force other problems', () => {
+    const noVersion: Partial<Rule> = { applicability: [{ target: 'macOS', version: null, benchmarks: [] }] }
+    const manual = inlineRule({ ...noVersion, assessment: { status: 'manual', manual_reason: 'inherent' } })
+    const missingValue = inlineRule({
+      ...noVersion,
+      odvs: [stringOdv({ recommended: null as unknown as string })],
+      check: macosCheck(check('echo $ODV_value', { type: 'string', value: 'PASS' })),
+    })
+    const badInteger = inlineRule({ ...noVersion, check: macosCheck(check('echo 1', { type: 'integer', value: 'one' })) })
+    const noDefault = inlineRule({ ...noVersion, check: macosCheck(null) })
+    const noResult = inlineRule({ ...noVersion, check: macosCheck(check('echo PASS', null)) })
+    const options = { assumeAllVersions: true }
+
+    expect(expectProblem(planRuleCheck(manual, COVERED_VERSIONS, {}, options))).toBe('This rule is assessed manually.')
+    expect(expectProblem(planRuleCheck(missingValue, COVERED_VERSIONS, {}, options))).toBe('This rule needs an organization-defined value.')
+    expect(isNoVersionProblem(expectProblem(planRuleCheck(badInteger, COVERED_VERSIONS, {}, options)))).toBe(false)
+    expect(expectProblem(planRuleCheck(noDefault, COVERED_VERSIONS, {}, options))).toBe(NO_MACOS_VERSION_PROBLEM)
+    expect(expectProblem(planRuleCheck(noResult, COVERED_VERSIONS, {}, options))).toBe(NO_MACOS_VERSION_PROBLEM)
   })
 
   it('ignores entries for other targets', () => {

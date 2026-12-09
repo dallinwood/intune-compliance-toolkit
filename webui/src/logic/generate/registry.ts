@@ -11,6 +11,8 @@ export interface GeneratorContext {
   coveredVersions: string[]
   vocabularyIndex: VocabularyIndex
   sources: ManifestSource[]
+  // Rules mSCP maps to no macOS version that the user chose to include for every version.
+  allVersionsRuleIds: ReadonlySet<string>
 }
 
 export interface Generator {

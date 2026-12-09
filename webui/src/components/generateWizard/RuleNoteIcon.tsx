@@ -2,18 +2,28 @@ import { StickyNote, TriangleAlert } from 'lucide-react'
 import type { GenerateCheckId } from '../../logic/generateChecks'
 import { NOTE_ICON_LABELS, topSeverity, type RuleNote } from '../../logic/generate/ruleNotes'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
+
+// For a rule mSCP maps to no macOS version: whether the user included it for every version anyway.
+export interface AllVersionsChoice {
+  included: boolean
+  onSetIncluded: (include: boolean) => void
+}
 
 export interface RuleNoteIconProps {
   notes: readonly RuleNote[]
   // Undefined when the run has no values step to go back to.
   onSetValues: (() => void) | undefined
+  // Undefined when the rule cannot be included for all macOS versions.
+  allVersions?: AllVersionsChoice
 }
 
 const ACTION_LABELS: Partial<Record<GenerateCheckId, string>> = { 'organization-value': 'Set values' }
 
-export function RuleNoteIcon({ notes, onSetValues }: RuleNoteIconProps) {
+export function RuleNoteIcon({ notes, onSetValues, allVersions }: RuleNoteIconProps) {
   const severity = topSeverity(notes)
   const Icon = severity === 'warning' ? TriangleAlert : StickyNote
   const label = `${NOTE_ICON_LABELS[severity]}: ${notes.length === 1 ? '1 note' : `${notes.length} notes`} on this rule`
@@ -44,6 +54,17 @@ export function RuleNoteIcon({ notes, onSetValues }: RuleNoteIconProps) {
               {actionLabel !== undefined && onSetValues !== undefined && (
                 <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={onSetValues}>
                   {actionLabel}
+                </Button>
+              )}
+              {note.checkId === 'no-macos-version' && allVersions !== undefined && (
+                <Label className="flex cursor-pointer items-center gap-2 pt-1 text-sm font-normal text-foreground">
+                  <Checkbox checked={allVersions.included} onCheckedChange={(checked) => allVersions.onSetIncluded(checked)} />
+                  Include for all macOS versions
+                </Label>
+              )}
+              {note.checkId === 'included-for-all-versions' && allVersions !== undefined && (
+                <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => allVersions.onSetIncluded(false)}>
+                  Leave out again
                 </Button>
               )}
             </div>

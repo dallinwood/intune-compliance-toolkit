@@ -33,11 +33,14 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     followRelated: useGenerateWizardStore((state) => state.followRelated),
     disabledLinkedGroups: useGenerateWizardStore((state) => state.disabledLinkedGroups),
     ruleOverrides: useGenerateWizardStore((state) => state.ruleOverrides),
+    includeAllVersionsRuleIds: useGenerateWizardStore((state) => state.includeAllVersionsRuleIds),
     valuesFilter: useGenerateWizardStore((state) => state.valuesFilter),
   }
-  const { step, outputs, platform, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, ruleOverrides, valuesFilter } = choices
+  const { step, outputs, platform, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, ruleOverrides, includeAllVersionsRuleIds, valuesFilter } =
+    choices
   const setValuesFilter = useGenerateWizardStore((state) => state.setValuesFilter)
   const setRuleOverride = useGenerateWizardStore((state) => state.setRuleOverride)
+  const setIncludeAllVersions = useGenerateWizardStore((state) => state.setIncludeAllVersions)
   const selections = useSelectionStore((state) => state.selections)
   const setOdvValue = useSelectionStore((state) => state.setOdvValue)
   const toggleOutput = useGenerateWizardStore((state) => state.toggleOutput)
@@ -182,12 +185,14 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
           followRelated={followRelated}
           disabledLinkedGroups={disabledLinkedGroups}
           ruleOverrides={ruleOverrides}
+          includeAllVersionsRuleIds={includeAllVersionsRuleIds}
           benchmarkLabels={benchmarkLabels}
           sources={sources}
           coveredVersions={coveredVersions}
           hasValueStep={hasValueStep}
           onSetStep={setStep}
           onSetRuleOverride={setRuleOverride}
+          onSetIncludeAllVersions={setIncludeAllVersions}
           onSetLinkedGroupEnabled={setLinkedGroupEnabled}
         />
       </div>

@@ -146,7 +146,7 @@ describe('resolveScope', () => {
     const result = resolveScope(scopeInput({ ...frameworkFixture(), frameworks: ['mscp'], benchmarks: [] }))
     expect(ruleIds(result.primary)).toEqual(['mscp.deep', 'mscp.direct', 'mscp.supporter'])
     for (const primaryRule of result.primary) expect(primaryRule).toMatchObject({ groupKey: 'mscp', groupKeys: ['mscp'], isSeed: true })
-    expect(result.cannotGenerate.map((unsupported) => unsupported.ruleId)).toEqual(['mscp.no_check'])
+    expect(result.cannotGenerate.map(({ ruleId, groupKey }) => ({ ruleId, groupKey }))).toEqual([{ ruleId: 'mscp.no_check', groupKey: 'mscp' }])
     expect(result.anchorIds).toEqual([])
   })
 
@@ -281,7 +281,11 @@ describe('resolveScope', () => {
   it('reports automated seeds no chosen output can generate', () => {
     const result = resolveScope(scopeInput({ ...frameworkFixture(), platform: 'windows', outputs: ['compliance'] }))
     expect(result.cannotGenerate).toEqual([
-      { ruleId: 'lockdown_cis_windows11.windows_check', reason: 'No generator for Compliance policies on Windows 11 yet' },
+      {
+        ruleId: 'lockdown_cis_windows11.windows_check',
+        reason: 'No generator for Compliance policies on Windows 11 yet',
+        groupKey: 'lockdown_cis_windows11|e8_ml1',
+      },
     ])
     expect(ruleIds(result.primary)).toEqual([])
   })

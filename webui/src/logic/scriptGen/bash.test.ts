@@ -3,7 +3,8 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { RuleCheckPlan } from '../checkPlan'
+import { planRuleCheck, type RuleCheckPlan } from '../checkPlan'
+import { inlineRule, macosCheck, ruleCheck } from '../testRuleFixtures'
 import { generateBashScript } from './bash'
 
 // Spawning real bash took over 5000 ms under full-suite load.
@@ -46,6 +47,7 @@ function rawStringPlan(overrides: Partial<RuleCheckPlan> = {}): RuleCheckPlan {
     newerBranch: { shell: 'echo NEWER', expected: { type: 'string', value: 'PASS' } },
     odvValues: {},
     exportedOdvs: {},
+    assumesAllVersions: false,
     ...overrides,
   }
 }
@@ -186,6 +188,25 @@ describe('generateBashScript executed through bash', () => {
     ])
     expect(runScript(integerScript, { osMajor: '15' })).toEqual({ raw_rule: 25 })
     expect(runScript(integerScript, { osMajor: '27' })).toEqual({ raw_rule: 25 })
+  }, REAL_SHELL_TIMEOUT_MILLISECONDS)
+
+  it('runs the default check of a rule included for all macOS versions on every version, and null on an unknown one', () => {
+    const noVersionRule = inlineRule({
+      upstreamId: 'os_no_version_rule',
+      overrides: {
+        applicability: [{ target: 'macOS', version: null, benchmarks: [] }],
+        check: macosCheck(ruleCheck('echo CHECKED', { type: 'string', value: 'true' })),
+      },
+    })
+    const plan = planRuleCheck(noVersionRule, ['27.0', '26.0', '15.0'], {}, { assumeAllVersions: true })
+    if ('problem' in plan) throw new Error(plan.problem)
+    const allVersionsScript = generateBashScript([plan])
+
+    // The pass value is 'true', so 'CHECKED' proves the check itself ran rather than the not-applicable default.
+    for (const osMajor of ['10', '11', '14', '15', '26', '27', '28', '40']) {
+      expect(runScript(allVersionsScript, { osMajor })).toEqual({ os_no_version_rule: 'CHECKED' })
+    }
+    expect(runScript(allVersionsScript, { osMajor: '' })).toEqual({ os_no_version_rule: null })
   }, REAL_SHELL_TIMEOUT_MILLISECONDS)
 
   it('runs a check containing a heredoc', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerateCheck } from '../generateChecks'
-import { ruleNotes, topSeverity } from './ruleNotes'
+import { matchesNotesFilter, ruleNotes, topSeverity } from './ruleNotes'
 
 const valueCheck: GenerateCheck = {
   id: 'organization-value',
@@ -38,6 +38,15 @@ describe('ruleNotes', () => {
     const { byRule, general } = ruleNotes([unavailableCheck, releaseCheck])
     expect(general).toEqual([unavailableCheck])
     expect(byRule.has('mscp.gatekeeper')).toBe(true)
+  })
+
+  it('filters rules to all, those with any note, or those with a warning', () => {
+    const { byRule } = ruleNotes([releaseCheck, valueCheck])
+    const warned = byRule.get('mscp.pwpolicy') ?? []
+    const noted = byRule.get('mscp.gatekeeper') ?? []
+    expect([[], noted, warned].map((notes) => matchesNotesFilter(notes, 'all'))).toEqual([true, true, true])
+    expect([[], noted, warned].map((notes) => matchesNotesFilter(notes, 'notes'))).toEqual([false, true, true])
+    expect([[], noted, warned].map((notes) => matchesNotesFilter(notes, 'warnings'))).toEqual([false, false, true])
   })
 
   it('warning wins the icon when a rule has both', () => {

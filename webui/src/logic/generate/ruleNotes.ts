@@ -32,6 +32,14 @@ export function ruleNotes(checks: readonly GenerateCheck[]): RuleNotes {
   return { byRule, general }
 }
 
+export type NotesFilter = 'all' | 'notes' | 'warnings'
+
+export function matchesNotesFilter(notes: readonly RuleNote[], filter: NotesFilter): boolean {
+  if (filter === 'all') return true
+  if (filter === 'notes') return notes.length > 0
+  return notes.some((note) => note.severity === 'warning')
+}
+
 export function topSeverity(notes: readonly RuleNote[]): RuleNote['severity'] {
   return notes.some((note) => note.severity === 'warning') ? 'warning' : 'info'
 }

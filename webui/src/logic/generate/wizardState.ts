@@ -15,6 +15,8 @@ export interface WizardChoices {
   followRelated: boolean
   disabledLinkedGroups: string[]
   ruleOverrides: Record<string, RuleOverride>
+  // Rules mSCP maps to no macOS version that the user chose to include for every version anyway.
+  includeAllVersionsRuleIds: string[]
   valuesFilter: 'needed' | 'all' | null
 }
 
@@ -28,6 +30,7 @@ export const DEFAULT_WIZARD_CHOICES: WizardChoices = {
   followRelated: false,
   disabledLinkedGroups: [],
   ruleOverrides: {},
+  includeAllVersionsRuleIds: [],
   valuesFilter: null,
 }
 
@@ -76,6 +79,11 @@ export function setRuleOverride(choices: WizardChoices, ruleId: string, override
   return { ...choices, ruleOverrides: override === null ? remaining : { ...remaining, [ruleId]: override } }
 }
 
+export function setIncludeAllVersions(choices: WizardChoices, ruleId: string, include: boolean): WizardChoices {
+  const remaining = choices.includeAllVersionsRuleIds.filter((existing) => existing !== ruleId)
+  return { ...choices, includeAllVersionsRuleIds: include ? [...remaining, ruleId] : remaining }
+}
+
 export function startFromSelection(choices: WizardChoices): WizardChoices {
   return { ...choices, mode: 'selected', step: choices.outputs.length > 0 ? 'cover' : 'outputs' }
 }
@@ -110,6 +118,9 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
     : choices.disabledLinkedGroups
   const overrideEntries = Object.entries(choices.ruleOverrides)
   const keptOverrideEntries = canPruneAgainstScope ? overrideEntries.filter(([ruleId]) => context.scopeRuleIds.has(ruleId)) : overrideEntries
+  const includeAllVersionsRuleIds = canPruneAgainstScope
+    ? choices.includeAllVersionsRuleIds.filter((ruleId) => context.scopeRuleIds.has(ruleId))
+    : choices.includeAllVersionsRuleIds
   const mode = choices.mode === 'selected' && context.selectedCount === 0 ? 'frameworks' : choices.mode
 
   const unchanged =
@@ -119,6 +130,7 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
     sameItems(benchmarks, choices.benchmarks) &&
     sameItems(disabledLinkedGroups, choices.disabledLinkedGroups) &&
     keptOverrideEntries.length === overrideEntries.length &&
+    sameItems(includeAllVersionsRuleIds, choices.includeAllVersionsRuleIds) &&
     mode === choices.mode
   if (unchanged) return choices
 
@@ -130,6 +142,7 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
     benchmarks,
     disabledLinkedGroups,
     ruleOverrides: Object.fromEntries(keptOverrideEntries),
+    includeAllVersionsRuleIds,
     mode,
   }
 }

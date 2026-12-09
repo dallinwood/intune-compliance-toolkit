@@ -68,6 +68,8 @@ export interface LinkedGroup {
 export interface CannotGenerateRule {
   ruleId: string
   reason: string
+  // The panel the review lists it in: the first chosen group that seeds it.
+  groupKey: string
 }
 
 export interface ScopeCounts {
@@ -277,7 +279,8 @@ export function resolveScope(input: ScopeInput): ScopeResult {
     }
     if (!isRowOnPlatform(row, platform)) continue
     if (generatableOutputs(row).length === 0) {
-      cannotGenerate.push({ ruleId, reason: cannotGenerateReason(input.outputs, platform) })
+      const groupKey = [...groupKeys].sort((left, right) => compareGroupKeys(left, right, input))[0]
+      cannotGenerate.push({ ruleId, reason: cannotGenerateReason(input.outputs, platform), groupKey })
       continue
     }
     for (const groupKey of groupKeys) offerPlacement(row, { placement: 'primary', groupKey, viaRelated: false, pathLength: 0 })

@@ -4,6 +4,7 @@ import {
   chooseMode,
   choosePlatform,
   normalizeChoices,
+  setIncludeAllVersions,
   setRuleOverride,
   startFromSelection,
   stepStates,
@@ -48,6 +49,14 @@ describe('wizard state', () => {
     expect(after.benchmarks).toEqual(['e8_ml1'])
     expect(after.ruleOverrides).toEqual({ 'mscp.a': 'include' })
     expect(after.disabledLinkedGroups).toEqual(['asd_ism'])
+  })
+
+  it('prunes rules included for all macOS versions that left the scope, but not while no output is chosen', () => {
+    const before = choices({ outputs: ['compliance'], platform: 'macos', includeAllVersionsRuleIds: ['mscp.a', 'mscp.gone'] })
+    expect(normalizeChoices(before, context()).includeAllVersionsRuleIds).toEqual(['mscp.a'])
+
+    const withoutOutput = choices({ outputs: [], platform: 'macos', includeAllVersionsRuleIds: ['mscp.gone'] })
+    expect(normalizeChoices(withoutOutput, context({ scopeRuleIds: new Set() }))).toBe(withoutOutput)
   })
 
   it('falls back to frameworks mode when the selection is empty', () => {
@@ -128,6 +137,13 @@ describe('wizard state', () => {
 
   it('startFromSelection stays on outputs when none is chosen', () => {
     expect(startFromSelection(choices()).step).toBe('outputs')
+  })
+
+  it('includes a rule for all macOS versions once and leaves it out again', () => {
+    expect(DEFAULT_WIZARD_CHOICES.includeAllVersionsRuleIds).toEqual([])
+    const included = setIncludeAllVersions(setIncludeAllVersions(choices(), 'mscp.a', true), 'mscp.a', true)
+    expect(included.includeAllVersionsRuleIds).toEqual(['mscp.a'])
+    expect(setIncludeAllVersions(included, 'mscp.a', false).includeAllVersionsRuleIds).toEqual([])
   })
 
   it('setRuleOverride(null) removes the override', () => {

@@ -353,6 +353,38 @@ async function reviewNist80053ModerateWithRelatedOnMacos(page: Page) {
   await continueToReview(page)
 }
 
+// mSCP lists no macOS version for this rule, so it is only generated when included for all versions.
+const NO_VERSION_UPSTREAM_ID = 'os_firewall_log_enable'
+const NO_VERSION_RULE_ID = `mscp.${NO_VERSION_UPSTREAM_ID}`
+
+// The rule's row in its own framework panel, with the panel expanded past its first rows.
+async function noVersionRuleRow(page: Page) {
+  const panel = page.getByTestId('scope-group').filter({ hasText: 'NIST mSCP' })
+  const showAll = panel.getByRole('button', { name: /^Show all \d+ rules$/ })
+  if (await showAll.isVisible()) await showAll.click()
+  const row = panel.locator(`[data-testid="review-rule"][data-rule-id="${NO_VERSION_RULE_ID}"]`)
+  await expect(row).toBeVisible()
+  return row
+}
+
+// A framework with no benchmark chosen covers all of it, so this run includes every mSCP macOS rule.
+async function reviewMscpOnMacos(page: Page) {
+  await openCoverStep(page)
+  await page.getByRole('button', { name: 'macOS', exact: true }).click()
+  await chooseFramework(page, /NIST macOS Security Compliance Project/)
+  await waitForRulesToLoad(page)
+  await continueToReview(page)
+}
+
+// Closes any open popover and moves the pointer off first, so the click opens rather than toggles it.
+async function openNotePopover(page: Page, row: Locator) {
+  if (await page.getByTestId('rule-note-popover').isVisible()) await page.keyboard.press('Escape')
+  await page.mouse.move(0, 0)
+  await expect(page.getByTestId('rule-note-popover')).toHaveCount(0)
+  await row.getByTestId('rule-note-icon').click()
+  await expect(page.getByTestId('rule-note-popover')).toBeVisible()
+}
+
 async function scrollHeightExcess(page: Page) {
   await page.evaluate(() => {
     document.querySelector('main')!.scrollTop = Number.MAX_SAFE_INTEGER
@@ -432,16 +464,86 @@ test.describe('step 4', () => {
     await expect(page.getByRole('dialog', { name: 'Note' })).toBeVisible()
   })
 
-  test('show only rules with notes filters the list', async ({ page }) => {
+  test('the with notes filter lists only rules with notes', async ({ page }) => {
     await reviewNist80053ModerateWithRelatedOnMacos(page)
     await expect(page.getByTestId('rule-note-icon').first()).toBeVisible({ timeout: 15_000 })
     const rowsWithoutNotes = page.getByTestId('review-rule').filter({ hasNot: page.getByTestId('rule-note-icon') })
     await expect(rowsWithoutNotes.first()).toBeVisible()
+    const filter = page.getByRole('radiogroup', { name: 'Which rules to show' })
+    await expect(filter.getByRole('radio', { name: 'All rules' })).toBeChecked()
 
-    await page.getByRole('switch', { name: 'Show only rules with notes' }).click()
+    await filter.getByRole('radio', { name: 'With notes' }).click()
 
+    await expect(filter.getByRole('radio', { name: 'With notes' })).toBeChecked()
     await expect(rowsWithoutNotes).toHaveCount(0)
     await expect(page.getByTestId('review-rule').first()).toBeVisible()
+  })
+
+  test('rules mSCP lists no macOS version for show as warnings', async ({ page }) => {
+    await reviewMscpOnMacos(page)
+    await settledReviewTotal(page)
+
+    await expect(page.getByTestId('rules-with-warnings')).toHaveText(/^\d+ rules have warnings$/)
+    // The mSCP run's only rejected rules are the no-version ones, which can still be included, so none is a hard failure.
+    await expect(page.getByTestId('cannot-generate-warning')).toHaveCount(0)
+    await expect(page.getByText(/can't be generated/i)).toHaveCount(0)
+    await page.getByRole('radiogroup', { name: 'Which rules to show' }).getByRole('radio', { name: 'With warnings' }).click()
+    const rowsWithoutWarnings = page.getByTestId('review-rule').filter({ hasNot: page.locator('[aria-label^="Needs attention"]') })
+    await expect(rowsWithoutWarnings).toHaveCount(0)
+
+    const row = await noVersionRuleRow(page)
+    await expect(row.getByTestId('left-out-reason')).toHaveText("Left out: mSCP doesn't list which macOS versions this rule applies to.")
+    const checkbox = row.getByRole('checkbox', { name: `Include ${NO_VERSION_UPSTREAM_ID}` })
+    await expect(checkbox).not.toBeChecked()
+    await expect(checkbox).toBeEnabled()
+    await expect(row.getByText('Compliance policy: included')).toHaveCount(0)
+    await row.getByTestId('rule-note-icon').click()
+    const popover = page.getByTestId('rule-note-popover')
+    await expect(popover).toContainText("mSCP doesn't list which macOS versions this rule applies to, so it's left out of the download.")
+    await expect(popover).not.toContainText("can't be generated")
+    await expect(popover.getByRole('checkbox', { name: 'Include for all macOS versions' })).not.toBeChecked()
+  })
+
+  test('include for all macOS versions adds the rule', async ({ page }) => {
+    await reviewMscpOnMacos(page)
+    const totalBefore = await settledReviewTotal(page)
+    await page.getByRole('radiogroup', { name: 'Which rules to show' }).getByRole('radio', { name: 'With warnings' }).click()
+    const row = await noVersionRuleRow(page)
+    const checkbox = row.getByRole('checkbox', { name: `Include ${NO_VERSION_UPSTREAM_ID}` })
+    const popover = page.getByTestId('rule-note-popover')
+
+    await checkbox.click()
+
+    await expect(checkbox).toBeChecked()
+    await expect(reviewTotal(page)).toHaveText(String(totalBefore + 1))
+    await expect(row.getByText('Compliance policy: included')).toHaveCount(1)
+    await expect(row.getByTestId('left-out-reason')).toHaveCount(0)
+    await openNotePopover(page, row)
+    await expect(popover).toContainText('Included for all macOS versions. It may not behave correctly on every version.')
+
+    const downloadEvent = page.waitForEvent('download')
+    await downloadButton(page).click()
+    const files = unzipSync(new Uint8Array(await readFile(await (await downloadEvent).path())))
+    const generatedText = Object.entries(files)
+      .filter(([fileName]) => fileName.endsWith('-discovery.sh') || fileName.endsWith('-rules.json'))
+      .map(([, bytes]) => new TextDecoder().decode(bytes))
+      .join('\n')
+    expect(generatedText).toContain(NO_VERSION_UPSTREAM_ID)
+
+    await openNotePopover(page, row)
+    await popover.getByRole('button', { name: 'Leave out again' }).click()
+    await expect(checkbox).not.toBeChecked()
+    await expect(reviewTotal(page)).toHaveText(String(totalBefore))
+
+    await openNotePopover(page, row)
+    await popover.getByRole('checkbox', { name: 'Include for all macOS versions' }).click()
+    await expect(checkbox).toBeChecked()
+    await expect(reviewTotal(page)).toHaveText(String(totalBefore + 1))
+    await page.keyboard.press('Escape')
+    await expect(popover).toHaveCount(0)
+    await checkbox.click()
+    await expect(checkbox).not.toBeChecked()
+    await expect(reviewTotal(page)).toHaveText(String(totalBefore))
   })
 
   test('unticking a rule strikes it through and lowers the total', async ({ page }) => {

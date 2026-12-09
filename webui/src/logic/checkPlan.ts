@@ -44,7 +44,23 @@ export interface RuleCheckPlan {
   // Only the variable-mode ODVs: the script exports each as ODV_<name> before
   // running the check, whose shell then still contains $ODV_<name> on purpose.
   exportedOdvs: Record<string, string>
+  // True when mSCP lists no macOS version and the user chose to run the default check on every version.
+  assumesAllVersions: boolean
 }
+
+export interface PlanRuleCheckOptions {
+  // Build a rule mSCP maps to no macOS version from its default check, run on every version.
+  assumeAllVersions?: boolean
+}
+
+export const NO_MACOS_VERSION_PROBLEM = 'mSCP does not map this rule to any macOS version.'
+
+export function isNoVersionProblem(problem: string): boolean {
+  return problem === NO_MACOS_VERSION_PROBLEM
+}
+
+// No macOS release has major version 0, so a newer branch above it runs on every version.
+const OLDER_THAN_EVERY_MACOS_MAJOR = '0'
 
 // The one target the generator writes scripts for; applicability entries for
 // any other target are ignored here.
@@ -156,17 +172,21 @@ interface VersionCheck {
   expected: ExpectedResult
 }
 
+function resolveCheck(shell: string, result: CheckResult, odvs: ResolvedOdvs): NewerBranch | { problem: string } {
+  const expected = resolveExpected(result, odvs.values)
+  if ('problem' in expected) return expected
+  return { shell: substituteOdvs(shell, odvs.textValues), expected }
+}
+
 function resolveVersionCheck(rule: Rule, version: string, odvs: ResolvedOdvs): VersionCheck | { problem: string } {
   const checkItem = generatedCheckItem(rule)
   const check: RuleCheck | null = checkItem?.by_version[version] ?? checkItem?.default ?? null
   if (!check?.shell) return { problem: `mSCP has no check for macOS ${version}.` }
   if (!check.result) return { problem: `mSCP gives no expected result for macOS ${version}.` }
 
-  const expected = resolveExpected(check.result, odvs.values)
-  if ('problem' in expected) return expected
-
-  const shell = substituteOdvs(check.shell, odvs.textValues)
-  return { major: majorOf(version), shell, expected }
+  const resolved = resolveCheck(check.shell, check.result, odvs)
+  if ('problem' in resolved) return resolved
+  return { major: majorOf(version), ...resolved }
 }
 
 function groupIntoBranches(versionChecks: VersionCheck[]): CheckBranch[] {
@@ -186,18 +206,58 @@ function intuneComparison(expected: ExpectedResult): { dataType: IntuneDataType;
   return { dataType: 'String', operand: String(expected.value) }
 }
 
+function assemblePlan(
+  rule: Rule,
+  odvs: ResolvedOdvs,
+  branches: CheckBranch[],
+  newerThan: string,
+  newerBranch: NewerBranch,
+  assumesAllVersions: boolean,
+): RuleCheckPlan {
+  const allExpected = [...branches.map((branch) => branch.expected), newerBranch.expected]
+  const isRaw = allExpected.every((expected) => sameExpected(expected, allExpected[0]))
+  const comparison = isRaw
+    ? { reporting: 'raw' as const, ...intuneComparison(allExpected[0]) }
+    : { reporting: 'boolean' as const, dataType: 'Boolean' as const, operand: true }
+
+  return {
+    id: rule.id,
+    title: rule.title,
+    settingName: settingNameFor(rule),
+    architecture: rule.architecture,
+    ...comparison,
+    branches,
+    newerThan,
+    newerBranch,
+    odvValues: odvs.values,
+    exportedOdvs: odvs.exported,
+    assumesAllVersions,
+  }
+}
+
+function planForAllVersions(rule: Rule, odvs: ResolvedOdvs): RuleCheckPlanResult {
+  const defaultCheck = generatedCheckItem(rule)?.default ?? null
+  if (!defaultCheck?.shell || !defaultCheck.result) return { problem: NO_MACOS_VERSION_PROBLEM }
+  const newerBranch = resolveCheck(defaultCheck.shell, defaultCheck.result, odvs)
+  if ('problem' in newerBranch) return newerBranch
+  return assemblePlan(rule, odvs, [], OLDER_THAN_EVERY_MACOS_MAJOR, newerBranch, true)
+}
+
 export function planRuleCheck(
   rule: Rule,
   coveredVersions: string[],
   selected: OdvValues,
+  options: PlanRuleCheckOptions = {},
 ): RuleCheckPlanResult {
   if (rule.assessment.status !== 'automated') return { problem: 'This rule is assessed manually.' }
 
   const listedVersions = versionsForTarget(rule.applicability, GENERATED_TARGET).sort(byMajorAscending)
-  if (listedVersions.length === 0) return { problem: 'mSCP does not map this rule to any macOS version.' }
+  if (listedVersions.length === 0 && !options.assumeAllVersions) return { problem: NO_MACOS_VERSION_PROBLEM }
 
   const odvs = resolveOdvs(rule, selected)
   if ('problem' in odvs) return odvs
+
+  if (listedVersions.length === 0) return planForAllVersions(rule, odvs)
 
   const versionChecks: VersionCheck[] = []
   for (const version of listedVersions) {
@@ -219,22 +279,5 @@ export function planRuleCheck(
   const coveredMajors = [...coveredVersions, ...listedVersions].map(majorOf)
   const newerThan = String(Math.max(...coveredMajors.map(Number)))
 
-  const allExpected = [...branches.map((branch) => branch.expected), newerBranch.expected]
-  const isRaw = allExpected.every((expected) => sameExpected(expected, allExpected[0]))
-  const comparison = isRaw
-    ? { reporting: 'raw' as const, ...intuneComparison(allExpected[0]) }
-    : { reporting: 'boolean' as const, dataType: 'Boolean' as const, operand: true }
-
-  return {
-    id: rule.id,
-    title: rule.title,
-    settingName: settingNameFor(rule),
-    architecture: rule.architecture,
-    ...comparison,
-    branches,
-    newerThan,
-    newerBranch,
-    odvValues: odvs.values,
-    exportedOdvs: odvs.exported,
-  }
+  return assemblePlan(rule, odvs, branches, newerThan, newerBranch, false)
 }
