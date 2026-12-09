@@ -419,7 +419,9 @@ describe('coverageBreakdown', () => {
   function expectRowsAddUpToTotal(scope: ReturnType<typeof resolveScope>) {
     const breakdown = coverageBreakdown(scope)
     const groupSum = breakdown.byGroup.reduce((sum, group) => sum + group.count, 0)
+    const linkedSum = breakdown.linkedByGroup.reduce((sum, group) => sum + group.count, 0)
     expect(groupSum - breakdown.overlap).toBe(breakdown.direct)
+    expect(groupSum - breakdown.overlap + linkedSum).toBe(scope.counts.total)
     expect(breakdown.direct + breakdown.linked).toBe(scope.counts.total)
   }
 
@@ -430,6 +432,7 @@ describe('coverageBreakdown', () => {
         { groupKey: 'mscp', count: 3 },
         { groupKey: 'ism|e8_ml1', count: 1 },
       ],
+      linkedByGroup: [],
       overlap: 1,
       direct: 3,
       linked: 0,
@@ -446,6 +449,7 @@ describe('coverageBreakdown', () => {
         { groupKey: 'mscp|cis_lvl1', count: 1 },
         { groupKey: 'ism|e8_ml1', count: 1 },
       ],
+      linkedByGroup: [{ groupKey: 'nist_800_53', count: 1 }],
       overlap: 0,
       direct: 2,
       linked: 1,

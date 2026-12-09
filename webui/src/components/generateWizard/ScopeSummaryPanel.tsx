@@ -32,6 +32,7 @@ function SubHeading({ children }: { children: string }) {
 
 export function ScopeSummaryPanel({ total, platformLabel, breakdown, followRelated, isSelectedMode, groupLabel }: ScopeSummaryPanelProps) {
   const groupRows = breakdown.byGroup.filter((group) => group.count > 0)
+  const hasFrameworkRows = groupRows.length > 0 || breakdown.linkedByGroup.length > 0
   return (
     <aside aria-label="Scope summary" data-testid="scope-summary" className="space-y-4 rounded-lg border border-border bg-panel p-4">
       <div>
@@ -42,13 +43,16 @@ export function ScopeSummaryPanel({ total, platformLabel, breakdown, followRelat
         <p className="text-sm text-muted-foreground">automated {platformLabel === '' ? '' : `${platformLabel} `}rules</p>
       </div>
 
-      {groupRows.length > 0 && (
+      {hasFrameworkRows && (
         <div className="space-y-1.5 border-t border-border pt-3">
           <SubHeading>By framework</SubHeading>
           {groupRows.map((group) => (
             <SummaryLine key={group.groupKey} label={groupLabel(group.groupKey)} value={String(group.count)} valueTestId="framework-row-value" />
           ))}
-          {breakdown.overlap > 0 && <SummaryLine label="In both" value={`−${breakdown.overlap}`} valueTestId="framework-row-value" />}
+          {breakdown.linkedByGroup.map((group) => (
+            <SummaryLine key={`linked:${group.groupKey}`} label={`${groupLabel(group.groupKey)} (linked)`} value={String(group.count)} valueTestId="framework-row-value" />
+          ))}
+          {breakdown.overlap > 0 && <SummaryLine label="In both" value={`−${breakdown.overlap}`} valueTestId="overlap-row-value" />}
         </div>
       )}
 

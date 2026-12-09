@@ -150,25 +150,29 @@ test.describe('step 2', () => {
     await expect(page.getByRole('button', { name: 'Review manual controls' })).toHaveCount(0)
   })
 
-  test('the breakdown adds up', async ({ page }) => {
-    await openCoverStep(page)
-    await page.getByRole('button', { name: 'macOS', exact: true }).click()
-    await chooseFramework(page, /NIST SP 800-53 Rev\. 5/)
-    await chooseBenchmark(page, /800-53 Moderate/)
-    await chooseFramework(page, /ASD Information Security Manual/)
-    await chooseBenchmark(page, /Essential Eight ML1/)
-    await waitForRulesToLoad(page)
+  for (const withRelated of [false, true]) {
+    test(`the breakdown adds up${withRelated ? ' with related on' : ''}`, async ({ page }) => {
+      await openCoverStep(page)
+      await page.getByRole('button', { name: 'macOS', exact: true }).click()
+      await chooseFramework(page, /NIST SP 800-53 Rev\. 5/)
+      await chooseBenchmark(page, /800-53 Moderate/)
+      await chooseFramework(page, /ASD Information Security Manual/)
+      await chooseBenchmark(page, /Essential Eight ML1/)
+      if (withRelated) await mappingBox(page).getByRole('button', { name: '+ Related' }).click()
+      await waitForRulesToLoad(page)
 
-    const summary = page.getByTestId('scope-summary')
-    await expect(summary.getByText('By framework')).toBeVisible()
-    await expect(async () => {
-      const rowValues = await summary.getByTestId('framework-row-value').allInnerTexts()
-      const total = Number(await summaryTotal(page).innerText())
-      const rowSum = rowValues.reduce((sum, text) => sum + Number(text.replace('\u2212', '-')), 0)
-      expect(rowValues.length).toBeGreaterThanOrEqual(2)
-      expect(rowSum).toBe(total)
-    }).toPass({ timeout: 30_000 })
-  })
+      const summary = page.getByTestId('scope-summary')
+      await expect(summary.getByText('By framework')).toBeVisible()
+      await expect(async () => {
+        const rowValues = await summary.getByTestId('framework-row-value').allInnerTexts()
+        const overlapValues = await summary.getByTestId('overlap-row-value').allInnerTexts()
+        const total = Number(await summaryTotal(page).innerText())
+        const rowSum = [...rowValues, ...overlapValues].reduce((sum, text) => sum + Number(text.replace('−', '-')), 0)
+        expect(rowValues.length).toBeGreaterThanOrEqual(2)
+        expect(rowSum).toBe(total)
+      }).toPass({ timeout: 30_000 })
+    })
+  }
 
   test('selected mode is disabled with nothing selected', async ({ page }) => {
     await openCoverStep(page)

@@ -11,7 +11,7 @@ import { ScopeSummaryPanel } from './ScopeSummaryPanel'
 
 const PILL_BASE = 'rounded-sm px-2 py-0.5 text-xs font-medium'
 
-const EMPTY_BREAKDOWN: CoverageBreakdown = { byGroup: [], overlap: 0, direct: 0, linked: 0, related: 0, automatableControls: 0 }
+const EMPTY_BREAKDOWN: CoverageBreakdown = { byGroup: [], linkedByGroup: [], overlap: 0, direct: 0, linked: 0, related: 0, automatableControls: 0 }
 
 export interface CoverStepProps {
   outputs: readonly GenerateOutput[]

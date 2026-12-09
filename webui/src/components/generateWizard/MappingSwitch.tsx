@@ -33,7 +33,7 @@ export function MappingSwitch({ followRelated, onSetFollowRelated }: MappingSwit
           )
         })}
       </div>
-      <p className="text-xs text-muted-foreground">Related also adds looser matches, for example through NIST SP 800-171.</p>
+      <p className="text-xs text-muted-foreground">Related also adds looser matches between frameworks.</p>
     </div>
   )
 }

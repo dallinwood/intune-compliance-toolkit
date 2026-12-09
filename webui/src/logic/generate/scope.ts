@@ -374,6 +374,8 @@ export function benchmarkRuleCount(input: SingleChoiceInput, framework: string, 
 export interface CoverageBreakdown {
   // Included primary rules per group; a rule in several groups counts in each.
   byGroup: { groupKey: string; count: number }[]
+  // Included linked rules per linking framework (source name), 0 omitted; shown after the primary rows.
+  linkedByGroup: { groupKey: string; count: number }[]
   // How much more the group rows add up to than the primary rules; shown as a negative row.
   overlap: number
   direct: number
@@ -393,8 +395,14 @@ export function coverageBreakdown(scope: ScopeResult): CoverageBreakdown {
   }
   const byGroup = [...countByGroup].map(([groupKey, count]) => ({ groupKey, count }))
   const groupRowSum = byGroup.reduce((sum, group) => sum + group.count, 0)
+  const linkedCountByGroup = new Map<string, number>()
+  for (const scopedRule of scope.linked) {
+    if (scopedRule.included) linkedCountByGroup.set(scopedRule.groupKey, (linkedCountByGroup.get(scopedRule.groupKey) ?? 0) + 1)
+  }
+  const linkedByGroup = [...linkedCountByGroup].map(([groupKey, count]) => ({ groupKey, count }))
   return {
     byGroup,
+    linkedByGroup,
     overlap: groupRowSum - scope.counts.primary,
     direct: scope.counts.primary,
     linked: scope.counts.linked,
