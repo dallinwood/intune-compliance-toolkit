@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { GenerateOutput } from '../../logic/generate/platforms'
 import type { ScopedRule } from '../../logic/generate/scope'
 import { StickyNote, TriangleAlert } from 'lucide-react'
@@ -9,7 +9,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
+import type { RuleRef } from '../../logic/selectionEntry'
+import type { ValueLabel } from '../../logic/generate/valueStep'
+import type { Rule } from '../../types/library'
+import { ReviewValuePopover } from './ReviewValuePopover'
 import { RuleNoteIcon, type AllVersionsChoice } from './RuleNoteIcon'
+import { LABEL_KIND_CLASS } from './valueLabelStyles'
 
 const COLLAPSED_ROW_COUNT = 10
 
@@ -26,6 +31,13 @@ const OUTPUT_MARKERS: Record<GenerateOutput, { letter: string; label: string }> 
   remediation: { letter: 'R', label: 'Remediation script' },
 }
 
+// What the row needs to edit the rule's organisation values in place.
+export interface ReviewValueEditor {
+  ruleRef: RuleRef
+  rule: Rule
+  valueLabel: ValueLabel
+}
+
 export interface ReviewRuleView {
   scopedRule: ScopedRule
   title: string
@@ -33,6 +45,7 @@ export interface ReviewRuleView {
   removedByYou: boolean
   needsValue: boolean
   valueChip: string | null
+  valueEditor?: ReviewValueEditor
   notes: readonly RuleNote[]
   // Why the generator leaves the rule out of the download, whatever its scope choice says.
   leftOutReason: string | null
@@ -54,6 +67,7 @@ export interface ReviewRuleListProps {
   // Undefined when the run has no values step to go back to.
   onChangeValues: (() => void) | undefined
   notesFilter: NotesFilter
+  highlightedBenchmarkLabels: ReadonlySet<string>
 }
 
 function OutputMarkers({ outputs, ruleOutputs }: { outputs: readonly GenerateOutput[]; ruleOutputs: readonly GenerateOutput[] }) {
@@ -81,8 +95,9 @@ function OutputMarkers({ outputs, ruleOutputs }: { outputs: readonly GenerateOut
   )
 }
 
-function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues }: { rule: ReviewRuleView } & Omit<ReviewRuleListProps, 'rules' | 'notesFilter'>) {
+function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues, highlightedBenchmarkLabels }: { rule: ReviewRuleView } & Omit<ReviewRuleListProps, 'rules' | 'notesFilter'>) {
   const { scopedRule } = rule
+  const chipRef = useRef<HTMLSpanElement>(null)
   const reasonId = useId()
   const upstreamId = upstreamRuleId(scopedRule.ruleId)
   const explanation = [upstreamId, rule.relation, rule.removedByYou ? 'removed by you' : null].filter((part) => part !== null).join(' · ')
@@ -125,11 +140,33 @@ function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues }: { rule:
             {scopedRule.viaRelated && <Badge variant="secondary">Related</Badge>}
             {rule.needsValue && <Badge className="bg-warning text-warning-foreground">Needs a value</Badge>}
             {rule.valueChip !== null && !rule.needsValue && (
-              <span data-testid="value-chip" className="max-w-full truncate rounded-sm bg-muted px-2 py-0.5 font-mono text-xs text-foreground">
-                {rule.valueChip}
-              </span>
+              <>
+                <span
+                  ref={chipRef}
+                  data-testid="value-chip"
+                  className="max-w-full truncate rounded-sm bg-muted px-2 py-0.5 font-mono text-xs text-foreground"
+                >
+                  {rule.valueChip}
+                </span>
+                {rule.valueEditor !== undefined && (
+                  <span className={cn('shrink-0 rounded-sm px-2 py-0.5 text-xs font-medium', LABEL_KIND_CLASS[rule.valueEditor.valueLabel.kind])}>
+                    {rule.valueEditor.valueLabel.label}
+                  </span>
+                )}
+              </>
             )}
-            {(rule.valueChip !== null || rule.needsValue) && onChangeValues !== undefined && (
+            {(rule.valueChip !== null || rule.needsValue) && rule.valueEditor !== undefined && (
+              <ReviewValuePopover
+                ruleRef={rule.valueEditor.ruleRef}
+                rule={rule.valueEditor.rule}
+                ruleTitle={rule.title}
+                triggerLabel={rule.needsValue ? 'Set a value' : 'Change'}
+                highlightedBenchmarkLabels={highlightedBenchmarkLabels}
+                anchorRef={rule.needsValue ? undefined : chipRef}
+                onOpenValuesStep={onChangeValues}
+              />
+            )}
+            {(rule.valueChip !== null || rule.needsValue) && rule.valueEditor === undefined && onChangeValues !== undefined && (
               <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={onChangeValues}>
                 {rule.needsValue ? 'Set a value' : 'Change'}
               </Button>

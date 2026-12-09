@@ -1,8 +1,7 @@
 import { useEffect, useRef, type MouseEvent } from 'react'
-import { RotateCcw } from 'lucide-react'
 import { scopedRuleRelation, type ScopedRule } from '../../logic/generate/scope'
-import { ruleValueLabel, type ValueLabelKind, type ValueRuleEntry } from '../../logic/generate/valueStep'
-import { displayWithOdvs, odvQuickPicks, odvSubstitutionMode, usableOdvValues } from '../../logic/odv'
+import { ruleValueLabel, type ValueRuleEntry } from '../../logic/generate/valueStep'
+import { displayWithOdvs, odvQuickPicks, usableOdvValues } from '../../logic/odv'
 import { upstreamRuleId } from '../../logic/ruleDisplay'
 import type { OdvValues, RuleRef } from '../../logic/selectionEntry'
 import { useSelectionStore } from '../../state/selectionStore'
@@ -10,16 +9,11 @@ import { useVocabularyIndex } from '../../state/vocabularyContext'
 import type { Rule } from '../../types/library'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { OrgDefinedValueInput } from '../rules/OrgDefinedValueInput'
+import { OdvFields, RevertValueButton } from './OdvFields'
+import { LABEL_KIND_CLASS } from './valueLabelStyles'
 
 const NO_STORED_VALUES: OdvValues = {}
 const FIELD_SELECTOR = 'input, textarea, select'
-
-const LABEL_KIND_CLASS: Record<ValueLabelKind, string> = {
-  default: 'bg-success text-success-foreground',
-  preset: 'bg-primary/15 text-foreground ring-1 ring-primary/50',
-  custom: 'border border-border bg-muted text-foreground',
-}
 
 export interface ValueRuleCardProps {
   ruleRef: RuleRef
@@ -35,8 +29,6 @@ export interface ValueRuleCardProps {
 
 export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excluded, highlightedBenchmarkLabels, onToggle, onSetExcluded }: ValueRuleCardProps) {
   const storedValues = useSelectionStore((store) => store.selections[rule.id]?.odvValues ?? NO_STORED_VALUES)
-  const setOdvValue = useSelectionStore((store) => store.setOdvValue)
-  const clearOdvValue = useSelectionStore((store) => store.clearOdvValue)
   const vocabularyIndex = useVocabularyIndex()
   const fieldsRef = useRef<HTMLDivElement>(null)
   const focusFieldOnOpenRef = useRef(false)
@@ -70,7 +62,6 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excl
     : entry.status === 'needed'
       ? { label: 'Needs a value', className: 'bg-warning text-warning-foreground' }
       : { label: valueLabel.label, className: LABEL_KIND_CLASS[valueLabel.kind] }
-  const hasStoredValue = rule.odvs.some((odv) => Object.hasOwn(storedValues, odv.name))
   const relation = scopedRuleRelation(scopedRule)
   const hasNeededWithoutSuggestion = rule.odvs.some(
     (odv) => entry.odvStatuses.some((odvStatus) => odvStatus.name === odv.name && odvStatus.status === 'needed') && odvQuickPicks(odv, vocabularyIndex).length === 0,
@@ -86,19 +77,6 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excl
     </button>
   )
   const badgeElement = <span className={cn('shrink-0 rounded-sm px-2 py-0.5 text-xs font-medium', badge.className)}>{badge.label}</span>
-  const revertButton = hasStoredValue && (
-    <Button
-      type="button"
-      size="icon-xs"
-      variant="ghost"
-      aria-label="Revert to default"
-      title="Revert to default"
-      onClick={() => rule.odvs.forEach((odv) => clearOdvValue(ruleRef, odv.name))}
-    >
-      <RotateCcw aria-hidden="true" />
-    </Button>
-  )
-
   const chipText = Object.values(usableValues).map(String).join(', ')
   const isNeededUnresolved = entry.status === 'needed' && !excluded
 
@@ -123,7 +101,7 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excl
         )}
         {!expanded && chipText === '' && <span className="text-xs text-muted-foreground">No value yet</span>}
         {badgeElement}
-        {revertButton}
+        <RevertValueButton ruleRef={ruleRef} rule={rule} />
         {!expanded && (
           <Button type="button" size="xs" variant="ghost" onClick={openAndFocusField}>
             Change
@@ -132,21 +110,7 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excl
       </div>
       {expanded && (
         <>
-          <div ref={fieldsRef} className="space-y-4">
-            {rule.odvs.map((odv) => (
-              <OrgDefinedValueInput
-                key={odv.name}
-                ruleId={rule.id}
-                odvName={odv.name}
-                odv={odv}
-                mode={odvSubstitutionMode(rule, odv)}
-                storedValue={Object.hasOwn(storedValues, odv.name) ? storedValues[odv.name] : null}
-                onCommit={(value) => setOdvValue(ruleRef, odv.name, value)}
-                onClear={() => clearOdvValue(ruleRef, odv.name)}
-                highlightedBenchmarkLabels={highlightedBenchmarkLabels}
-              />
-            ))}
-          </div>
+          <OdvFields ruleRef={ruleRef} rule={rule} highlightedBenchmarkLabels={highlightedBenchmarkLabels} containerRef={fieldsRef} />
           {hasNeededWithoutSuggestion && (
             <div className="space-y-1 border-t border-border pt-3">
               <p className="text-xs text-muted-foreground">No framework suggests a value for this one.</p>

@@ -23,6 +23,7 @@ import {
 import type { WizardChoices, WizardStep } from '../../logic/generate/wizardState'
 import { buildGenerateChecks } from '../../logic/generateChecks'
 import { displayWithOdvs, usableOdvValues } from '../../logic/odv'
+import { ruleValueLabel } from '../../logic/generate/valueStep'
 import { termLabel } from '../../logic/vocabulary'
 import { buildZip, type BundleFile } from '../../logic/zipBundle'
 import { useRuleMappings } from '../../state/mappingsContext'
@@ -201,7 +202,8 @@ export function ReviewStep(props: ReviewStepProps) {
     unsupportedRuleIds.has(scopedRule.ruleId) || (plan !== null && scopedRule.included && !generatedIds.has(scopedRule.ruleId))
 
   const viewOf = (scopedRule: ScopedRule): ReviewRuleView => {
-    const rule = fetched.status === 'ready' ? fetched.rulesById.get(scopedRule.ruleId)?.rule : undefined
+    const fetchedRule = fetched.status === 'ready' ? fetched.rulesById.get(scopedRule.ruleId) : undefined
+    const rule = fetchedRule?.rule
     const usableValues = rule === undefined ? {} : usableOdvValues(rule, selections[scopedRule.ruleId]?.odvValues ?? {})
     const valueText = Object.values(usableValues).map(String).join(', ')
     const rejected = rejectedById.get(scopedRule.ruleId)
@@ -212,6 +214,14 @@ export function ReviewStep(props: ReviewStepProps) {
       removedByYou: ruleOverrides[scopedRule.ruleId] === 'exclude',
       needsValue: needsValueIds.has(scopedRule.ruleId),
       valueChip: rule !== undefined && rule.odvs.length > 0 && valueText !== '' ? valueText : null,
+      valueEditor:
+        fetchedRule !== undefined && fetchedRule.rule.odvs.length > 0
+          ? {
+              ruleRef: fetchedRule.ref,
+              rule: fetchedRule.rule,
+              valueLabel: ruleValueLabel(fetchedRule.rule, selections[scopedRule.ruleId]?.odvValues ?? {}, vocabularyIndex),
+            }
+          : undefined,
       notes: notesByRule.get(scopedRule.ruleId) ?? [],
       leftOutReason: leftOutReasonOf(scopedRule.ruleId),
       notInDownload: isNotInDownload(scopedRule),
@@ -249,6 +259,7 @@ export function ReviewStep(props: ReviewStepProps) {
     },
     onChangeValues: hasValueStep ? () => props.onSetStep('values') : undefined,
     notesFilter,
+    highlightedBenchmarkLabels: new Set(benchmarks.map(benchmarkLabel)),
   }
 
   const notInDownloadRules = [...scopedRules, ...unsupportedScopedRules].filter(isNotInDownload)

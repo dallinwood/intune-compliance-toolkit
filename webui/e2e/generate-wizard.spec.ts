@@ -749,3 +749,52 @@ test.describe('step 4', () => {
     await expect(page.getByRole('heading', { name: 'What should it cover?' })).toBeVisible()
   })
 })
+
+test.describe('step 4 value popover', () => {
+  async function reviewMscpCisLevel1OnMacos(page: Page) {
+    await openCoverStep(page)
+    await page.getByRole('button', { name: 'macOS', exact: true }).click()
+    await chooseFramework(page, /NIST macOS Security Compliance Project/)
+    await chooseBenchmark(page, /CIS Level 1/)
+    await waitForRulesToLoad(page)
+    await continueToReview(page)
+    await expect(page.getByTestId('review-loading')).toHaveCount(0, { timeout: 60_000 })
+    await page.getByRole('button', { name: /^Show all \d+ rules$/ }).first().click()
+  }
+
+  const valuePopover = (page: Page) => page.getByTestId('review-value-popover')
+  const firstRowWithValue = (page: Page) => page.getByTestId('review-rule').filter({ has: page.getByTestId('value-chip') }).first()
+
+  test('change on the review step edits the value in place', async ({ page }) => {
+    await reviewMscpCisLevel1OnMacos(page)
+    const row = firstRowWithValue(page)
+    await row.getByRole('button', { name: 'Change' }).click()
+
+    await expect(valuePopover(page)).toBeVisible()
+    const field = valuePopover(page).locator('input[type="text"], textarea').first()
+    await expect(field).toBeFocused()
+    await field.fill('30d')
+    await page.getByRole('heading', { name: 'Review & download' }).click()
+
+    await expect(valuePopover(page)).toHaveCount(0)
+    await expect(row.getByTestId('value-chip')).toHaveText('30d')
+    await expect(row.getByText('Custom', { exact: true })).toBeVisible()
+    await expect(row.getByRole('button', { name: 'Change' })).toBeFocused()
+  })
+
+  test('revert in the review popover restores the default', async ({ page }) => {
+    await reviewMscpCisLevel1OnMacos(page)
+    const row = firstRowWithValue(page)
+    await expect(row.getByText('Default', { exact: true })).toBeVisible()
+    await row.getByRole('button', { name: 'Change' }).click()
+    await valuePopover(page).locator('input[type="text"], textarea').first().fill('30d')
+    await expect(row.getByText('Custom', { exact: true })).toBeVisible()
+
+    await valuePopover(page).getByRole('button', { name: 'Revert to default' }).click()
+
+    await expect(row.getByText('Default', { exact: true })).toBeVisible()
+    await expect(valuePopover(page).getByRole('button', { name: 'Revert to default' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(valuePopover(page)).toHaveCount(0)
+  })
+})

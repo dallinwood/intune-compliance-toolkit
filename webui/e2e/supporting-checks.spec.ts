@@ -143,7 +143,7 @@ test('a removed supporting rule leaves the total and the download lists it as ex
   )
 })
 
-test('a supporting rule with an organisation value shows it, and Change opens the values step', async ({ page }) => {
+test('a supporting rule with an organisation value shows it, and Change edits it in a popover with a link to the values step', async ({ page }) => {
   await seed(page, [{ ruleId: MEDIA_CONTROL }])
   await openReview(page, 1)
   await settledReviewTotal(page)
@@ -152,6 +152,7 @@ test('a supporting rule with an organisation value shows it, and Change opens th
   await expect(row).toContainText('Require a Minimum Password Length of 6 Characters')
   await expect(row.getByTestId('value-chip')).toHaveText('6')
   await row.getByRole('button', { name: 'Change' }).click()
+  await page.getByTestId('review-value-popover').getByRole('button', { name: 'Open in Set values' }).click()
   await expect(page.getByRole('heading', { name: "Set your organisation's values" })).toBeVisible()
   await page.getByRole('button', { name: 'Continue to review' }).click()
   await expect(reviewHeading(page)).toBeVisible()
@@ -168,6 +169,7 @@ test('an invalid stored value on a supporting rule flags it without blocking the
 
   // The values step makes the same call as the review: an invalid stored value needs fixing, even with a default.
   await reviewRule(page, VALUE_SUPPORTER).getByRole('button', { name: 'Set a value' }).click()
+  await page.getByTestId('review-value-popover').getByRole('button', { name: 'Open in Set values' }).click()
   await expect(page.getByRole('heading', { name: "Set your organisation's values" })).toBeVisible()
   await expect(page.getByRole('radio', { name: /Only rules that need a value/ })).toBeChecked()
   await expect(valueCard(page, VALUE_SUPPORTER)).toContainText('Needs a value')
@@ -197,6 +199,7 @@ test('leaving the only value rule out keeps its card on the values step, with un
   await settledReviewTotal(page)
 
   await reviewRule(page, VALUE_SUPPORTER).getByRole('button', { name: 'Set a value' }).click()
+  await page.getByTestId('review-value-popover').getByRole('button', { name: 'Open in Set values' }).click()
   const card = valueCard(page, VALUE_SUPPORTER)
   await expect(card).toContainText('Needs a value')
   await card.getByRole('button', { name: 'Leave this rule out of the download' }).click()
