@@ -1,3 +1,4 @@
+import { groupBreakdownRowsByFramework } from '../../logic/generate/breakdownRows'
 import type { CoverageBreakdown } from '../../logic/generate/scope'
 
 export interface ScopeSummaryPanelProps {
@@ -6,18 +7,20 @@ export interface ScopeSummaryPanelProps {
   breakdown: CoverageBreakdown
   followRelated: boolean
   isSelectedMode: boolean
-  groupLabel: (groupKey: string) => string
+  frameworkLabel: (framework: string) => string
+  benchmarkLabel: (benchmark: string) => string
 }
 
 interface SummaryLineProps {
   label: string
   value: string
   valueTestId?: string
+  isIndented?: boolean
 }
 
-function SummaryLine({ label, value, valueTestId }: SummaryLineProps) {
+function SummaryLine({ label, value, valueTestId, isIndented = false }: SummaryLineProps) {
   return (
-    <div className="flex items-baseline justify-between gap-3 text-sm">
+    <div className={`flex items-baseline justify-between gap-3 text-sm ${isIndented ? 'pl-3' : ''}`}>
       <span className="min-w-0 text-foreground">{label}</span>
       <span data-testid={valueTestId} className="shrink-0 font-semibold text-foreground">
         {value}
@@ -30,9 +33,9 @@ function SubHeading({ children }: { children: string }) {
   return <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{children}</h4>
 }
 
-export function ScopeSummaryPanel({ total, platformLabel, breakdown, followRelated, isSelectedMode, groupLabel }: ScopeSummaryPanelProps) {
-  const groupRows = breakdown.byGroup.filter((group) => group.count > 0)
-  const hasFrameworkRows = groupRows.length > 0 || breakdown.linkedByGroup.length > 0
+export function ScopeSummaryPanel({ total, platformLabel, breakdown, followRelated, isSelectedMode, frameworkLabel, benchmarkLabel }: ScopeSummaryPanelProps) {
+  const frameworkSections = groupBreakdownRowsByFramework(breakdown.byGroup.filter((group) => group.count > 0))
+  const hasFrameworkRows = frameworkSections.length > 0 || breakdown.linkedByGroup.length > 0
   return (
     <aside aria-label="Scope summary" data-testid="scope-summary" className="space-y-4 rounded-lg border border-border bg-panel p-4">
       <div>
@@ -46,13 +49,32 @@ export function ScopeSummaryPanel({ total, platformLabel, breakdown, followRelat
       {hasFrameworkRows && (
         <div className="space-y-1.5 border-t border-border pt-3">
           <SubHeading>By framework</SubHeading>
-          {groupRows.map((group) => (
-            <SummaryLine key={group.groupKey} label={groupLabel(group.groupKey)} value={String(group.count)} valueTestId="framework-row-value" />
-          ))}
+          {frameworkSections.map((section) => {
+            const [onlyRow] = section.rows
+            if (section.rows.length === 1 && onlyRow.benchmark === null) {
+              return <SummaryLine key={section.framework} label={frameworkLabel(section.framework)} value={String(onlyRow.count)} valueTestId="framework-row-value" />
+            }
+            return (
+              <div key={section.framework} className="space-y-1">
+                <p className="text-sm font-medium text-foreground">{frameworkLabel(section.framework)}</p>
+                {section.rows.map((row) => (
+                  <SummaryLine key={row.groupKey} isIndented label={row.benchmark === null ? 'Whole framework' : benchmarkLabel(row.benchmark)} value={String(row.count)} valueTestId="framework-row-value" />
+                ))}
+              </div>
+            )
+          })}
           {breakdown.linkedByGroup.map((group) => (
-            <SummaryLine key={`linked:${group.groupKey}`} label={`${groupLabel(group.groupKey)} (linked)`} value={String(group.count)} valueTestId="framework-row-value" />
+            <SummaryLine key={`linked:${group.groupKey}`} label={`${frameworkLabel(group.groupKey)} (linked)`} value={String(group.count)} valueTestId="framework-row-value" />
           ))}
-          {breakdown.overlap > 0 && <SummaryLine label="In both" value={`−${breakdown.overlap}`} valueTestId="overlap-row-value" />}
+          {breakdown.overlap > 0 && (
+            <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2 text-sm text-warning-foreground">
+              <span className="min-w-0">
+                Overlap
+                <span className="block text-xs opacity-80">rules counted under more than one</span>
+              </span>
+              <span data-testid="overlap-row-value" className="shrink-0 font-semibold">{`−${breakdown.overlap}`}</span>
+            </div>
+          )}
         </div>
       )}
 

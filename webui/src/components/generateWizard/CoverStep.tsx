@@ -1,7 +1,7 @@
 import type { FrameworkOption } from '../../logic/generate/frameworkCatalog'
 import { GENERATE_PLATFORMS, platformById, type GenerateOutput, type GeneratePlatformId } from '../../logic/generate/platforms'
 import { isPlatformSupported } from '../../logic/generate/registry'
-import { SELECTED_RULES_GROUP, groupKeyParts, type CoverageBreakdown } from '../../logic/generate/scope'
+import { SELECTED_RULES_GROUP, type CoverageBreakdown } from '../../logic/generate/scope'
 import type { WizardChoices } from '../../logic/generate/wizardState'
 import { cn } from '@/lib/utils'
 import { BenchmarkChips } from './BenchmarkChips'
@@ -64,12 +64,8 @@ export function CoverStep(props: CoverStepProps) {
 
   const optionBySource = new Map(options.map((option) => [option.sourceName, option]))
   const benchmarkLabelByCode = new Map(options.flatMap((option) => option.benchmarks.map((benchmark) => [benchmark.code, benchmark.label] as const)))
-  const groupLabel = (groupKey: string): string => {
-    if (groupKey === SELECTED_RULES_GROUP) return 'Your selected rules'
-    const { framework, benchmark } = groupKeyParts(groupKey)
-    const frameworkLabel = optionBySource.get(framework)?.label ?? framework
-    return benchmark === null ? frameworkLabel : `${frameworkLabel} · ${benchmarkLabelByCode.get(benchmark) ?? benchmark}`
-  }
+  const frameworkLabel = (framework: string): string => (framework === SELECTED_RULES_GROUP ? 'Your selected rules' : (optionBySource.get(framework)?.label ?? framework))
+  const benchmarkLabel = (benchmark: string): string => benchmarkLabelByCode.get(benchmark) ?? benchmark
   const chosenOptions = options.filter((option) => frameworks.includes(option.sourceName))
 
   return (
@@ -175,7 +171,8 @@ export function CoverStep(props: CoverStepProps) {
             breakdown={breakdown ?? EMPTY_BREAKDOWN}
             followRelated={followRelated}
             isSelectedMode={mode === 'selected'}
-            groupLabel={groupLabel}
+            frameworkLabel={frameworkLabel}
+            benchmarkLabel={benchmarkLabel}
           />
         </div>
       </div>
