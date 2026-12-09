@@ -84,10 +84,6 @@ export function setIncludeAllVersions(choices: WizardChoices, ruleId: string, in
   return { ...choices, includeAllVersionsRuleIds: include ? [...remaining, ruleId] : remaining }
 }
 
-export function startFromSelection(choices: WizardChoices): WizardChoices {
-  return { ...choices, mode: 'selected', step: choices.outputs.length > 0 ? 'cover' : 'outputs' }
-}
-
 function sameItems(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((item, position) => item === right[position])
 }

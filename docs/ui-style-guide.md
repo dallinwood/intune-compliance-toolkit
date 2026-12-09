@@ -38,6 +38,7 @@ Conventions for `webui/`. They codify the best patterns already in the code; whe
 - Sidebars: `w-64` from `md`, `border-r`, `aside aria-label="Filters"`. Catalog navigation trees are the one exception at `w-80` (long names).
 - Views fill the width; no centred `max-w-*` columns for app views (long prose inside a panel may cap at `max-w-prose`).
 - Scrolling: the app shell is viewport-high; each view has one main scroller (`main`, `overflow-y-auto`, `[scrollbar-gutter:stable]`). A sidebar may scroll only as a fallback; its default content must fit at 1280x800 (collapse long groups instead).
+- A main scroll container that holds sr-only or absolutely positioned content needs `relative`, or that content escapes the clip and stretches the page.
 
 ## 4. Type scale
 

@@ -6,7 +6,6 @@ import {
   normalizeChoices,
   setIncludeAllVersions,
   setRuleOverride,
-  startFromSelection,
   stepStates,
   toggleBenchmark,
   toggleFramework,
@@ -126,17 +125,6 @@ describe('wizard state', () => {
     expect(after.frameworks).toEqual(['asd_ism'])
     expect(after.benchmarks).toEqual([])
     expect(toggleFramework(after, 'mscp', ['cis_lvl1']).frameworks).toEqual(['asd_ism', 'mscp'])
-  })
-
-  it('startFromSelection lands on cover with outputs kept', () => {
-    const result = startFromSelection(choices({ outputs: ['compliance'] }))
-    expect(result.mode).toBe('selected')
-    expect(result.step).toBe('cover')
-    expect(result.outputs).toEqual(['compliance'])
-  })
-
-  it('startFromSelection stays on outputs when none is chosen', () => {
-    expect(startFromSelection(choices()).step).toBe('outputs')
   })
 
   it('includes a rule for all macOS versions once and leaves it out again', () => {

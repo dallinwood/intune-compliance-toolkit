@@ -26,7 +26,6 @@ export function CoverageSummarySheet({ groups }: CoverageSummarySheetProps) {
         }
       />
       <DialogContent
-        aria-label="Framework controls covered"
         className="top-0 right-0 left-auto h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 rounded-none sm:max-w-md sm:rounded-l-lg"
       >
         <DialogHeader>
