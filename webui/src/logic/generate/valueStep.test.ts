@@ -3,7 +3,7 @@ import type { SelectionMap } from '../selectionEntry'
 import type { Odv } from '../../types/library'
 import { inlineRule } from '../testRuleFixtures'
 import { committedVocabularyIndex } from '../testVocabularyFixtures'
-import { benchmarkFill, defaultValuesFilter, neededEntries, valueCounts, valueLabel, valueRuleEntries } from './valueStep'
+import { benchmarkFill, defaultValuesFilter, neededEntries, valueCounts, ruleValueLabel, valueLabel, valueRuleEntries } from './valueStep'
 
 function numberOdv(overrides: Partial<Odv> = {}): Odv {
   return {
@@ -156,5 +156,32 @@ describe('valueLabel', () => {
 
   it('returns Custom for a typed value', () => {
     expect(valueLabel(odvWithBenchmarks, 33, vocabularyIndex)).toEqual({ kind: 'custom', label: 'Custom' })
+  })
+
+  it('uses the first benchmark label when a value is shared by two benchmarks', () => {
+    const odv = numberOdv({ by_benchmark: { cis_lvl1: 15, cis_lvl2: 10, stig: 10 } })
+
+    expect(valueLabel(odv, 10, vocabularyIndex)).toEqual({ kind: 'preset', label: 'CIS Level 2' })
+  })
+})
+
+describe('ruleValueLabel', () => {
+  const vocabularyIndex = committedVocabularyIndex()
+  const presetOdv = (name: string) => numberOdv({ name, by_benchmark: { cis_lvl2: 10 } })
+
+  function twoValueRule() {
+    return inlineRule({ upstreamId: 'two_labels', overrides: { odvs: [presetOdv('first'), presetOdv('second')] } })
+  }
+
+  it('is custom when any value is custom, even next to a preset', () => {
+    expect(ruleValueLabel(twoValueRule(), { first: 10, second: 33 }, vocabularyIndex)).toEqual({ kind: 'custom', label: 'Custom' })
+  })
+
+  it('is the preset when a preset sits next to a default', () => {
+    expect(ruleValueLabel(twoValueRule(), { first: 10 }, vocabularyIndex)).toEqual({ kind: 'preset', label: 'CIS Level 2' })
+  })
+
+  it('is default when nothing is stored', () => {
+    expect(ruleValueLabel(twoValueRule(), {}, vocabularyIndex)).toEqual({ kind: 'default', label: 'Default' })
   })
 })

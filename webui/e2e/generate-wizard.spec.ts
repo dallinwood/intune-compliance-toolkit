@@ -256,6 +256,20 @@ test.describe('step 3', () => {
     await expect(firstCard.getByText('30d', { exact: true })).toBeVisible()
   })
 
+  test('toggling a header by keyboard keeps focus on it', async ({ page }) => {
+    await openValuesStepWithAllRules(page)
+    const header = ruleCards(page).first().locator('button[aria-expanded]')
+    await header.focus()
+
+    await page.keyboard.press('Enter')
+    await expect(header).toHaveAttribute('aria-expanded', 'true')
+    await expect(header).toBeFocused()
+
+    await page.keyboard.press('Enter')
+    await expect(header).toHaveAttribute('aria-expanded', 'false')
+    await expect(header).toBeFocused()
+  })
+
   test('preset shows its name', async ({ page }) => {
     await openValuesStepWithAllRules(page)
     const card = ruleCards(page).first()

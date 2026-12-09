@@ -15,7 +15,7 @@ const NO_STORED_VALUES: OdvValues = {}
 
 const LABEL_KIND_CLASS: Record<ValueLabelKind, string> = {
   default: 'bg-success text-success-foreground',
-  preset: 'bg-primary/10 text-primary',
+  preset: 'bg-primary/15 text-foreground ring-1 ring-primary/50',
   custom: 'border border-border bg-muted text-foreground',
 }
 
@@ -52,7 +52,7 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excl
   )
 
   const heading = (
-    <button type="button" aria-expanded={expanded} onClick={onToggle} className="min-w-0 flex-1 space-y-0.5 rounded-sm text-left">
+    <button type="button" aria-expanded={expanded} onClick={onToggle} className="min-w-40 flex-1 space-y-0.5 rounded-sm text-left">
       <span className="block text-sm font-semibold break-words text-foreground">{title}</span>
       <span className="block text-xs break-words text-muted-foreground">
         <span className="font-mono break-all">{upstreamRuleId(rule.id)}</span>
@@ -74,58 +74,57 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excl
     </Button>
   )
 
-  if (!expanded) {
-    const chipText = Object.values(usableValues).map(String).join(', ')
-    return (
-      <li data-testid="value-rule-card" data-rule-id={rule.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-border border-l-4 border-l-success-foreground bg-panel p-3">
-        {heading}
-        {chipText !== '' && (
-          <span title={chipText} className="max-w-full min-w-0 truncate rounded-sm bg-muted px-2 py-0.5 font-mono text-xs text-foreground">
-            {chipText}
-          </span>
-        )}
-        {badgeElement}
-        {revertButton}
-        <Button type="button" size="xs" variant="ghost" onClick={onToggle}>
-          Change
-        </Button>
-      </li>
-    )
-  }
+  const chipText = Object.values(usableValues).map(String).join(', ')
+  const isNeededUnresolved = entry.status === 'needed' && !excluded
 
   return (
     <li
       data-testid="value-rule-card"
       data-rule-id={rule.id}
-      className={cn('space-y-3 rounded-lg border border-border border-l-4 bg-panel p-4', entry.status === 'needed' && !excluded ? 'border-l-warning-border' : 'border-l-success-foreground')}
+      className={cn('rounded-lg border border-border border-l-4 bg-panel', expanded ? 'space-y-3 p-4' : 'p-3', isNeededUnresolved ? 'border-l-warning-border' : 'border-l-success-foreground')}
     >
-      <div className="flex flex-wrap items-start gap-3">
+      <div className={cn('flex flex-wrap gap-3', expanded ? 'items-start' : 'items-center')}>
         {heading}
+        {!expanded && chipText !== '' && (
+          <span title={chipText} className="max-w-full min-w-0 truncate rounded-sm bg-muted px-2 py-0.5 font-mono text-xs text-foreground">
+            {chipText}
+          </span>
+        )}
+        {!expanded && chipText === '' && <span className="text-xs text-muted-foreground">No value yet</span>}
         {badgeElement}
         {revertButton}
-      </div>
-      <div className="space-y-4">
-        {rule.odvs.map((odv) => (
-          <OrgDefinedValueInput
-            key={odv.name}
-            ruleId={rule.id}
-            odvName={odv.name}
-            odv={odv}
-            mode={odvSubstitutionMode(rule, odv)}
-            storedValue={Object.hasOwn(storedValues, odv.name) ? storedValues[odv.name] : null}
-            onCommit={(value) => setOdvValue(ruleRef, odv.name, value)}
-            onClear={() => clearOdvValue(ruleRef, odv.name)}
-            highlightedBenchmarkLabels={highlightedBenchmarkLabels}
-          />
-        ))}
-      </div>
-      {hasNeededWithoutSuggestion && (
-        <div className="space-y-1 border-t border-border pt-3">
-          <p className="text-xs text-muted-foreground">No framework suggests a value for this one.</p>
-          <Button type="button" size="sm" variant="outline" aria-pressed={excluded} onClick={() => onSetExcluded(!excluded)}>
-            {excluded ? 'Left out of the download (undo)' : 'Leave this rule out of the download'}
+        {!expanded && (
+          <Button type="button" size="xs" variant="ghost" onClick={onToggle}>
+            Change
           </Button>
-        </div>
+        )}
+      </div>
+      {expanded && (
+        <>
+          <div className="space-y-4">
+            {rule.odvs.map((odv) => (
+              <OrgDefinedValueInput
+                key={odv.name}
+                ruleId={rule.id}
+                odvName={odv.name}
+                odv={odv}
+                mode={odvSubstitutionMode(rule, odv)}
+                storedValue={Object.hasOwn(storedValues, odv.name) ? storedValues[odv.name] : null}
+                onCommit={(value) => setOdvValue(ruleRef, odv.name, value)}
+                onClear={() => clearOdvValue(ruleRef, odv.name)}
+                highlightedBenchmarkLabels={highlightedBenchmarkLabels}
+              />
+            ))}
+          </div>
+          {hasNeededWithoutSuggestion && (
+            <div className="space-y-1 border-t border-border pt-3">
+              <p className="text-xs text-muted-foreground">No framework suggests a value for this one.</p>
+              <Button type="button" size="sm" variant="outline" aria-pressed={excluded} onClick={() => onSetExcluded(!excluded)}>
+                {excluded ? 'Left out of the download (undo)' : 'Leave this rule out of the download'}
+              </Button>
+            </div>
+          )}
+        </>
       )}
     </li>
   )

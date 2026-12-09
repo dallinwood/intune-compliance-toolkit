@@ -1,6 +1,6 @@
 import type { Odv, Rule } from '../../types/library'
-import { termLabel, type VocabularyIndex } from '../vocabulary'
-import { canonicalOdvValue, odvSubstitutionMode, prepareOdvValue, resolveOdvValue } from '../odv'
+import type { VocabularyIndex } from '../vocabulary'
+import { canonicalOdvValue, odvQuickPicks, odvSubstitutionMode, prepareOdvValue, resolveOdvValue } from '../odv'
 import type { OdvValues, OrgDefinedValue, RuleRef, SelectionMap } from '../selectionEntry'
 import type { RuleOverride } from './scope'
 
@@ -40,6 +40,9 @@ function matchesRecommended(odv: Odv, value: OrgDefinedValue): boolean {
   return odv.recommended !== undefined && odv.recommended !== null && sameValue(odv, odv.recommended, value)
 }
 
+const RECOMMENDED_PICK_LABEL = 'Recommended'
+const BENCHMARK_LABEL_SEPARATOR = ', '
+
 export type ValueLabelKind = 'default' | 'preset' | 'custom'
 
 export interface ValueLabel {
@@ -49,8 +52,11 @@ export interface ValueLabel {
 
 export function valueLabel(odv: Odv, storedValue: OrgDefinedValue | null, vocabularyIndex: VocabularyIndex): ValueLabel {
   if (storedValue === null || matchesRecommended(odv, storedValue)) return { kind: 'default', label: 'Default' }
-  const presetBenchmark = Object.keys(odv.by_benchmark).find((benchmark) => sameValue(odv, odv.by_benchmark[benchmark], storedValue))
-  return presetBenchmark === undefined ? { kind: 'custom', label: 'Custom' } : { kind: 'preset', label: termLabel(vocabularyIndex, 'benchmarks', presetBenchmark) }
+  const presetPick = odvQuickPicks(odv, vocabularyIndex)
+    .filter((pick) => pick.label !== RECOMMENDED_PICK_LABEL)
+    .find((pick) => sameValue(odv, pick.value, storedValue))
+  // A value shared by several benchmarks is one chip whose label joins their names; the badge shows the first.
+  return presetPick === undefined ? { kind: 'custom', label: 'Custom' } : { kind: 'preset', label: presetPick.label.split(BENCHMARK_LABEL_SEPARATOR)[0] }
 }
 
 const LABEL_KIND_PRIORITY: readonly ValueLabelKind[] = ['custom', 'preset', 'default']
