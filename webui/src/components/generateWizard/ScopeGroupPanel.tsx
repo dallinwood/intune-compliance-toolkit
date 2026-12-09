@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import type { GenerateOutput } from '../../logic/generate/platforms'
 import type { ScopedRule } from '../../logic/generate/scope'
+import { StickyNote, TriangleAlert } from 'lucide-react'
 import { pluralize } from '../../lib/format'
+import { NOTE_ICON_LABELS, type RuleNote } from '../../logic/generate/ruleNotes'
 import { upstreamRuleId } from '../../logic/ruleDisplay'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
+import { RuleNoteIcon } from './RuleNoteIcon'
 
 const COLLAPSED_ROW_COUNT = 10
 
@@ -23,6 +26,7 @@ export interface ReviewRuleView {
   removedByYou: boolean
   needsValue: boolean
   valueChip: string | null
+  notes: readonly RuleNote[]
 }
 
 export interface ReviewRuleListProps {
@@ -31,6 +35,7 @@ export interface ReviewRuleListProps {
   onSetIncluded: (scopedRule: ScopedRule, included: boolean) => void
   // Undefined when the run has no values step to go back to.
   onChangeValues: (() => void) | undefined
+  showsOnlyRulesWithNotes: boolean
 }
 
 function OutputMarkers({ outputs, ruleOutputs }: { outputs: readonly GenerateOutput[]; ruleOutputs: readonly GenerateOutput[] }) {
@@ -58,7 +63,7 @@ function OutputMarkers({ outputs, ruleOutputs }: { outputs: readonly GenerateOut
   )
 }
 
-function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues }: { rule: ReviewRuleView } & Omit<ReviewRuleListProps, 'rules'>) {
+function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues }: { rule: ReviewRuleView } & Omit<ReviewRuleListProps, 'rules' | 'showsOnlyRulesWithNotes'>) {
   const { scopedRule } = rule
   const upstreamId = upstreamRuleId(scopedRule.ruleId)
   const explanation = [upstreamId, rule.relation, rule.removedByYou ? 'removed by you' : null].filter((part) => part !== null).join(' · ')
@@ -99,20 +104,58 @@ function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues }: { rule:
           </div>
         )}
       </div>
-      <OutputMarkers outputs={outputs} ruleOutputs={scopedRule.outputs} />
+      <div className="flex shrink-0 items-center gap-1">
+        {rule.notes.length > 0 && <RuleNoteIcon notes={rule.notes} onSetValues={onChangeValues} />}
+        <OutputMarkers outputs={outputs} ruleOutputs={scopedRule.outputs} />
+      </div>
     </li>
   )
 }
 
+function RuleLegend({ outputs, rules }: { outputs: readonly GenerateOutput[]; rules: readonly ReviewRuleView[] }) {
+  const hasNote = rules.some((rule) => rule.notes.some((note) => note.severity === 'info'))
+  const hasWarning = rules.some((rule) => rule.notes.some((note) => note.severity === 'warning'))
+  return (
+    <p data-testid="rule-legend" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2 text-xs text-muted-foreground">
+      {outputs.map((output) => (
+        <span key={output} className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="grid size-4 place-content-center rounded-sm bg-primary/10 text-[0.625rem] font-bold text-primary">
+            {OUTPUT_MARKERS[output].letter}
+          </span>
+          {`In the ${OUTPUT_MARKERS[output].label.toLowerCase()}`}
+        </span>
+      ))}
+      {hasNote && (
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="grid size-4 place-content-center rounded-sm bg-muted text-foreground">
+            <StickyNote className="size-3" />
+          </span>
+          {NOTE_ICON_LABELS.info}
+        </span>
+      )}
+      {hasWarning && (
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="grid size-4 place-content-center rounded-sm bg-warning text-warning-foreground">
+            <TriangleAlert className="size-3" />
+          </span>
+          {NOTE_ICON_LABELS.warning}
+        </span>
+      )}
+    </p>
+  )
+}
+
 // Rules found through a related link sit in their own sub-group after the rest.
-export function ReviewRuleList({ rules, ...rowProps }: ReviewRuleListProps) {
+export function ReviewRuleList({ rules, showsOnlyRulesWithNotes, ...rowProps }: ReviewRuleListProps) {
   const [showsAll, setShowsAll] = useState(false)
-  const ordered = [...rules.filter((rule) => !rule.scopedRule.viaRelated), ...rules.filter((rule) => rule.scopedRule.viaRelated)]
+  const listed = showsOnlyRulesWithNotes ? rules.filter((rule) => rule.notes.length > 0) : rules
+  const ordered = [...listed.filter((rule) => !rule.scopedRule.viaRelated), ...listed.filter((rule) => rule.scopedRule.viaRelated)]
   const shown = showsAll ? ordered : ordered.slice(0, COLLAPSED_ROW_COUNT)
   const shownSupporting = shown.filter((rule) => !rule.scopedRule.viaRelated)
   const shownRelated = shown.filter((rule) => rule.scopedRule.viaRelated)
   return (
     <>
+      {ordered.length === 0 && <p className="border-t border-border px-4 py-2.5 text-sm text-muted-foreground">No rules with notes here.</p>}
       <ul>
         {shownSupporting.map((rule) => (
           <ReviewRuleRow key={rule.scopedRule.ruleId} rule={rule} {...rowProps} />
@@ -135,6 +178,7 @@ export function ReviewRuleList({ rules, ...rowProps }: ReviewRuleListProps) {
           </Button>
         </div>
       )}
+      <RuleLegend outputs={rowProps.outputs} rules={listed} />
     </>
   )
 }

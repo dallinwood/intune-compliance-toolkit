@@ -375,6 +375,27 @@ test.describe('step 4', () => {
     }).toPass()
   })
 
+  test('note icon opens a popover', async ({ page }) => {
+    await reviewNist80053ModerateWithRelatedOnMacos(page)
+
+    const icon = page.getByTestId('rule-note-icon').first()
+    await expect(icon).toBeVisible({ timeout: 15_000 })
+    await icon.click()
+    await expect(page.getByTestId('rule-note-popover')).toContainText('Changed in the newest release')
+  })
+
+  test('show only rules with notes filters the list', async ({ page }) => {
+    await reviewNist80053ModerateWithRelatedOnMacos(page)
+    await expect(page.getByTestId('rule-note-icon').first()).toBeVisible({ timeout: 15_000 })
+    const rowsWithoutNotes = page.getByTestId('review-rule').filter({ hasNot: page.getByTestId('rule-note-icon') })
+    await expect(rowsWithoutNotes.first()).toBeVisible()
+
+    await page.getByRole('switch', { name: 'Show only rules with notes' }).click()
+
+    await expect(rowsWithoutNotes).toHaveCount(0)
+    await expect(page.getByTestId('review-rule').first()).toBeVisible()
+  })
+
   test('unticking a rule strikes it through and lowers the total', async ({ page }) => {
     await reviewEssentialEightMl1OnMacos(page)
     const totalBefore = await settledReviewTotal(page)

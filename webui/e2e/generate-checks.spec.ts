@@ -58,16 +58,10 @@ async function selectRules(page: Page, selections: { ruleId: string; odvValue: s
 }
 
 const checksLine = (page: Page) => page.getByTestId('checks-status')
-const checksPanel = (page: Page) => page.getByTestId('generate-checks')
-const checkRow = (page: Page, checkId: string) => checksPanel(page).locator(`[data-check-id="${checkId}"]`)
+const noteIcon = (page: Page, ruleId: string) => reviewRule(page, ruleId).getByTestId('rule-note-icon')
+const popover = (page: Page) => page.getByTestId('rule-note-popover')
 
-async function openChecks(page: Page) {
-  const toggle = checksLine(page).getByRole('button').first()
-  await expect(toggle).toBeVisible({ timeout: 15_000 })
-  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
-}
-
-test('a rule with an invalid organisation value is a warning in the checks line and does not block the download', async ({ page }) => {
+test('a rule with an invalid organisation value shows a warning on its row and does not block the download', async ({ page }) => {
   expect(CLEAN_RULE_ID).not.toBe('')
   await selectRules(page, [
     { ruleId: 'mscp.pwpolicy_minimum_length_enforce', odvValue: "12'" },
@@ -76,53 +70,47 @@ test('a rule with an invalid organisation value is a warning in the checks line 
 
   expect(await settledReviewTotal(page)).toBe(1)
   await expect(reviewRule(page, 'mscp.pwpolicy_minimum_length_enforce')).toContainText('Needs a value')
-  await expect(checksLine(page)).toContainText(/checks? needs? a look/)
-  await openChecks(page)
-  const warningRow = checkRow(page, 'organization-value')
-  await expect(warningRow).toContainText('Warning')
-  await expect(warningRow).toContainText('Left out of the download until each has a valid organisation value')
-  await expect(warningRow).toContainText('pwpolicy_minimum_length_enforce')
-  await expect(warningRow).toContainText('Organization value is invalid: Value must be a whole number.')
+  await expect(checksLine(page)).toContainText('No problems that block the download', { timeout: 15_000 })
+  await expect(checksLine(page)).toContainText('1 rule needs a value')
+
+  const icon = noteIcon(page, 'mscp.pwpolicy_minimum_length_enforce')
+  await expect(icon).toHaveAccessibleName(/Needs attention/)
+  await icon.click()
+  await expect(popover(page)).toContainText('Left out of the download until each has a valid organisation value')
+  await expect(popover(page)).toContainText('Organization value is invalid: Value must be a whole number.')
   await expect(downloadButton(page)).toBeEnabled()
 
-  await checksLine(page).getByRole('button', { name: 'Set values' }).click()
+  await popover(page).getByRole('button', { name: 'Set values' }).click()
   await expect(page.getByRole('heading', { name: "Set your organisation's values" })).toBeVisible()
 })
 
-test('a rule changed between the last two mSCP releases shows a closed changed-in-newest-release note that opens', async ({ page }) => {
+test('a rule changed between the last two mSCP releases shows a note icon that opens on its row', async ({ page }) => {
   expect(CHANGED_RULE_ID).not.toBe('')
   await selectRules(page, [{ ruleId: CHANGED_RULE_ID, odvValue: null }])
-  await openChecks(page)
 
-  const noteRow = checkRow(page, 'changed-in-newest-release')
-  await expect(noteRow).toBeVisible()
-  await expect(noteRow).toContainText('Note')
-  const toggle = noteRow.getByRole('button', { name: /1 rule/ })
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  const upstreamId = CHANGED_RULE_ID.slice(CHANGED_RULE_ID.indexOf('.') + 1)
-  await expect(noteRow.getByText(upstreamId, { exact: true })).toBeHidden()
-
-  await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  await expect(toggle).toBeFocused()
-  await expect(noteRow.getByText(upstreamId, { exact: true })).toBeVisible()
-  await expect(noteRow).toContainText('since')
+  const icon = noteIcon(page, CHANGED_RULE_ID)
+  await expect(icon).toBeVisible({ timeout: 15_000 })
+  await expect(icon).toHaveAccessibleName(/^Note:/)
+  await expect(popover(page)).toHaveCount(0)
+  await icon.click()
+  await expect(popover(page)).toContainText('Changed in the newest release')
+  await expect(popover(page)).toContainText('since')
+  await expect(checksLine(page)).toContainText('1 rule has notes')
 })
 
-test('a failing history index shows history-unavailable and the download still works', async ({ page }) => {
+test('a failing history index shows history-unavailable in the summary and the download still works', async ({ page }) => {
   await page.route('**/baselines/_history/mscp.json', (route) => route.fulfill({ status: 404, body: 'Not found' }))
   await selectRules(page, [{ ruleId: 'mscp.os_gatekeeper_enable', odvValue: null }])
-  await openChecks(page)
 
-  await expect(checkRow(page, 'history-unavailable')).toContainText('Release history could not be loaded for')
+  await expect(checksLine(page)).toContainText('Release history could not be loaded for', { timeout: 15_000 })
   await expect(downloadButton(page)).toBeEnabled()
 })
 
-test('a clean selection shows no problems found', async ({ page }) => {
+test('a clean selection shows no problems that block the download', async ({ page }) => {
   expect(CLEAN_RULE_ID).not.toBe('')
   await selectRules(page, [{ ruleId: CLEAN_RULE_ID, odvValue: null }])
 
-  await expect(checksLine(page)).toContainText('No problems found', { timeout: 15_000 })
-  await expect(checksPanel(page)).toHaveCount(0)
+  await expect(checksLine(page)).toContainText('No problems that block the download', { timeout: 15_000 })
+  await expect(page.getByTestId('rule-note-icon')).toHaveCount(0)
   await expect(checksLine(page)).not.toContainText('Running checks')
 })

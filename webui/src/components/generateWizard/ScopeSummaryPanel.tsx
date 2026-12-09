@@ -70,7 +70,7 @@ export function ScopeSummaryPanel({ total, platformLabel, breakdown, followRelat
             <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2 text-sm text-warning-foreground">
               <span className="min-w-0">
                 Overlap
-                <span className="block text-xs opacity-80">rules counted under more than one</span>
+                <span className="block text-xs opacity-80">Rules shared by multiple frameworks or benchmarks</span>
               </span>
               <span data-testid="overlap-row-value" className="shrink-0 font-semibold">{`−${breakdown.overlap}`}</span>
             </div>

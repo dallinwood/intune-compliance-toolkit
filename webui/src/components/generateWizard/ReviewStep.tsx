@@ -32,6 +32,7 @@ import { useVocabularyIndex } from '../../state/vocabularyContext'
 import type { ManifestSource } from '../../types/library'
 import { Button } from '@/components/ui/button'
 import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
+import { ruleNotes } from '../../logic/generate/ruleNotes'
 import { ChecksStatusLine } from './ChecksStatusLine'
 import { LinkedFrameworkPanel } from './LinkedFrameworkPanel'
 import { ReviewSidePanel } from './ReviewSidePanel'
@@ -147,6 +148,9 @@ export function ReviewStep(props: ReviewStepProps) {
     ...releaseChecksFor(releaseChecks ?? NO_RELEASE_CHECKS, checkedRuleIds),
   })
 
+  const { byRule: notesByRule, general: generalChecks } = ruleNotes(checks)
+  const [showsOnlyRulesWithNotes, setShowsOnlyRulesWithNotes] = useState(false)
+
   const needsValueIds = new Set(plan?.needsValue.map((note) => note.id) ?? [])
   const generatedIds = new Set(plan?.byOutput.flatMap((outputPlan) => outputPlan.generatable.map((rule) => rule.id)) ?? [])
   const rejectedById = new Map<string, DownloadPlanRuleNote>()
@@ -165,6 +169,7 @@ export function ReviewStep(props: ReviewStepProps) {
       removedByYou: ruleOverrides[scopedRule.ruleId] === 'exclude',
       needsValue: needsValueIds.has(scopedRule.ruleId),
       valueChip: rule !== undefined && rule.odvs.length > 0 && valueText !== '' ? valueText : null,
+      notes: notesByRule.get(scopedRule.ruleId) ?? [],
     }
   }
   const viewsIn = (rules: readonly ScopedRule[], groupKey: string) =>
@@ -182,6 +187,7 @@ export function ReviewStep(props: ReviewStepProps) {
     onSetIncluded: (scopedRule: ScopedRule, included: boolean) =>
       props.onSetRuleOverride(scopedRule.ruleId, overrideForInclusion(scopedRule, included, props.disabledLinkedGroups)),
     onChangeValues: hasValueStep ? () => props.onSetStep('values') : undefined,
+    showsOnlyRulesWithNotes,
   }
 
   const countsTowardsTotal = (scopedRule: ScopedRule) => scopedRule.included && (plan === null || generatedIds.has(scopedRule.ruleId))
@@ -346,7 +352,16 @@ export function ReviewStep(props: ReviewStepProps) {
                 showsMacosComplianceGuide={
                   platform === 'macos' && (plan?.byOutput.find((outputPlan) => outputPlan.output === 'compliance')?.generatable.length ?? 0) > 0
                 }
-                checksLine={<ChecksStatusLine checks={checks} pending={releaseChecks === null} onSetValues={rowProps.onChangeValues} />}
+                checksLine={
+                  <ChecksStatusLine
+                    pending={releaseChecks === null}
+                    rulesNeedingValueCount={needsValueIds.size}
+                    rulesWithNotesCount={notesByRule.size}
+                    generalChecks={generalChecks}
+                    showsOnlyRulesWithNotes={showsOnlyRulesWithNotes}
+                    onSetShowsOnlyRulesWithNotes={setShowsOnlyRulesWithNotes}
+                  />
+                }
                 download={downloadAction}
                 nothingToDownloadReason={hasNothingToDownload ? NOTHING_TO_DOWNLOAD_REASON : null}
                 notes={notes}

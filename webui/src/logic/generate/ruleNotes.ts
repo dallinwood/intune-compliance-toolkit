@@ -1,0 +1,37 @@
+import type { GenerateCheck, GenerateCheckId } from '../generateChecks'
+
+export const NOTE_ICON_LABELS = { info: 'Note', warning: 'Needs attention' } as const
+
+export interface RuleNote {
+  severity: 'warning' | 'info'
+  message: string
+  detail: string | null
+  checkId: GenerateCheckId
+}
+
+export interface RuleNotes {
+  byRule: Map<string, RuleNote[]>
+  // Checks that are not about any one rule; they stay in the side summary.
+  general: GenerateCheck[]
+}
+
+export function ruleNotes(checks: readonly GenerateCheck[]): RuleNotes {
+  const byRule = new Map<string, RuleNote[]>()
+  const general: GenerateCheck[] = []
+  for (const check of checks) {
+    if (check.occurrences.length === 0) {
+      general.push(check)
+      continue
+    }
+    const severity = check.severity === 'info' ? 'info' : 'warning'
+    for (const occurrence of check.occurrences) {
+      const note: RuleNote = { severity, message: check.message, detail: occurrence.detail, checkId: check.id }
+      byRule.set(occurrence.ruleId, [...(byRule.get(occurrence.ruleId) ?? []), note])
+    }
+  }
+  return { byRule, general }
+}
+
+export function topSeverity(notes: readonly RuleNote[]): RuleNote['severity'] {
+  return notes.some((note) => note.severity === 'warning') ? 'warning' : 'info'
+}

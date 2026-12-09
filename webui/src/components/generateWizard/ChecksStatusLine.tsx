@@ -1,74 +1,54 @@
-import { useId, useState } from 'react'
-import { CircleCheck, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Info } from 'lucide-react'
+import { Switch } from '@base-ui/react/switch'
 import { pluralize } from '../../lib/format'
 import type { GenerateCheck } from '../../logic/generateChecks'
-import { Button } from '@/components/ui/button'
-import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
-import { GenerateChecksPanel } from '../generate/GenerateChecksPanel'
 
 export interface ChecksStatusLineProps {
-  checks: GenerateCheck[]
   pending: boolean
-  // Undefined when the run has no values step to go back to.
-  onSetValues: (() => void) | undefined
+  rulesNeedingValueCount: number
+  rulesWithNotesCount: number
+  // Checks that are about no single rule.
+  generalChecks: readonly GenerateCheck[]
+  showsOnlyRulesWithNotes: boolean
+  onSetShowsOnlyRulesWithNotes: (shows: boolean) => void
 }
 
-// The release, custom-change and organisation-value checks folded into one line. Only warnings
-// count as problems; notes sit behind their own disclosure.
-export function ChecksStatusLine({ checks, pending, onSetValues }: ChecksStatusLineProps) {
-  const [isOpen, setIsOpen] = useState(false)
-  const panelId = useId()
-  const warningCount = checks.filter((check) => check.severity !== 'info').length
-  const noteCount = checks.length - warningCount
-  const needsValues = checks.some((check) => check.id === 'organization-value')
-
-  if (checks.length === 0) {
-    return (
-      <p data-testid="checks-status" className="flex items-center gap-2 text-sm text-muted-foreground">
-        {pending ? (
-          'Running checks...'
-        ) : (
-          <>
-            <CircleCheck aria-hidden="true" className="size-4 text-success-foreground" />
-            <span className="font-medium text-foreground">No problems found</span>
-          </>
-        )}
-      </p>
-    )
-  }
+// Nothing the checks find ever blocks the download; the per-rule detail lives on the rule rows.
+export function ChecksStatusLine(props: ChecksStatusLineProps) {
+  const { pending, rulesNeedingValueCount, rulesWithNotesCount, generalChecks, showsOnlyRulesWithNotes, onSetShowsOnlyRulesWithNotes } = props
+  const counts = [
+    rulesNeedingValueCount > 0 ? pluralize(rulesNeedingValueCount, 'rule needs a value', 'rules need a value') : null,
+    rulesWithNotesCount > 0 ? pluralize(rulesWithNotesCount, 'rule has notes', 'rules have notes') : null,
+  ].filter((part) => part !== null)
 
   return (
     <div data-testid="checks-status" className="space-y-2">
-      {warningCount === 0 && (
+      {pending ? (
+        <p className="text-sm text-muted-foreground">Running checks...</p>
+      ) : (
         <p className="flex items-center gap-2 text-sm">
-          <CircleCheck aria-hidden="true" className="size-4 text-success-foreground" />
-          <span className="font-medium text-foreground">No problems found</span>
+          <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-success-foreground" />
+          <span className="font-medium text-foreground">No problems that block the download</span>
         </p>
       )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-expanded={isOpen}
-        aria-controls={panelId}
-        onClick={() => setIsOpen(!isOpen)}
-        className="h-auto w-full justify-start px-1 py-1 whitespace-normal"
-      >
-        <DisclosureChevron isOpen={isOpen} />
-        {warningCount > 0 && <TriangleAlert aria-hidden="true" className="text-warning-foreground" />}
-        <span className="text-left">
-          {warningCount > 0 ? `${pluralize(warningCount, 'check needs', 'checks need')} a look` : pluralize(noteCount, 'note', 'notes')}
-        </span>
-      </Button>
-      {needsValues && onSetValues !== undefined && (
-        <Button type="button" variant="outline" size="xs" onClick={onSetValues}>
-          Set values
-        </Button>
-      )}
-      {pending && <p className="text-xs text-muted-foreground">Running checks...</p>}
-      <div id={panelId} hidden={!isOpen}>
-        {isOpen && <GenerateChecksPanel checks={checks} pending={false} />}
-      </div>
+      {counts.length > 0 && <p className="text-sm text-muted-foreground">{counts.join(' · ')}</p>}
+      {generalChecks.map((check) => (
+        <p key={check.id} className="flex items-start gap-2 text-xs text-muted-foreground">
+          <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <span className="min-w-0 break-words">{check.message}</span>
+        </p>
+      ))}
+      <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+        <Switch.Root
+          checked={showsOnlyRulesWithNotes}
+          onCheckedChange={onSetShowsOnlyRulesWithNotes}
+          aria-label="Show only rules with notes"
+          className="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-muted-foreground/40 p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-focus-ring data-checked:bg-primary"
+        >
+          <Switch.Thumb className="size-4 rounded-full bg-background shadow-sm transition-transform data-checked:translate-x-4" />
+        </Switch.Root>
+        Show only rules with notes
+      </label>
     </div>
   )
 }
