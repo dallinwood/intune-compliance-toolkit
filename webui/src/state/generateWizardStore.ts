@@ -11,6 +11,7 @@ import {
   setRuleOverride,
   startFromSelection,
   toggleBenchmark,
+  toggleFramework,
   toggleOutput,
   type NormalizeContext,
   type WizardChoices,
@@ -22,6 +23,7 @@ export interface GenerateWizardState extends WizardChoices {
   toggleOutput: (output: GenerateOutput) => void
   choosePlatform: (platform: GeneratePlatformId | null) => void
   chooseMode: (mode: WizardChoices['mode']) => void
+  toggleFramework: (sourceName: string, frameworkBenchmarks: readonly string[]) => void
   toggleBenchmark: (benchmark: string) => void
   setFollowRelated: (followRelated: boolean) => void
   setLinkedGroupEnabled: (groupKey: string, enabled: boolean) => void
@@ -39,6 +41,7 @@ export const useGenerateWizardStore = create<GenerateWizardState>()(
       toggleOutput: (output) => set((state) => toggleOutput(state, output)),
       choosePlatform: (platform) => set((state) => choosePlatform(state, platform)),
       chooseMode: (mode) => set((state) => chooseMode(state, mode)),
+      toggleFramework: (sourceName, frameworkBenchmarks) => set((state) => toggleFramework(state, sourceName, frameworkBenchmarks)),
       toggleBenchmark: (benchmark) => set((state) => toggleBenchmark(state, benchmark)),
       setFollowRelated: (followRelated) => set({ followRelated }),
       setLinkedGroupEnabled: (groupKey, enabled) => set((state) => setLinkedGroupEnabled(state, groupKey, enabled)),
@@ -51,7 +54,10 @@ export const useGenerateWizardStore = create<GenerateWizardState>()(
     }),
     {
       name: 'intune-toolkit:generate-wizard',
-      version: 1,
+      version: 2,
+      // Version 1 chose benchmarks only. Nothing to rewrite: the default merge supplies empty frameworks and
+      // normalizeChoices turns the benchmarks into frameworks once the library has loaded.
+      migrate: (persistedState) => persistedState as GenerateWizardState,
       storage: createJSONStorage(() => localStorage),
     },
   ),

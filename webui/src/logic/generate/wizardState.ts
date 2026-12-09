@@ -9,6 +9,8 @@ export interface WizardChoices {
   outputs: GenerateOutput[]
   platform: GeneratePlatformId | null
   mode: 'frameworks' | 'selected'
+  // Source names of the chosen frameworks; benchmarks only narrow a chosen framework.
+  frameworks: string[]
   benchmarks: string[]
   followRelated: boolean
   disabledLinkedGroups: string[]
@@ -21,6 +23,7 @@ export const DEFAULT_WIZARD_CHOICES: WizardChoices = {
   outputs: [],
   platform: null,
   mode: 'frameworks',
+  frameworks: [],
   benchmarks: [],
   followRelated: false,
   disabledLinkedGroups: [],
@@ -29,7 +32,9 @@ export const DEFAULT_WIZARD_CHOICES: WizardChoices = {
 }
 
 export interface NormalizeContext {
+  offeredFrameworks: ReadonlySet<string>
   offeredBenchmarks: ReadonlySet<string>
+  frameworksByBenchmark: ReadonlyMap<string, readonly string[]>
   scopeRuleIds: ReadonlySet<string>
   linkedGroupKeys: ReadonlySet<string>
   selectedCount: number
@@ -49,6 +54,12 @@ export function choosePlatform(choices: WizardChoices, platform: GeneratePlatfor
 
 export function chooseMode(choices: WizardChoices, mode: WizardChoices['mode']): WizardChoices {
   return { ...choices, mode }
+}
+
+export function toggleFramework(choices: WizardChoices, sourceName: string, frameworkBenchmarks: readonly string[]): WizardChoices {
+  const frameworks = toggled(choices.frameworks, sourceName)
+  if (frameworks.includes(sourceName)) return { ...choices, frameworks }
+  return { ...choices, frameworks, benchmarks: choices.benchmarks.filter((benchmark) => !frameworkBenchmarks.includes(benchmark)) }
 }
 
 export function toggleBenchmark(choices: WizardChoices, benchmark: string): WizardChoices {
@@ -80,7 +91,17 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
   // With no output chosen yet there is nothing to contradict the platform.
   const keepsPlatform = outputs.length === 0 || (choices.platform !== null && isPlatformSupported(choices.platform, outputs))
   const platform = keepsPlatform ? choices.platform : null
-  const benchmarks = choices.benchmarks.filter((benchmark) => context.offeredBenchmarks.has(benchmark))
+  // A round-1 state chose benchmarks only; each stands for every framework carrying it.
+  const claimedFrameworks =
+    choices.frameworks.length === 0 && choices.benchmarks.length > 0
+      ? [...new Set(choices.benchmarks.flatMap((benchmark) => context.frameworksByBenchmark.get(benchmark) ?? []))]
+      : choices.frameworks
+  const frameworks = claimedFrameworks.filter((framework) => context.offeredFrameworks.has(framework))
+  const benchmarks = choices.benchmarks.filter(
+    (benchmark) =>
+      context.offeredBenchmarks.has(benchmark) &&
+      (context.frameworksByBenchmark.get(benchmark) ?? []).some((framework) => frameworks.includes(framework)),
+  )
   // With no output chosen no rule is generatable, so the scope is empty; pruning against it would wipe
   // the user's framework switches and rule choices just for unticking the last output on the way to another.
   const canPruneAgainstScope = outputs.length > 0
@@ -94,6 +115,7 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
   const unchanged =
     sameItems(outputs, choices.outputs) &&
     platform === choices.platform &&
+    sameItems(frameworks, choices.frameworks) &&
     sameItems(benchmarks, choices.benchmarks) &&
     sameItems(disabledLinkedGroups, choices.disabledLinkedGroups) &&
     keptOverrideEntries.length === overrideEntries.length &&
@@ -104,6 +126,7 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
     ...choices,
     outputs,
     platform,
+    frameworks,
     benchmarks,
     disabledLinkedGroups,
     ruleOverrides: Object.fromEntries(keptOverrideEntries),

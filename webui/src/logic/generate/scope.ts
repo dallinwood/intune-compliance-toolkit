@@ -365,6 +365,9 @@ export function frameworkRuleCount(input: SingleChoiceInput, framework: string):
 }
 
 export function benchmarkRuleCount(input: SingleChoiceInput, framework: string, benchmark: string): number {
+  // Without this check a benchmark the framework does not carry would narrow nothing and count the whole framework.
+  const frameworkCarriesBenchmark = [...input.rowsById.values()].some((row) => row.sourceName === framework && row.benchmarks.includes(benchmark))
+  if (!frameworkCarriesBenchmark) return 0
   return resolveScope({ ...input, mode: 'frameworks', frameworks: [framework], benchmarks: [benchmark] }).counts.total
 }
 

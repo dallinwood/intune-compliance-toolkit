@@ -381,6 +381,11 @@ describe('frameworkRuleCount and benchmarkRuleCount', () => {
     expect(benchmarkRuleCount(baseInput, 'mscp', 'cis_lvl1')).toBe(1)
     expect(benchmarkRuleCount(baseInput, 'ism', 'e8_ml1')).toBe(2)
   })
+
+  it('counts 0 for a benchmark the framework does not carry', () => {
+    expect(benchmarkRuleCount(baseInput, 'ism', 'cis_lvl1')).toBe(0)
+    expect(benchmarkRuleCount(baseInput, 'mscp', 'unknown_benchmark')).toBe(0)
+  })
 })
 
 describe('groupKeyParts', () => {

@@ -7,6 +7,7 @@ import {
   setRuleOverride,
   startFromSelection,
   toggleBenchmark,
+  toggleFramework,
   toggleOutput,
   type NormalizeContext,
   type WizardChoices,
@@ -14,7 +15,12 @@ import {
 
 function context(overrides: Partial<NormalizeContext> = {}): NormalizeContext {
   return {
+    offeredFrameworks: new Set(['mscp', 'asd_ism']),
     offeredBenchmarks: new Set(['e8_ml1', 'cis_lvl1']),
+    frameworksByBenchmark: new Map([
+      ['e8_ml1', ['asd_ism', 'mscp']],
+      ['cis_lvl1', ['mscp']],
+    ]),
     scopeRuleIds: new Set(['mscp.a']),
     linkedGroupKeys: new Set(['asd_ism']),
     selectedCount: 3,
@@ -31,6 +37,7 @@ describe('wizard state', () => {
     const before = choices({
       outputs: ['compliance'],
       platform: 'windows',
+      frameworks: ['mscp'],
       benchmarks: ['e8_ml1', 'gone'],
       ruleOverrides: { 'mscp.a': 'include', 'lockdown.z': 'exclude' },
       disabledLinkedGroups: ['asd_ism', 'old_group'],
@@ -74,11 +81,41 @@ describe('wizard state', () => {
   })
 
   it('is idempotent and keeps the same reference when nothing changes', () => {
-    const messy = choices({ outputs: ['remediation', 'compliance'], platform: 'windows', benchmarks: ['gone'] })
+    const messy = choices({ outputs: ['remediation', 'compliance'], platform: 'windows', frameworks: ['gone_framework'], benchmarks: ['gone'] })
     const once = normalizeChoices(messy, context())
     const twice = normalizeChoices(once, context())
     expect(twice).toBe(once)
     expect(once).not.toBe(messy)
+  })
+
+  it('is idempotent after migrating round-1 benchmarks', () => {
+    const once = normalizeChoices(choices({ benchmarks: ['e8_ml1'] }), context())
+    expect(normalizeChoices(once, context())).toBe(once)
+  })
+
+  it('migrates round-1 benchmarks to their frameworks', () => {
+    const after = normalizeChoices(choices({ benchmarks: ['e8_ml1', 'cis_lvl1'] }), context())
+    expect(after.frameworks).toEqual(['asd_ism', 'mscp'])
+    expect(after.benchmarks).toEqual(['e8_ml1', 'cis_lvl1'])
+  })
+
+  it('drops benchmarks whose framework is not chosen', () => {
+    const after = normalizeChoices(choices({ frameworks: ['asd_ism'], benchmarks: ['e8_ml1', 'cis_lvl1'] }), context())
+    expect(after.frameworks).toEqual(['asd_ism'])
+    expect(after.benchmarks).toEqual(['e8_ml1'])
+  })
+
+  it('drops frameworks that are not offered', () => {
+    const after = normalizeChoices(choices({ frameworks: ['mscp', 'nist_800_53'] }), context())
+    expect(after.frameworks).toEqual(['mscp'])
+  })
+
+  it('dropping a framework drops its benchmarks', () => {
+    const before = choices({ frameworks: ['mscp', 'asd_ism'], benchmarks: ['cis_lvl1', 'e8_ml1'] })
+    const after = toggleFramework(before, 'mscp', ['cis_lvl1', 'e8_ml1'])
+    expect(after.frameworks).toEqual(['asd_ism'])
+    expect(after.benchmarks).toEqual([])
+    expect(toggleFramework(after, 'mscp', ['cis_lvl1']).frameworks).toEqual(['asd_ism', 'mscp'])
   })
 
   it('startFromSelection lands on cover with outputs kept', () => {
