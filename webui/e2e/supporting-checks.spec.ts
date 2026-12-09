@@ -175,7 +175,7 @@ test('an invalid stored value on a supporting rule flags it without blocking the
 })
 
 const valueCard = (page: Page, ruleId: string) => page.locator(`[data-testid="value-rule-card"][data-rule-id="${ruleId}"]`)
-const NOTHING_TO_DOWNLOAD = 'Nothing to download: every rule is unticked or still needs a value.'
+const NOTHING_TO_DOWNLOAD = 'Nothing to download: every rule is unticked, still needs a value, or has a warning.'
 
 // Every committed mSCP value has a default, so the rule is served without one to reach the "no suggestion" path.
 async function serveValueSupporterWithoutDefault(page: Page) {

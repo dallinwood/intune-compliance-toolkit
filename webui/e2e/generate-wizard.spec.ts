@@ -197,7 +197,7 @@ test.describe('step 3', () => {
     const progress = page.getByRole('navigation', { name: 'Generate progress' })
     await expect(progress.getByText('Review & download')).toContainText('3')
     await expect(progress.getByText('Set values')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /^Review \d+ rules$/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Review about \d+ rules$/ })).toBeVisible()
 
     await chooseFramework(page, /NIST macOS Security Compliance Project/)
     await chooseBenchmark(page, /CIS Level 1/)
@@ -499,7 +499,7 @@ test.describe('step 4', () => {
     })
     await chooseEssentialEightMl1OnMacos(page)
     await waitForRulesToLoad(page)
-    await page.getByRole('button', { name: /^Review \d+ rules$/ }).click()
+    await page.getByRole('button', { name: /^Review about \d+ rules$/ }).click()
 
     const loading = page.getByTestId('review-loading')
     await expect(loading.getByRole('progressbar', { name: 'Loading rules…' })).toBeVisible()
@@ -589,6 +589,39 @@ test.describe('step 4', () => {
     await expect(filter.getByRole('radio', { name: 'With notes' })).toBeChecked()
     await expect(rowsWithoutNotes).toHaveCount(0)
     await expect(page.getByTestId('review-rule').first()).toBeVisible()
+  })
+
+  test('the notes and warnings counts match the rows their filters list', async ({ page }) => {
+    test.setTimeout(300_000)
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        'intune-toolkit:generate-wizard',
+        JSON.stringify({
+          state: { step: 'review', outputs: ['compliance'], platform: 'macos', mode: 'frameworks', frameworks: ['asd_ism'], benchmarks: [], followRelated: false, disabledLinkedGroups: [], ruleOverrides: {}, includeAllVersionsRuleIds: [], valuesFilter: null },
+          version: 3,
+        }),
+      )
+    })
+    await page.goto('/generate')
+    const checksStatus = page.getByTestId('checks-status')
+    await expect(checksStatus.getByText('No problems that block the download')).toBeVisible({ timeout: 240_000 })
+
+    const countIn = async (pattern: RegExp) => Number((await checksStatus.innerText()).match(pattern)?.[1] ?? 0)
+    const notesCount = await countIn(/(\d+) rules? ha(?:s|ve) notes/)
+    const warningsCount = (await countIn(/(\d+) rules? ha(?:s|ve) warnings?/)) + (await countIn(/(\d+) rules? can't be generated/))
+    const filter = page.getByRole('radiogroup', { name: 'Which rules to show' })
+    const showEveryRow = async () => {
+      for (const toggle of await page.locator('button[aria-expanded="false"][aria-controls]').all()) await toggle.click()
+      for (const showAll of await page.getByRole('button', { name: /^Show all/ }).all()) await showAll.click()
+    }
+
+    await filter.getByRole('radio', { name: 'With notes' }).click()
+    await showEveryRow()
+    await expect(page.getByTestId('review-rule')).toHaveCount(notesCount)
+
+    await filter.getByRole('radio', { name: 'With warnings' }).click()
+    await showEveryRow()
+    await expect(page.getByTestId('review-rule')).toHaveCount(warningsCount)
   })
 
   test('rules mSCP lists no macOS version for show as warnings', async ({ page }) => {

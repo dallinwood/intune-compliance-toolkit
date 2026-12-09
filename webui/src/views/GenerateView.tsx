@@ -187,6 +187,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
           benchmarks={benchmarks}
           selectedCount={selectedRuleIds.size}
           frameworkOptions={options}
+          ruleCountByBenchmark={ruleCountByBenchmark}
           followRelated={followRelated}
           disabledLinkedGroups={disabledLinkedGroups}
           ruleOverrides={ruleOverrides}
@@ -267,7 +268,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
             </Button>
           }
           primary={{
-            label: hasValueStep ? 'Continue' : `Review ${totalRules} rules`,
+            label: hasValueStep ? 'Continue' : `Review about ${totalRules} rules`,
             disabled: totalRules === 0,
             onClick: () => setStep(hasValueStep ? 'values' : 'review'),
           }}

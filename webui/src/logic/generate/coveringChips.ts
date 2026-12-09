@@ -18,15 +18,18 @@ export interface CoveringChipsInput {
   frameworks: readonly string[]
   benchmarks: readonly string[]
   options: readonly Pick<FrameworkOption, 'sourceName' | 'label' | 'benchmarks'>[]
+  // Rules each benchmark brings for the platform, by framework; step 2 hides benchmarks with none, so the list does too.
+  benchmarkRuleCounts: ReadonlyMap<string, ReadonlyMap<string, number>>
 }
 
-export function coveringChips({ mode, selectedCount, frameworks, benchmarks, options }: CoveringChipsInput): CoveringChip[] {
+export function coveringChips({ mode, selectedCount, frameworks, benchmarks, options, benchmarkRuleCounts }: CoveringChipsInput): CoveringChip[] {
   if (mode === 'selected') return [{ key: 'selected-rules', label: `Your selected rules (${selectedCount})`, includes: [] }]
   return frameworks.map((sourceName) => {
     const option = options.find((candidate) => candidate.sourceName === sourceName)
     const frameworkBenchmarks = option?.benchmarks ?? []
     const chosen = frameworkBenchmarks.filter((benchmark) => benchmarks.includes(benchmark.code)).map((benchmark) => benchmark.label)
-    const includes = chosen.length > 0 ? chosen : [ALL_OF_FRAMEWORK_LABEL, ...frameworkBenchmarks.map((benchmark) => benchmark.label)]
+    const withRules = frameworkBenchmarks.filter((benchmark) => (benchmarkRuleCounts.get(sourceName)?.get(benchmark.code) ?? 0) > 0)
+    const includes = chosen.length > 0 ? chosen : [ALL_OF_FRAMEWORK_LABEL, ...withRules.map((benchmark) => benchmark.label)]
     return { key: sourceName, label: option?.label ?? sourceName, includes }
   })
 }

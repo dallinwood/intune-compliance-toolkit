@@ -16,6 +16,8 @@ export interface ReviewTotals {
   fromYourFrameworks: number
   fromLinkedFrameworks: number
   removed: number
+  // Listed rules the download does not contain because they cannot be generated or have no macOS version.
+  leftOut: number
   frameworkCount: number
 }
 
@@ -66,11 +68,12 @@ function LegendLine({ colourClass, label, count }: { colourClass: string; label:
 
 export function ReviewSidePanel(props: ReviewSidePanelProps) {
   const { totals, loadProgress, yourFrameworksLabel, outputCounts, coverageSummary, showsMacosComplianceGuide, checksLine, download, nothingToDownloadReason, notes } = props
-  const barTotal = Math.max(totals.fromYourFrameworks + totals.fromLinkedFrameworks + totals.removed, 1)
+  const barTotal = Math.max(totals.fromYourFrameworks + totals.fromLinkedFrameworks + totals.removed + totals.leftOut, 1)
   const segments = [
     { colourClass: 'bg-primary', count: totals.fromYourFrameworks },
     { colourClass: 'bg-chart-2', count: totals.fromLinkedFrameworks },
     { colourClass: 'bg-muted-foreground/30', count: totals.removed },
+    { colourClass: 'bg-warning-foreground/40', count: totals.leftOut },
   ]
   return (
     <aside aria-label="Download summary" className="space-y-4 rounded-lg border border-border bg-panel p-4">
@@ -96,6 +99,7 @@ export function ReviewSidePanel(props: ReviewSidePanelProps) {
         <LegendLine colourClass="bg-primary" label={yourFrameworksLabel} count={totals.fromYourFrameworks} />
         <LegendLine colourClass="bg-chart-2" label="Linked frameworks" count={totals.fromLinkedFrameworks} />
         <LegendLine colourClass="bg-muted-foreground/30" label="Removed" count={totals.removed} />
+        <LegendLine colourClass="bg-warning-foreground/40" label="Not in the download" count={totals.leftOut} />
       </div>
       <ul className="space-y-2 border-t border-border pt-3">
         {outputCounts.map(({ output, count }) => (

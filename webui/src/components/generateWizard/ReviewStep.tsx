@@ -33,7 +33,7 @@ import { Button } from '@/components/ui/button'
 import { groupCoverageControls } from '../../logic/generate/coverageSummary'
 import { coveringChips } from '../../logic/generate/coveringChips'
 import type { FrameworkOption } from '../../logic/generate/frameworkCatalog'
-import { ruleNotes, type NotesFilter } from '../../logic/generate/ruleNotes'
+import { ruleNotes, rulesWithWarningIds, type NotesFilter } from '../../logic/generate/ruleNotes'
 import { ChecksStatusLine } from './ChecksStatusLine'
 import { LoadingIndicator } from './LoadingIndicator'
 import { LinkedFrameworkPanel } from './LinkedFrameworkPanel'
@@ -55,6 +55,7 @@ export interface ReviewStepProps {
   benchmarks: readonly string[]
   selectedCount: number
   frameworkOptions: readonly FrameworkOption[]
+  ruleCountByBenchmark: ReadonlyMap<string, ReadonlyMap<string, number>>
   followRelated: boolean
   disabledLinkedGroups: readonly string[]
   ruleOverrides: Readonly<Record<string, RuleOverride>>
@@ -85,7 +86,7 @@ function SectionHeading({ children }: { children: string }) {
   return <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{children}</h3>
 }
 
-const NOTHING_TO_DOWNLOAD_REASON = 'Nothing to download: every rule is unticked or still needs a value.'
+const NOTHING_TO_DOWNLOAD_REASON = 'Nothing to download: every rule is unticked, still needs a value, or has a warning.'
 
 export function ReviewStep(props: ReviewStepProps) {
   const { scope, outputs, platform, mode, benchmarks, ruleOverrides, includeAllVersionsRuleIds, benchmarkLabels, sources, coveredVersions, hasValueStep } = props
@@ -144,7 +145,8 @@ export function ReviewStep(props: ReviewStepProps) {
     ...rejectedNotes.filter((note) => !note.canIncludeAllVersions),
   ]
 
-  const checkedRuleIds = new Set([...scopedRules.filter((scopedRule) => scopedRule.included).map((scopedRule) => scopedRule.ruleId), ...scope.anchorIds])
+  // Only rules listed as rows: an anchor control is never a row, so notes on it would have nowhere to show.
+  const checkedRuleIds = new Set(scopedRules.filter((scopedRule) => scopedRule.included).map((scopedRule) => scopedRule.ruleId))
   const skippedCustomChanges = (fetchedRules ?? [])
     .filter(({ rule, overlaid }) => checkedRuleIds.has(rule.id) && overlaid.skipped.length > 0)
     .map(({ rule, overlaid }) => ({ ruleId: rule.id, title: rule.title, skipped: overlaid.skipped }))
@@ -160,6 +162,11 @@ export function ReviewStep(props: ReviewStepProps) {
 
   const { byRule: notesByRule, general: generalChecks } = ruleNotes(checks)
   const [notesFilter, setNotesFilter] = useState<NotesFilter>('all')
+
+  // The warnings filter shows every rule with a warning note, which includes the can't-be-generated ones;
+  // the two summary lines split that total so no rule is counted twice.
+  const cannotGenerateIds = new Set(cannotGenerate.map((note) => note.id))
+  const actionableWarningRuleCount = [...rulesWithWarningIds(notesByRule)].filter((ruleId) => !cannotGenerateIds.has(ruleId)).length
 
   const needsValueIds = new Set(plan?.needsValue.map((note) => note.id) ?? [])
   const includedForAllVersionsIds = new Set(plan?.includedForAllVersions.map((rule) => rule.id) ?? [])
@@ -245,6 +252,10 @@ export function ReviewStep(props: ReviewStepProps) {
     fromYourFrameworks: countedRules.filter((scopedRule) => scopedRule.placement === 'primary').length,
     fromLinkedFrameworks: countedRules.filter((scopedRule) => scopedRule.placement === 'linked').length,
     removed: scopedRules.filter((scopedRule) => !scopedRule.included).length,
+    // Ticked but not generated (no macOS version, or can't be generated) and seeds no output supports: listed rows the download lacks.
+    leftOut:
+      unsupportedScopedRules.length +
+      (plan === null ? 0 : scopedRules.filter((scopedRule) => scopedRule.included && !generatedIds.has(scopedRule.ruleId)).length),
     frameworkCount: new Set(countedRules.map((scopedRule) => scopedRule.groupKey)).size,
   }
   const hasNothingToDownload = plan !== null && plan.ruleCount === 0
@@ -267,8 +278,15 @@ export function ReviewStep(props: ReviewStepProps) {
   ]
 
   const coverageGroups = useMemo(() => groupCoverageControls(plan?.manual ?? [], sources), [plan, sources])
-  const coveringLabels = mode === 'selected' ? ['My selected rules'] : benchmarks.map(benchmarkLabel)
-  const chips = coveringChips({ mode, selectedCount: props.selectedCount, frameworks: props.frameworks, benchmarks, options: props.frameworkOptions })
+  const chips = coveringChips({
+    mode,
+    selectedCount: props.selectedCount,
+    frameworks: props.frameworks,
+    benchmarks,
+    options: props.frameworkOptions,
+    benchmarkRuleCounts: props.ruleCountByBenchmark,
+  })
+  const yourFrameworksLabel = mode === 'selected' ? 'Your selected rules' : chips.length === 1 ? chips[0].label : 'Your frameworks'
 
   return (
     <>
@@ -341,7 +359,7 @@ export function ReviewStep(props: ReviewStepProps) {
               <ReviewSidePanel
                 totals={totals}
                 loadProgress={fetched.status === 'loading' ? fetched : null}
-                yourFrameworksLabel={mode === 'selected' ? 'Your selected rules' : coveringLabels.length === 1 ? coveringLabels[0] : 'Your frameworks'}
+                yourFrameworksLabel={yourFrameworksLabel}
                 outputCounts={outputs.map((output) => ({
                   output,
                   count: plan?.byOutput.find((outputPlan) => outputPlan.output === output)?.generatable.length ?? 0,
@@ -355,10 +373,8 @@ export function ReviewStep(props: ReviewStepProps) {
                     pending={releaseChecks === null}
                     rulesNeedingValueCount={needsValueIds.size}
                     rulesWithNotesCount={notesByRule.size}
-                    warningRuleCount={
-                      new Set([...noMacosVersion, ...(plan?.includedForAllVersions ?? []), ...(plan?.needsValue ?? [])].map((note) => note.id)).size
-                    }
-                    cannotGenerateCount={cannotGenerate.length}
+                    warningRuleCount={actionableWarningRuleCount}
+                    cannotGenerateCount={cannotGenerateIds.size}
                     generalChecks={generalChecks}
                     notesFilter={notesFilter}
                     onSetNotesFilter={setNotesFilter}

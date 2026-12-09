@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerateCheck } from '../generateChecks'
-import { matchesNotesFilter, ruleNotes, topSeverity } from './ruleNotes'
+import { matchesNotesFilter, ruleNotes, rulesWithWarningIds, topSeverity } from './ruleNotes'
 
 const valueCheck: GenerateCheck = {
   id: 'organization-value',
@@ -53,5 +53,16 @@ describe('ruleNotes', () => {
     const { byRule } = ruleNotes([releaseCheck, valueCheck])
     expect(topSeverity(byRule.get('mscp.pwpolicy') ?? [])).toBe('warning')
     expect(topSeverity(byRule.get('mscp.gatekeeper') ?? [])).toBe('info')
+  })
+})
+
+describe('rulesWithWarningIds', () => {
+  it('lists exactly the rules the warnings filter shows', () => {
+    const { byRule } = ruleNotes([valueCheck, releaseCheck])
+    const warningIds = rulesWithWarningIds(byRule)
+    const filteredIds = [...byRule.keys()].filter((ruleId) => matchesNotesFilter(byRule.get(ruleId) ?? [], 'warnings'))
+
+    expect(warningIds).toEqual(new Set(filteredIds))
+    expect(warningIds).toEqual(new Set(['mscp.pwpolicy']))
   })
 })

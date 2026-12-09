@@ -43,3 +43,8 @@ export function matchesNotesFilter(notes: readonly RuleNote[], filter: NotesFilt
 export function topSeverity(notes: readonly RuleNote[]): RuleNote['severity'] {
   return notes.some((note) => note.severity === 'warning') ? 'warning' : 'info'
 }
+
+// The rules the "With warnings" filter shows, so a count of them always matches the rows listed.
+export function rulesWithWarningIds(byRule: ReadonlyMap<string, readonly RuleNote[]>): Set<string> {
+  return new Set([...byRule].filter(([, notes]) => matchesNotesFilter(notes, 'warnings')).map(([ruleId]) => ruleId))
+}
