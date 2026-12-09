@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Generate - round 2</title>
+<style>
+  :root { --p:#1f7a99; --p-dark:#165a72; --tint:#e8f4f8; --tint2:#d3eaf2; --fg:#18181b; --mut:#71717a; --bd:#e4e4e7; --soft:#f4f4f5; --bg:#fff; --page:#f6f7f8; --green:#15803d; --green-bg:#eaf7ee; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--fg); background:#e9ebee; padding:28px 20px 60px; }
+  .intro { max-width:1120px; margin:0 auto 18px; } .intro h1 { font-size:22px; margin:0 0 4px; } .intro p { margin:0; color:var(--mut); }
+  .label { max-width:1120px; margin:30px auto 10px; font-weight:700; font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--p-dark); }
+  .label span { color:var(--mut); font-weight:500; text-transform:none; letter-spacing:0; margin-left:8px; }
+  .browser { max-width:1120px; margin:0 auto; background:var(--page); border-radius:12px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.12); border:1px solid #d4d4d8; position:relative; }
+  .hdr { display:flex; align-items:center; gap:16px; background:var(--bg); padding:12px 22px; border-bottom:1px solid var(--bd); }
+  .hdr b { font-size:17px; } .hdr .r { margin-left:auto; display:flex; gap:10px; align-items:center; color:var(--mut); font-size:13px; }
+  .iconbtn { border:1px solid var(--bd); border-radius:8px; padding:5px 10px; color:var(--fg); background:#fff; display:inline-flex; gap:6px; align-items:center; }
+  .iconbtn.on { border-color:var(--p); background:var(--tint); color:var(--p-dark); }
+  .tabs { background:var(--bg); padding:0 22px; border-bottom:1px solid var(--bd); display:flex; gap:22px; }
+  .tabs span { padding:10px 0; color:var(--mut); } .tabs .act { color:var(--p); border-bottom:2px solid var(--p); font-weight:600; }
+  .gone { text-decoration:line-through; color:#b91c1c; opacity:.8; }
+  .drawer { position:absolute; top:52px; right:16px; width:340px; background:#fff; border:1px solid var(--bd); border-radius:14px; box-shadow:0 12px 30px rgba(0,0,0,.15); padding:18px; z-index:2; }
+  .drawer h3 { margin:0 0 12px; font-size:16px; }
+  .sect { border-top:1px solid var(--soft); padding:12px 0; } .sect:first-of-type { border-top:none; padding-top:0; }
+  .sect h4 { margin:0 0 4px; font-size:13px; } .sect p { margin:0 0 8px; color:var(--mut); font-size:12.5px; }
+  .seg { display:inline-flex; background:var(--soft); border-radius:9px; padding:3px; flex-wrap:wrap; }
+  .seg span { padding:5px 11px; border-radius:7px; color:var(--mut); font-size:13px; } .seg .on { background:#fff; color:var(--fg); font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.1); }
+  .btn { display:inline-flex; align-items:center; gap:6px; background:var(--p); color:#fff; border-radius:8px; padding:8px 16px; font-weight:600; font-size:14px; }
+  .btn.ghost { background:#fff; color:var(--fg); border:1px solid var(--bd); font-weight:500; } .btn.sm { padding:5px 11px; font-size:13px; }
+  .page { padding:26px 32px 30px; min-height:380px; }
+  .muted { color:var(--mut); }
+  .wiz { background:var(--bg); border-bottom:1px solid var(--bd); padding:14px 32px 0; }
+  .prog { display:flex; gap:18px; } .prog span { padding:10px 0 12px; color:var(--mut); border-bottom:3px solid var(--soft); flex:1; } .prog .done { color:var(--fg); border-color:var(--tint2); } .prog .cur { color:var(--fg); font-weight:600; border-color:var(--p); }
+  .toprow { display:flex; align-items:flex-start; gap:18px; margin-bottom:22px; flex-wrap:wrap; }
+  .toprow .title { flex:1; min-width:280px; } .title h2 { margin:0 0 4px; font-size:24px; } .title p { margin:0 0 14px; color:var(--mut); }
+  .mapbox { background:#fff; border:1px solid var(--bd); border-radius:12px; padding:10px 12px; width:300px; }
+  .mapbox .h { font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); font-weight:700; margin-bottom:6px; display:flex; justify-content:space-between; }
+  .mapbox .seg { display:flex; } .mapbox .seg span { flex:1; text-align:center; }
+  .mapbox small { display:block; color:var(--mut); font-size:12px; margin-top:6px; }
+  .grid { display:grid; grid-template-columns:1fr 300px; gap:22px; align-items:start; }
+  .sh { font-weight:700; font-size:15px; margin:0 0 3px; } .ss { color:var(--mut); font-size:13px; margin:0 0 12px; }
+  .plats { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:26px; }
+  .plat { background:#fff; border:1.5px solid var(--bd); border-radius:12px; padding:12px 14px; } .plat.on { border-color:var(--p); background:var(--tint); box-shadow:0 0 0 3px var(--tint); }
+  .plat b { display:block; } .plat small { color:var(--mut); }
+  .fws { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:26px; }
+  .fw { background:#fff; border:1.5px solid var(--bd); border-radius:12px; padding:12px 14px; position:relative; }
+  .fw.on { border-color:var(--p); background:var(--tint); box-shadow:0 0 0 3px var(--tint); }
+  .fw b { display:block; padding-right:26px; } .fw small { color:var(--mut); display:block; }
+  .fw .ck { position:absolute; top:12px; right:12px; width:18px; height:18px; border-radius:5px; border:1.5px solid #a1a1aa; } .fw.on .ck { background:var(--p); border-color:var(--p); }
+  .tag { display:inline-block; font-size:11px; font-weight:600; border-radius:5px; padding:1px 7px; margin-top:6px; background:var(--soft); color:var(--mut); } .tag.p { background:var(--tint2); color:var(--p-dark); }
+  .bgrp { margin-bottom:14px; } .bgrp .gh { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); font-weight:700; margin-bottom:8px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { border:1.5px solid var(--bd); background:#fff; border-radius:999px; padding:6px 12px; font-size:13.5px; } .chip small { color:var(--mut); margin-left:6px; }
+  .chip.on { border-color:var(--p); background:var(--tint); color:var(--p-dark); font-weight:600; }
+  .side { background:#fff; border:1px solid var(--bd); border-radius:14px; padding:18px; position:sticky; top:10px; }
+  .side .k { font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); font-weight:700; }
+  .big { font-size:40px; font-weight:800; letter-spacing:-.02em; line-height:1.05; margin-top:4px; } .bigl { color:var(--mut); font-size:13px; margin-bottom:14px; }
+  .row { display:flex; justify-content:space-between; padding:7px 0; border-top:1px solid var(--soft); font-size:13.5px; } .row span:first-child { color:var(--mut); }
+  .row.ind span:first-child { padding-left:14px; }
+  .sub { font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); font-weight:700; margin:14px 0 4px; }
+  .note { font-size:12.5px; color:var(--mut); background:var(--soft); border-radius:8px; padding:9px 11px; margin-top:12px; }
+  .foot { display:flex; justify-content:space-between; align-items:center; background:#fff; border-top:1px solid var(--bd); padding:12px 32px; }
+  .callout { max-width:1120px; margin:14px auto 0; background:#fff; border-left:4px solid var(--p); border-radius:8px; padding:12px 16px; font-size:13.5px; color:#3f3f46; }
+  .callout ul { margin:6px 0 0 18px; padding:0; }
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>Generate, round 2</h1>
+  <p>Two screens: the header with a new Settings panel, and a reworked "What to cover" step. Example: macOS, with NIST SP 800-53 and ASD ISM chosen.</p>
+</div>
+
+<!-- SCREEN A: header + settings -->
+<div class="label">Header <span>Generate button removed, Export/Import moved into Settings</span></div>
+<div class="browser" style="min-height:420px">
+  <div class="hdr">
+    <b>Intune Compliance Toolkit</b>
+    <div class="r">
+      <span>12 selected</span><span style="color:var(--p)">Clear selection</span>
+      <span class="gone">Export · Import · Generate</span>
+      <span class="iconbtn">🔍 Search <small style="border:1px solid var(--bd);border-radius:4px;padding:0 4px">Ctrl K</small></span>
+      <span class="iconbtn on">⚙ Settings</span>
+    </div>
+  </div>
+  <div class="tabs"><span class="act">Frameworks</span><span>Generate</span><span>Licences</span><span>Products</span></div>
+  <div class="page muted">(Frameworks view underneath)</div>
+
+  <div class="drawer">
+    <h3>Settings</h3>
+    <div class="sect">
+      <h4>Rule lists</h4>
+      <p>How long rule lists are shown, everywhere in the toolkit.</p>
+      <div class="seg"><span>25</span><span>50</span><span>100</span><span>200</span><span class="on">Infinite scroll</span></div>
+    </div>
+    <div class="sect">
+      <h4>Appearance</h4>
+      <div class="seg"><span>Light</span><span>Dark</span><span class="on">Match system</span></div>
+    </div>
+    <div class="sect">
+      <h4>Your settings file</h4>
+      <p>Selected rules, organisation values and supporting-check choices. Use it to back up or share your setup.</p>
+      <span class="btn ghost sm">⬇ Export</span> <span class="btn ghost sm">⬆ Import</span>
+    </div>
+  </div>
+</div>
+<div class="callout">
+  <ul>
+    <li>The header keeps "12 selected · Clear selection", because that applies wherever you are. Export, Import and the Generate button go.</li>
+    <li>The Settings panel opens from a gear button next to Search. The rows-per-page choice moves here from under the rules table, is remembered between visits, and becomes the single place to change it.</li>
+    <li>Appearance is optional. It would replace the "Dark mode" link in the footer. Say if you'd rather leave that where it is.</li>
+  </ul>
+</div>
+
+<!-- SCREEN B: step 2 -->
+<div class="label">Step 2 <span>Frameworks first, then their benchmarks; mapping as a compact box top right</span></div>
+<div class="browser">
+  <div class="hdr"><b>Intune Compliance Toolkit</b><div class="r"><span class="iconbtn">🔍 Search</span><span class="iconbtn">⚙ Settings</span></div></div>
+  <div class="tabs"><span>Frameworks</span><span class="act">Generate</span><span>Licences</span><span>Products</span></div>
+  <div class="wiz"><div class="prog"><span class="done">✓ What to create</span><span class="cur">2 What to cover</span><span>3 Review & download</span></div></div>
+  <div class="page">
+    <div class="toprow">
+      <div class="title">
+        <h2>What should it cover?</h2>
+        <p>Choose frameworks, then narrow them with benchmarks if you want to. Only rules that can be checked automatically are counted.</p>
+        <div class="seg"><span class="on">Frameworks</span><span>My selected rules · 12</span></div>
+      </div>
+      <div class="mapbox">
+        <div class="h">Mapping <span title="what this does">ⓘ</span></div>
+        <div class="seg"><span class="on">Supported only</span><span>+ Related</span></div>
+        <small>Related also adds looser matches, e.g. through NIST 800-171.</small>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div>
+        <div class="sh">Platform</div>
+        <div class="plats">
+          <div class="plat on"><b>macOS</b><small>265 automated rules</small></div>
+          <div class="plat"><b>Windows 11</b><small>Unsupported for compliance policies yet</small></div>
+        </div>
+
+        <div class="sh">Frameworks</div>
+        <p class="ss">Pick one or more. A framework with no benchmark chosen covers all of it.</p>
+        <div class="fws">
+          <div class="fw"><span class="ck"></span><b>NIST macOS Security Compliance Project</b><small>about 265 macOS rules</small><span class="tag">Platform baseline</span></div>
+          <div class="fw on"><span class="ck"></span><b>NIST SP 800-53 Rev. 5</b><small>about 236 macOS rules through mappings</small><span class="tag p">4 benchmarks</span></div>
+          <div class="fw on"><span class="ck"></span><b>ASD Information Security Manual</b><small>about 144 macOS rules through mappings</small><span class="tag p">8 benchmarks</span></div>
+          <div class="fw"><span class="ck"></span><b>NIST SP 800-171 Rev. 3</b><small>about 210 macOS rules through mappings</small><span class="tag">No benchmarks</span></div>
+          <div class="fw" style="opacity:.55"><span class="ck"></span><b>ASD Essentials for enterprise IT</b><small>No macOS rules mapped yet (turn on Related)</small></div>
+        </div>
+
+        <div class="sh">Benchmarks <span class="muted" style="font-weight:400;font-size:13px">· optional</span></div>
+        <p class="ss">Only benchmarks from the frameworks you picked. Choose some to narrow a framework down; leave a framework empty to cover all of it.</p>
+        <div class="bgrp">
+          <div class="gh">NIST SP 800-53 Rev. 5</div>
+          <div class="chips">
+            <span class="chip">800-53 Low <small>~120</small></span>
+            <span class="chip on">800-53 Moderate <small>~225</small></span>
+            <span class="chip">800-53 High <small>~227</small></span>
+            <span class="chip">800-53 Privacy <small>~13</small></span>
+          </div>
+        </div>
+        <div class="bgrp">
+          <div class="gh">ASD Information Security Manual</div>
+          <div class="chips">
+            <span class="chip on">Essential Eight ML1 <small>~10</small></span>
+            <span class="chip">Essential Eight ML2 <small>~24</small></span>
+            <span class="chip">Essential Eight ML3 <small>~25</small></span>
+            <span class="chip">ISM Non-classified <small>~144</small></span>
+            <span class="chip">ISM OFFICIAL: Sensitive <small>~144</small></span>
+            <span class="chip">ISM PROTECTED <small>~144</small></span>
+            <span class="chip">ISM SECRET <small>~144</small></span>
+            <span class="chip">ISM TOP SECRET <small>~144</small></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="side">
+        <div class="k">Will be loaded</div>
+        <div class="big">229</div>
+        <div class="bigl">automated macOS rules</div>
+
+        <div class="sub">By framework</div>
+        <div class="row"><span>NIST SP 800-53 · Moderate</span><span>225</span></div>
+        <div class="row"><span>ASD ISM · Essential Eight ML1</span><span>10</span></div>
+        <div class="row"><span>In both</span><span>−6</span></div>
+
+        <div class="sub">How they were found</div>
+        <div class="row"><span>Map straight to a chosen control</span><span>229</span></div>
+        <div class="row"><span>Through a linked framework</span><span>0</span></div>
+
+        <div class="note">You can untick linked frameworks or single rules on the review step.</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span class="btn ghost">← Back</span><span class="btn">Review 229 rules →</span></div>
+</div>
+<div class="callout">
+  <ul>
+    <li><b>Frameworks</b> are the same ones as the Frameworks tab. Each card counts the automated macOS rules it brings, directly or through mappings. Manual controls aren't counted anywhere on this step.</li>
+    <li><b>Benchmarks</b> only appear once a framework is picked, grouped under that framework. They narrow it; a framework with no benchmark chosen means "all of it" (needed for NIST 800-171, which has none).</li>
+    <li><b>Mapping</b> sits next to the title as a small two-way switch, because it changes everything below it.</li>
+    <li><b>Right panel</b>: one big number, then "by framework" and "how they were found", each adding up to the total. Rule counts are illustrative.</li>
+  </ul>
+</div>
+<!-- SCREEN C: review rows with note icons -->
+<div class="label">Review & download <span>Notes and warnings move onto the rule rows</span></div>
+<div class="browser">
+  <style>
+    .rv { display:grid; grid-template-columns:1fr 300px; gap:22px; padding:22px 32px; align-items:start; }
+    .panel { background:#fff; border:1px solid var(--bd); border-radius:14px; overflow:hidden; }
+    .ph { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-bottom:1px solid var(--soft); }
+    .rr { display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--soft); position:relative; }
+    .cb { width:17px; height:17px; border-radius:5px; background:var(--p); flex:none; }
+    .rr .t { flex:1; } .rr .t small { display:block; color:var(--mut); font-size:12px; }
+    .mk { width:24px; height:22px; border-radius:6px; display:grid; place-items:center; font-size:11px; font-weight:700; background:var(--tint2); color:var(--p-dark); }
+    .mk.note { background:var(--soft); color:#52525b; font-size:13px; }
+    .mk.warn { background:#fef3c7; color:#b45309; font-size:13px; }
+    .mk.focus { outline:2px solid var(--p); outline-offset:1px; }
+    .pop { position:absolute; right:52px; top:40px; width:330px; background:#fff; border:1px solid var(--bd); border-radius:10px; box-shadow:0 10px 24px rgba(0,0,0,.14); padding:12px 14px; z-index:3; font-size:13px; }
+    .pop .ttl { font-weight:700; display:flex; gap:6px; align-items:center; margin-bottom:4px; }
+    .pop p { margin:0 0 6px; color:#3f3f46; } .pop a { color:var(--p); font-weight:500; }
+    .legend2 { display:flex; gap:14px; font-size:12.5px; color:var(--mut); padding:10px 16px; background:var(--page); border-top:1px solid var(--soft); }
+    .legend2 span { display:inline-flex; gap:6px; align-items:center; }
+    .ok { display:flex; gap:8px; align-items:center; color:var(--green); background:var(--green-bg); border-radius:8px; padding:8px 11px; font-size:13px; }
+    .sumline { font-size:13px; color:var(--mut); margin-top:8px; }
+  </style>
+  <div class="rv">
+    <div class="panel">
+      <div class="ph"><b>NIST SP 800-53 · Moderate</b><span class="tag p" style="margin:0">225 of 225</span></div>
+      <div class="rr"><span class="cb"></span><span class="t">Enable Security Auditing<small>audit_auditd_enabled · supports au-12</small></span><span class="mk note focus" title="Note">🗒</span><span class="mk">C</span></div>
+      <div class="pop">
+        <div class="ttl">🗒 Note</div>
+        <p><b>Changed in the newest release of its framework.</b> What it checks or where it applies may differ from earlier bundles.</p>
+        <a>See what changed →</a>
+      </div>
+      <div class="rr"><span class="cb"></span><span class="t">Require a Minimum Password Length of [value] Characters<small>pwpolicy_minimum_length_enforce · supports ia-5</small></span><span class="mk warn" title="Warning">⚠</span><span class="mk">C</span></div>
+      <div class="rr"><span class="cb"></span><span class="t">Configure Audit Log Files to Not Contain Access Control Lists<small>audit_acls_files_configure · supports au-9</small></span><span style="width:24px"></span><span class="mk">C</span></div>
+      <div class="rr"><span class="cb"></span><span class="t">Configure Audit Retention to 7d<small>audit_retention_configure · supports au-11</small></span><span class="mk note">🗒</span><span class="mk">C</span></div>
+      <div class="legend2"><span><span class="mk">C</span> In the compliance policy</span><span><span class="mk note">🗒</span> Note</span><span><span class="mk warn">⚠</span> Needs attention</span></div>
+    </div>
+    <div class="side">
+      <div class="k">Checks</div>
+      <div class="ok" style="margin-top:8px">✓ No problems that block the download</div>
+      <div class="sumline">⚠ 1 rule needs a value · 🗒 75 rules have notes</div>
+      <div class="sumline">Look for the icons on the rule rows, or <a style="color:var(--p)">show only rules with notes</a>.</div>
+    </div>
+  </div>
+</div>
+<div class="callout">
+  <ul>
+    <li>Each rule row gets a small icon next to its <b>C</b> marker, in the same style: a notepad for a note, an amber triangle for something that needs attention. Hover or click (or tab to it and press Enter) to open a small popover with the message and a link to act on it.</li>
+    <li>The side panel keeps only a one-line summary with counts, plus a "show only rules with notes" filter, instead of the long expandable list.</li>
+    <li>Messages that aren't about one rule (e.g. "history for this framework couldn't be loaded") stay as a single line in the side panel.</li>
+  </ul>
+</div>
+</body>
+</html>
