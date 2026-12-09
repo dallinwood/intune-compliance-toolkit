@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { unzipSync } from 'fflate'
-import { continueToReview, downloadButton, reviewRule, reviewTotal, settledReviewTotal } from './generateFlow'
+import { continueToReview, downloadButton, reviewHeading, reviewRule, reviewTotal, settledReviewTotal } from './generateFlow'
 
 const EMPTY_MAPPING_INDEX = { schema_version: 1, by_rule: {} }
 const EMPTY_CATALOG_INDEX = { schema_version: 1, vendors: [], products: [], licences: [], by_product: {} }
@@ -457,5 +457,29 @@ test.describe('step 4', () => {
     await expect(row).toContainText('removed by you')
     await expect(row.getByTestId('review-rule-title')).toHaveClass(/line-through/)
     await expect(reviewTotal(page)).toHaveText(String(totalBefore - 1))
+  })
+
+  test('progress steps jump back', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/generate')
+    const progress = page.getByRole('navigation', { name: 'Generate progress' })
+    await expect(progress.locator('[aria-disabled="true"]').filter({ hasText: 'Review & download' })).toBeVisible()
+    await expect(progress.getByRole('button', { name: /Review & download/ })).toHaveCount(0)
+
+    await reviewEssentialEightMl1OnMacos(page)
+    await progress.getByRole('button', { name: /What to create/ }).click()
+    await expect(page.getByRole('button', { name: /Compliance policies/ })).toHaveAttribute('aria-pressed', 'true')
+    await expect(progress.locator('[aria-current="step"]').filter({ hasText: 'What to create' })).toBeVisible()
+
+    await progress.getByRole('button', { name: /Review & download/ }).click()
+    await expect(reviewHeading(page)).toBeVisible()
+  })
+
+  test('narrow progress opens a list of steps to jump back', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 })
+    await reviewEssentialEightMl1OnMacos(page)
+    await page.getByRole('button', { name: /^Step \d of \d/ }).click()
+    await page.getByRole('button', { name: /What to cover/ }).click()
+    await expect(page.getByRole('heading', { name: 'What should it cover?' })).toBeVisible()
   })
 })

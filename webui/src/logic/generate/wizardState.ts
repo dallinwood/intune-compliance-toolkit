@@ -133,3 +133,28 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
     mode,
   }
 }
+
+export type StepState = 'done' | 'current' | 'available' | 'locked'
+
+export interface StepCompletion {
+  outputsChosen: boolean
+  coverageHasRules: boolean
+}
+
+// A step the run does not have (the values step without value rules) is reported as locked and never shown.
+export function stepStates(steps: readonly WizardStep[], current: WizardStep, completion: StepCompletion): Record<WizardStep, StepState> {
+  const gateHolds: Record<WizardStep, boolean> = {
+    outputs: completion.outputsChosen,
+    cover: completion.coverageHasRules,
+    values: true,
+    review: true,
+  }
+  const currentPosition = steps.indexOf(current)
+  const states: Record<WizardStep, StepState> = { outputs: 'locked', cover: 'locked', values: 'locked', review: 'locked' }
+  steps.forEach((step, position) => {
+    if (position < currentPosition) states[step] = 'done'
+    else if (position === currentPosition) states[step] = 'current'
+    else states[step] = steps.slice(0, position).every((earlierStep) => gateHolds[earlierStep]) ? 'available' : 'locked'
+  })
+  return states
+}

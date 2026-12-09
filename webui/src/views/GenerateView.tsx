@@ -11,6 +11,7 @@ import { frameworkOptions } from '../logic/generate/frameworkCatalog'
 import { GENERATE_OUTPUT_LABELS, platformById } from '../logic/generate/platforms'
 import { benchmarkRuleCount, coverageBreakdown, frameworkRuleCount, resolveScope, type ScopedRule } from '../logic/generate/scope'
 import { neededEntries, valueRuleEntries } from '../logic/generate/valueStep'
+import { stepStates, type WizardStep } from '../logic/generate/wizardState'
 import { useGenerateWizardStore } from '../state/generateWizardStore'
 import { useRuleMappings } from '../state/mappingsContext'
 import { useSelectionStore } from '../state/selectionStore'
@@ -155,17 +156,18 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     [options],
   )
 
-  const steps: WizardProgressStep[] = [
-    { id: 'outputs', label: 'What to create' },
-    { id: 'cover', label: 'What to cover' },
-    ...(hasValueStep
-      ? [{ id: 'values' as const, label: 'Set values', ...(neededValueCount > 0 ? { badge: `${neededValueCount} needed` } : {}) }]
-      : []),
-    { id: 'review', label: 'Review & download' },
-  ]
+  const stepOrder: WizardStep[] = ['outputs', 'cover', ...(hasValueStep ? ['values' as const] : []), 'review']
+  const stepStateById = stepStates(stepOrder, step, { outputsChosen: outputs.length > 0, coverageHasRules: (scope?.counts.total ?? 0) > 0 })
+  const stepLabels: Record<WizardStep, string> = { outputs: 'What to create', cover: 'What to cover', values: 'Set values', review: 'Review & download' }
+  const steps: WizardProgressStep[] = stepOrder.map((stepId) => ({
+    id: stepId,
+    label: stepLabels[stepId],
+    state: stepStateById[stepId],
+    ...(stepId === 'values' && neededValueCount > 0 ? { badge: `${neededValueCount} needed` } : {}),
+  }))
   const totalRules = scope?.counts.total ?? 0
   const breakdown = useMemo(() => (scope === null ? null : coverageBreakdown(scope)), [scope])
-  const progress = <WizardProgress steps={steps} current={step} />
+  const progress = <WizardProgress steps={steps} onSelectStep={setStep} />
 
   if (step === 'review' && scope !== null && platform !== null) {
     return (

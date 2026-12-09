@@ -6,6 +6,7 @@ import {
   normalizeChoices,
   setRuleOverride,
   startFromSelection,
+  stepStates,
   toggleBenchmark,
   toggleFramework,
   toggleOutput,
@@ -142,5 +143,24 @@ describe('wizard state', () => {
     expect(toggleBenchmark(choices({ benchmarks: ['e8_ml1'] }), 'e8_ml1').benchmarks).toEqual([])
     expect(chooseMode(choices(), 'selected').mode).toBe('selected')
     expect(choosePlatform(choices(), 'macos').platform).toBe('macos')
+  })
+
+  it('marks earlier steps done and later steps available when complete', () => {
+    const states = stepStates(['outputs', 'cover', 'values', 'review'], 'values', { outputsChosen: true, coverageHasRules: true })
+    expect(states).toEqual({ outputs: 'done', cover: 'done', values: 'current', review: 'available' })
+  })
+
+  it('locks later steps when an earlier step is incomplete', () => {
+    const noOutputs = stepStates(['outputs', 'cover', 'review'], 'outputs', { outputsChosen: false, coverageHasRules: true })
+    expect(noOutputs).toMatchObject({ outputs: 'current', cover: 'locked', review: 'locked' })
+    const noRules = stepStates(['outputs', 'cover', 'review'], 'cover', { outputsChosen: true, coverageHasRules: false })
+    expect(noRules).toMatchObject({ outputs: 'done', cover: 'current', review: 'locked' })
+    const outputsDone = stepStates(['outputs', 'cover', 'review'], 'outputs', { outputsChosen: true, coverageHasRules: true })
+    expect(outputsDone).toMatchObject({ cover: 'available', review: 'available' })
+  })
+
+  it('does not let the values step gate the review', () => {
+    const states = stepStates(['outputs', 'cover', 'values', 'review'], 'cover', { outputsChosen: true, coverageHasRules: true })
+    expect(states).toMatchObject({ values: 'available', review: 'available' })
   })
 })
