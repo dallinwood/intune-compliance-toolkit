@@ -48,6 +48,13 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excl
     onToggle()
   }
 
+  // The value chip and Change button unmount when the card opens, so focus has nowhere to stay
+  // and moves into the field whether the click came from a pointer or the keyboard.
+  function openAndFocusField() {
+    focusFieldOnOpenRef.current = true
+    onToggle()
+  }
+
   useEffect(() => {
     if (expanded && focusFieldOnOpenRef.current) {
       fieldsRef.current?.querySelector<HTMLElement>(FIELD_SELECTOR)?.focus()
@@ -108,7 +115,7 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excl
             type="button"
             data-testid="value-chip"
             title={chipText}
-            onClick={toggleFromClick}
+            onClick={openAndFocusField}
             className="max-w-full min-w-0 cursor-pointer truncate rounded-sm bg-muted px-2 py-0.5 font-mono text-xs text-foreground"
           >
             {chipText}
@@ -118,7 +125,7 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excl
         {badgeElement}
         {revertButton}
         {!expanded && (
-          <Button type="button" size="xs" variant="ghost" onClick={toggleFromClick}>
+          <Button type="button" size="xs" variant="ghost" onClick={openAndFocusField}>
             Change
           </Button>
         )}

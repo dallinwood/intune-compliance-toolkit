@@ -36,6 +36,7 @@ function StepContent({ step, position }: { step: WizardProgressStep; position: n
     <>
       <StepMarker step={step} position={position} />
       {step.label}
+      {step.state === 'locked' && <span className="sr-only">{' (unavailable)'}</span>}
       {step.badge !== undefined && (
         <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">{step.badge}</span>
       )}
@@ -85,7 +86,7 @@ export function WizardProgress({ steps, onSelectStep }: WizardProgressProps) {
       {currentPosition >= 0 && (
         <div className="space-y-2 sm:hidden">
           <Popover open={compactListOpen} onOpenChange={setCompactListOpen}>
-            <PopoverTrigger className="flex items-center gap-1.5 rounded-md text-sm font-semibold text-foreground">
+            <PopoverTrigger className="flex items-center gap-1.5 rounded-md text-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               Step {currentPosition + 1} of {steps.length} {'·'} {steps[currentPosition].label}
               <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
             </PopoverTrigger>
