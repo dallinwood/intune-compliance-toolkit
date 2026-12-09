@@ -4,7 +4,10 @@ import { NO_TARGET_KEY } from '../applicability'
 import type { MappedRule } from '../mappingIndex'
 import {
   SELECTED_RULES_GROUP,
+  benchmarkRuleCount,
+  coverageBreakdown,
   frameworkRuleCount,
+  groupKeyParts,
   overrideForInclusion,
   resolveScope,
   scopedRuleRelation,
@@ -74,6 +77,7 @@ function scopeInput(overrides: Partial<ScopeInput> & Pick<ScopeInput, 'rowsById'
     outputs: ['compliance'],
     platform: 'macos',
     mode: 'frameworks',
+    frameworks: ['mscp', 'ism', 'lockdown_cis_windows11'],
     benchmarks: ['e8_ml1'],
     selectedRuleIds: new Set(),
     followRelated: false,
@@ -120,20 +124,94 @@ describe('resolveScope', () => {
   it('seeds automated rules carrying a chosen benchmark as primary', () => {
     const result = resolveScope(scopeInput(frameworkFixture()))
     const direct = scopedRule(result.primary, 'mscp.direct')
-    expect(direct).toMatchObject({ placement: 'primary', groupKey: 'e8_ml1', viaRelated: false, isSeed: true, supports: [], outputs: ['compliance'], included: true })
+    expect(direct).toMatchObject({
+      placement: 'primary',
+      groupKey: 'mscp|e8_ml1',
+      groupKeys: ['mscp|e8_ml1'],
+      viaRelated: false,
+      isSeed: true,
+      supports: [],
+      outputs: ['compliance'],
+      included: true,
+    })
   })
 
-  it('groups a seed under the first chosen benchmark it carries', () => {
+  it('groups a seed under the first chosen benchmark it carries and lists every one', () => {
     const rowsById = rowsOf([row('mscp.both', { status: 'automated', benchmarks: ['cis_lvl1', 'e8_ml1'] })])
-    const result = resolveScope(scopeInput({ rowsById, byRule: new Map(), benchmarks: ['e8_ml1', 'cis_lvl1'] }))
-    expect(scopedRule(result.primary, 'mscp.both').groupKey).toBe('e8_ml1')
+    const result = resolveScope(scopeInput({ rowsById, byRule: new Map(), frameworks: ['mscp'], benchmarks: ['e8_ml1', 'cis_lvl1'] }))
+    expect(scopedRule(result.primary, 'mscp.both')).toMatchObject({ groupKey: 'mscp|e8_ml1', groupKeys: ['mscp|e8_ml1', 'mscp|cis_lvl1'] })
+  })
+
+  it('a framework with no chosen benchmark seeds all its rules', () => {
+    const result = resolveScope(scopeInput({ ...frameworkFixture(), frameworks: ['mscp'], benchmarks: [] }))
+    expect(ruleIds(result.primary)).toEqual(['mscp.deep', 'mscp.direct', 'mscp.supporter'])
+    for (const primaryRule of result.primary) expect(primaryRule).toMatchObject({ groupKey: 'mscp', groupKeys: ['mscp'], isSeed: true })
+    expect(result.cannotGenerate.map((unsupported) => unsupported.ruleId)).toEqual(['mscp.no_check'])
+    expect(result.anchorIds).toEqual([])
+  })
+
+  it('chosen benchmarks narrow only their own framework', () => {
+    const rowsById = rowsOf([
+      row('mscp.cis', { status: 'automated', benchmarks: ['cis_lvl1'] }),
+      row('mscp.plain', { status: 'automated' }),
+      row('ism.e8_control', { status: 'manual', benchmarks: ['e8_ml1'] }),
+      row('ism.other_control', { status: 'manual' }),
+    ])
+    const result = resolveScope(scopeInput({ rowsById, byRule: new Map(), frameworks: ['mscp', 'ism'], benchmarks: ['e8_ml1'] }))
+    expect(ruleIds(result.primary)).toEqual(['mscp.cis', 'mscp.plain'])
+    expect(result.primary.map((primaryRule) => primaryRule.groupKey)).toEqual(['mscp', 'mscp'])
+    expect(result.anchorIds).toEqual(['ism.e8_control'])
+  })
+
+  it('does not seed rules of unchosen frameworks that carry a chosen benchmark', () => {
+    const rowsById = rowsOf([
+      row('mscp.moderate', { status: 'automated', benchmarks: ['800-53r5_moderate'] }),
+      row('mscp.moderate_mapped', { status: 'automated', benchmarks: ['800-53r5_moderate'] }),
+      row('nist_800_53.ac_1', { status: 'manual', benchmarks: ['800-53r5_moderate'] }),
+    ])
+    const byRule: ByRule = new Map()
+    supports(byRule, 'mscp.moderate_mapped', 'nist_800_53.ac_1')
+    const result = resolveScope(scopeInput({ rowsById, byRule, frameworks: ['nist_800_53'], benchmarks: ['800-53r5_moderate'] }))
+    expect(ruleIds([...result.primary, ...result.linked])).toEqual(['mscp.moderate_mapped'])
+    expect(scopedRule(result.primary, 'mscp.moderate_mapped')).toMatchObject({
+      groupKey: 'nist_800_53|800-53r5_moderate',
+      groupKeys: ['nist_800_53|800-53r5_moderate'],
+      isSeed: false,
+    })
+  })
+
+  it('lists every primary group a rule qualifies for, strongest first', () => {
+    const rowsById = rowsOf([row('mscp.plain', { status: 'automated' }), row('ism.e8_control', { status: 'manual', benchmarks: ['e8_ml1'] })])
+    const byRule: ByRule = new Map()
+    supports(byRule, 'mscp.plain', 'ism.e8_control')
+    const result = resolveScope(scopeInput({ rowsById, byRule, frameworks: ['ism', 'mscp'], benchmarks: ['e8_ml1'] }))
+    expect(scopedRule(result.primary, 'mscp.plain')).toMatchObject({ groupKey: 'mscp', groupKeys: ['mscp', 'ism|e8_ml1'], isSeed: true })
+  })
+
+  it('counts automatable controls only when a supporter is included', () => {
+    const { rowsById, byRule } = frameworkFixture()
+    rowsById.set('ism.unsupported_control', row('ism.unsupported_control', { status: 'manual', benchmarks: ['e8_ml1'] }))
+
+    const everything = resolveScope(scopeInput({ rowsById, byRule }))
+    expect(everything.anchorIds).toEqual(['ism.anchor', 'ism.deep_anchor', 'ism.unsupported_control'])
+    expect(everything.automatableControlIds).toEqual(['ism.anchor', 'ism.deep_anchor'])
+    expect(everything.counts.automatableControls).toBe(2)
+
+    const supporterExcluded = resolveScope(scopeInput({ rowsById, byRule, ruleOverrides: { 'mscp.supporter': 'exclude' } }))
+    expect(supporterExcluded.automatableControlIds).toEqual(['ism.deep_anchor'])
+
+    const nothingIncluded = resolveScope(
+      scopeInput({ rowsById, byRule, ruleOverrides: { 'mscp.supporter': 'exclude' }, disabledLinkedGroups: ['nist_800_53'] }),
+    )
+    expect(nothingIncluded.automatableControlIds).toEqual([])
+    expect(nothingIncluded.counts.automatableControls).toBe(0)
   })
 
   it('pulls direct supporters of manual anchors into the anchor\'s group', () => {
     const result = resolveScope(scopeInput(frameworkFixture()))
-    expect(result.manualAnchorIds).toEqual(['ism.anchor', 'ism.deep_anchor'])
+    expect(result.anchorIds).toEqual(['ism.anchor', 'ism.deep_anchor'])
     const supporter = scopedRule(result.primary, 'mscp.supporter')
-    expect(supporter).toMatchObject({ placement: 'primary', groupKey: 'e8_ml1', viaRelated: false, isSeed: false, included: true })
+    expect(supporter).toMatchObject({ placement: 'primary', groupKey: 'ism|e8_ml1', groupKeys: ['ism|e8_ml1'], viaRelated: false, isSeed: false, included: true })
     expect(supporter.supports).toHaveLength(1)
     expect(supporter.supports[0].controlId).toBe('ism.anchor')
     expect(supporter.supports[0].path.map((hop) => [hop.fromRuleId, hop.step, hop.toRuleId])).toEqual([['mscp.supporter', 'supports', 'ism.anchor']])
@@ -143,14 +221,14 @@ describe('resolveScope', () => {
   it('groups deeper supporters under the linking framework', () => {
     const result = resolveScope(scopeInput(frameworkFixture()))
     const deep = scopedRule(result.linked, 'mscp.deep')
-    expect(deep).toMatchObject({ placement: 'linked', groupKey: 'nist_800_53', viaRelated: false, isSeed: false, included: true })
+    expect(deep).toMatchObject({ placement: 'linked', groupKey: 'nist_800_53', groupKeys: [], viaRelated: false, isSeed: false, included: true })
     expect(deep.supports[0].controlId).toBe('ism.deep_anchor')
     expect(deep.supports[0].path.map((hop) => [hop.fromRuleId, hop.toRuleId])).toEqual([
       ['mscp.deep', 'nist_800_53.control'],
       ['nist_800_53.control', 'ism.deep_anchor'],
     ])
     expect(result.linkedGroups).toEqual([{ groupKey: 'nist_800_53', enabled: true, ruleCount: 1, linkingControlIds: ['nist_800_53.control'] }])
-    expect(result.counts).toEqual({ primary: 2, linked: 1, related: 0, manual: 2, total: 3 })
+    expect(result.counts).toEqual({ primary: 2, linked: 1, related: 0, automatableControls: 2, total: 3 })
   })
 
   it('places a rule reached directly and through a linked framework once, as primary', () => {
@@ -159,7 +237,7 @@ describe('resolveScope', () => {
     const result = resolveScope(scopeInput({ rowsById, byRule }))
     expect(ruleIds(result.linked)).not.toContain('mscp.deep')
     const deep = scopedRule(result.primary, 'mscp.deep')
-    expect(deep.groupKey).toBe('e8_ml1')
+    expect(deep.groupKey).toBe('ism|e8_ml1')
     expect(deep.supports.map((supported) => [supported.controlId, supported.path.length])).toEqual([
       ['ism.anchor', 1],
       ['ism.deep_anchor', 2],
@@ -172,7 +250,7 @@ describe('resolveScope', () => {
     const result = resolveScope(scopeInput({ ...frameworkFixture(), disabledLinkedGroups: ['nist_800_53'] }))
     expect(scopedRule(result.linked, 'mscp.deep').included).toBe(false)
     expect(result.linkedGroups).toEqual([{ groupKey: 'nist_800_53', enabled: false, ruleCount: 1, linkingControlIds: ['nist_800_53.control'] }])
-    expect(result.counts).toEqual({ primary: 2, linked: 0, related: 0, manual: 2, total: 2 })
+    expect(result.counts).toEqual({ primary: 2, linked: 0, related: 0, automatableControls: 1, total: 2 })
   })
 
   it('keeps rule overrides while a linked group is switched off', () => {
@@ -181,7 +259,7 @@ describe('resolveScope', () => {
     )
     expect(scopedRule(result.linked, 'mscp.deep').included).toBe(true)
     expect(scopedRule(result.primary, 'mscp.direct').included).toBe(false)
-    expect(result.counts).toEqual({ primary: 1, linked: 1, related: 0, manual: 2, total: 2 })
+    expect(result.counts).toEqual({ primary: 1, linked: 1, related: 0, automatableControls: 2, total: 2 })
   })
 
   it('follows related only when asked', () => {
@@ -194,7 +272,7 @@ describe('resolveScope', () => {
 
     const withRelated = resolveScope(scopeInput({ rowsById, byRule, followRelated: true }))
     const relatedRule = scopedRule(withRelated.primary, 'mscp.related_only')
-    expect(relatedRule).toMatchObject({ viaRelated: true, groupKey: 'e8_ml1', included: true })
+    expect(relatedRule).toMatchObject({ viaRelated: true, groupKey: 'ism|e8_ml1', included: true })
     expect(relatedRule.supports[0].path.map((hop) => [hop.fromRuleId, hop.step, hop.toRuleId])).toEqual([['mscp.related_only', 'related', 'ism.anchor']])
     expect(withRelated.counts.related).toBe(1)
     expect(withRelated.counts.primary).toBe(3)
@@ -220,7 +298,7 @@ describe('resolveScope', () => {
     const everyRuleId = [
       ...ruleIds(result.primary),
       ...ruleIds(result.linked),
-      ...result.manualAnchorIds,
+      ...result.anchorIds,
       ...result.cannotGenerate.map((unsupported) => unsupported.ruleId),
     ]
     expect(everyRuleId.filter((ruleId) => ruleId.startsWith('lockdown_cis_windows11.'))).toEqual([])
@@ -229,12 +307,13 @@ describe('resolveScope', () => {
   it('anchors only manual seeds without a target or on the chosen platform', () => {
     const { rowsById, byRule } = frameworkFixture()
     rowsById.set('cac_cis_rhel9.linux_manual', row('cac_cis_rhel9.linux_manual', { status: 'manual', benchmarks: ['e8_ml1'], targetKeys: ['Linux'] }))
+    const frameworks = ['mscp', 'ism', 'cac_cis_rhel9']
     rowsById.set('mscp.linux_supporter', row('mscp.linux_supporter', { status: 'automated' }))
     supports(byRule, 'mscp.linux_supporter', 'cac_cis_rhel9.linux_manual')
     rowsById.set('mscp.manual_on_platform', row('mscp.manual_on_platform', { status: 'manual', benchmarks: ['e8_ml1'], targetKeys: ['macOS'] }))
 
-    const result = resolveScope(scopeInput({ rowsById, byRule }))
-    expect(result.manualAnchorIds).toEqual(['ism.anchor', 'ism.deep_anchor', 'mscp.manual_on_platform'])
+    const result = resolveScope(scopeInput({ rowsById, byRule, frameworks }))
+    expect(result.anchorIds).toEqual(['ism.anchor', 'ism.deep_anchor', 'mscp.manual_on_platform'])
     expect(ruleIds([...result.primary, ...result.linked])).not.toContain('mscp.linux_supporter')
   })
 
@@ -242,7 +321,7 @@ describe('resolveScope', () => {
     const { rowsById, byRule } = frameworkFixture()
     rowsById.set('ism.placeholder_target', row('ism.placeholder_target', { status: 'manual', benchmarks: ['e8_ml1'], targetKeys: [NO_TARGET_KEY] }))
     const result = resolveScope(scopeInput({ rowsById, byRule }))
-    expect(result.manualAnchorIds).toContain('ism.placeholder_target')
+    expect(result.anchorIds).toContain('ism.placeholder_target')
   })
 
   it('skips a deeper supporter whose linking rule is missing from the rows', () => {
@@ -258,41 +337,132 @@ describe('resolveScope', () => {
       scopeInput({
         ...frameworkFixture(),
         mode: 'selected',
+        frameworks: [],
         benchmarks: [],
         selectedRuleIds: new Set(['mscp.supporter', 'ism.deep_anchor']),
       }),
     )
-    expect(result.manualAnchorIds).toEqual(['ism.deep_anchor'])
-    expect(scopedRule(result.primary, 'mscp.supporter')).toMatchObject({ groupKey: SELECTED_RULES_GROUP, supports: [], included: true })
+    expect(result.anchorIds).toEqual(['ism.deep_anchor'])
+    expect(scopedRule(result.primary, 'mscp.supporter')).toMatchObject({ groupKey: SELECTED_RULES_GROUP, groupKeys: [SELECTED_RULES_GROUP], supports: [], included: true })
     expect(scopedRule(result.linked, 'mscp.deep')).toMatchObject({ groupKey: 'nist_800_53', included: true })
     expect(ruleIds(result.primary)).not.toContain('mscp.direct')
-    expect(result.counts).toEqual({ primary: 1, linked: 1, related: 0, manual: 1, total: 2 })
+    expect(result.counts).toEqual({ primary: 1, linked: 1, related: 0, automatableControls: 1, total: 2 })
   })
 
   it('places direct supporters of a selected manual rule under the selection group', () => {
-    const result = resolveScope(scopeInput({ ...frameworkFixture(), mode: 'selected', benchmarks: [], selectedRuleIds: new Set(['ism.anchor']) }))
+    const result = resolveScope(scopeInput({ ...frameworkFixture(), mode: 'selected', frameworks: [], benchmarks: [], selectedRuleIds: new Set(['ism.anchor']) }))
     expect(scopedRule(result.primary, 'mscp.supporter').groupKey).toBe(SELECTED_RULES_GROUP)
   })
 })
 
-describe('frameworkRuleCount', () => {
-  it('counts the included rules one benchmark resolves to', () => {
-    const { rowsById, byRule } = frameworkFixture()
-    rowsById.set('mscp.other_framework', row('mscp.other_framework', { status: 'automated', benchmarks: ['cis_lvl1'] }))
-    const baseInput = {
-      outputs: ['compliance'] as const,
-      platform: 'macos' as const,
-      selectedRuleIds: new Set<string>(),
-      followRelated: false,
-      disabledLinkedGroups: [],
-      ruleOverrides: {},
-      rowsById,
-      byRule,
-    }
-    expect(frameworkRuleCount(baseInput, 'e8_ml1')).toBe(3)
-    expect(frameworkRuleCount(baseInput, 'cis_lvl1')).toBe(1)
-    expect(frameworkRuleCount({ ...baseInput, disabledLinkedGroups: ['nist_800_53'] }, 'e8_ml1')).toBe(2)
-    expect(frameworkRuleCount({ ...baseInput, platform: 'windows' }, 'e8_ml1')).toBe(0)
+describe('frameworkRuleCount and benchmarkRuleCount', () => {
+  const { rowsById, byRule } = frameworkFixture()
+  rowsById.set('mscp.other_benchmark', row('mscp.other_benchmark', { status: 'automated', benchmarks: ['cis_lvl1'] }))
+  const baseInput = {
+    outputs: ['compliance'] as const,
+    platform: 'macos' as const,
+    selectedRuleIds: new Set<string>(),
+    followRelated: false,
+    disabledLinkedGroups: [],
+    ruleOverrides: {},
+    rowsById,
+    byRule,
+  }
+
+  it('counts the included rules one whole framework resolves to', () => {
+    expect(frameworkRuleCount(baseInput, 'mscp')).toBe(4)
+    expect(frameworkRuleCount(baseInput, 'ism')).toBe(2)
+    expect(frameworkRuleCount({ ...baseInput, disabledLinkedGroups: ['nist_800_53'] }, 'ism')).toBe(1)
+    expect(frameworkRuleCount({ ...baseInput, platform: 'windows' }, 'mscp')).toBe(0)
+  })
+
+  it('counts the included rules one benchmark of a framework resolves to', () => {
+    expect(benchmarkRuleCount(baseInput, 'mscp', 'e8_ml1')).toBe(1)
+    expect(benchmarkRuleCount(baseInput, 'mscp', 'cis_lvl1')).toBe(1)
+    expect(benchmarkRuleCount(baseInput, 'ism', 'e8_ml1')).toBe(2)
+  })
+})
+
+describe('groupKeyParts', () => {
+  it('splits a narrowed group key into its framework and benchmark', () => {
+    expect(groupKeyParts('ism|e8_ml1')).toEqual({ framework: 'ism', benchmark: 'e8_ml1' })
+  })
+
+  it('reads a whole-framework group key as having no benchmark', () => {
+    expect(groupKeyParts('mscp')).toEqual({ framework: 'mscp', benchmark: null })
+  })
+})
+
+describe('coverageBreakdown', () => {
+  // ism.e8_control is supported straight by mscp.plain; ism.deep_control through nist_800_53.control by mscp.deep.
+  function breakdownFixture() {
+    const rowsById = rowsOf([
+      row('mscp.cis', { status: 'automated', benchmarks: ['cis_lvl1'] }),
+      row('mscp.plain', { status: 'automated' }),
+      row('mscp.deep', { status: 'automated' }),
+      row('ism.e8_control', { status: 'manual', benchmarks: ['e8_ml1'] }),
+      row('ism.deep_control', { status: 'manual', benchmarks: ['e8_ml1'] }),
+      row('nist_800_53.control', { status: 'manual' }),
+    ])
+    const byRule: ByRule = new Map()
+    supports(byRule, 'mscp.plain', 'ism.e8_control')
+    supports(byRule, 'nist_800_53.control', 'ism.deep_control')
+    supports(byRule, 'mscp.deep', 'nist_800_53.control')
+    return { rowsById, byRule }
+  }
+
+  function expectRowsAddUpToTotal(scope: ReturnType<typeof resolveScope>) {
+    const breakdown = coverageBreakdown(scope)
+    const groupSum = breakdown.byGroup.reduce((sum, group) => sum + group.count, 0)
+    expect(groupSum - breakdown.overlap).toBe(breakdown.direct)
+    expect(breakdown.direct + breakdown.linked).toBe(scope.counts.total)
+  }
+
+  it('breakdown rows add up to the total with overlap', () => {
+    const scope = resolveScope(scopeInput({ ...breakdownFixture(), frameworks: ['mscp', 'ism'], benchmarks: ['e8_ml1'] }))
+    expect(coverageBreakdown(scope)).toEqual({
+      byGroup: [
+        { groupKey: 'mscp', count: 3 },
+        { groupKey: 'ism|e8_ml1', count: 1 },
+      ],
+      overlap: 1,
+      direct: 3,
+      linked: 0,
+      related: 0,
+      automatableControls: 2,
+    })
+    expectRowsAddUpToTotal(scope)
+  })
+
+  it('breakdown rows add up to the total with a linked framework', () => {
+    const scope = resolveScope(scopeInput({ ...breakdownFixture(), frameworks: ['mscp', 'ism'], benchmarks: ['cis_lvl1', 'e8_ml1'] }))
+    expect(coverageBreakdown(scope)).toEqual({
+      byGroup: [
+        { groupKey: 'mscp|cis_lvl1', count: 1 },
+        { groupKey: 'ism|e8_ml1', count: 1 },
+      ],
+      overlap: 0,
+      direct: 2,
+      linked: 1,
+      related: 0,
+      automatableControls: 2,
+    })
+    expectRowsAddUpToTotal(scope)
+  })
+
+  it('counts only included rules in each group', () => {
+    const scope = resolveScope(
+      scopeInput({ ...breakdownFixture(), frameworks: ['mscp', 'ism'], benchmarks: ['e8_ml1'], ruleOverrides: { 'mscp.plain': 'exclude' } }),
+    )
+    expect(coverageBreakdown(scope)).toMatchObject({
+      byGroup: [
+        { groupKey: 'mscp', count: 2 },
+        { groupKey: 'ism|e8_ml1', count: 0 },
+      ],
+      overlap: 0,
+      direct: 2,
+    })
+    expectRowsAddUpToTotal(scope)
   })
 })
 

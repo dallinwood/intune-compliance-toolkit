@@ -1,5 +1,6 @@
 // Turns the Generate wizard's choices into the rules it shows and generates.
-// Design: docs/superpowers/specs/2026-12-08-generate-wizard-design.md, "Rule resolution (pure logic)".
+// Design: docs/superpowers/specs/2026-12-08-generate-wizard-design.md, "Rule resolution (pure logic)",
+// and docs/superpowers/specs/2026-12-09-generate-wizard-round-2-design.md, goals 3 to 5.
 
 import type { RuleRow } from '../../types/rule-row'
 import { NO_TARGET_KEY } from '../applicability'
@@ -26,6 +27,8 @@ export interface ScopeInput {
   outputs: readonly GenerateOutput[]
   platform: GeneratePlatformId
   mode: 'frameworks' | 'selected'
+  // Source names. A chosen framework with no chosen benchmark of its own is covered whole.
+  frameworks: readonly string[]
   benchmarks: readonly string[]
   selectedRuleIds: ReadonlySet<string>
   followRelated: boolean
@@ -38,10 +41,13 @@ export interface ScopeInput {
 export interface ScopedRule {
   ruleId: string
   placement: 'primary' | 'linked'
-  // A chosen benchmark or SELECTED_RULES_GROUP for primary rules; the linking framework's source name for linked rules.
+  // For primary rules "<sourceName>" (a whole framework), "<sourceName>|<benchmark>" (a narrowed one) or
+  // SELECTED_RULES_GROUP; the linking framework's source name for linked rules.
   groupKey: string
+  // Every primary group the rule qualifies for, strongest first; empty for linked rules.
+  groupKeys: string[]
   viaRelated: boolean
-  // Hand-picked, or carrying a chosen benchmark: in the run for its own sake, so never a supporting check,
+  // Hand-picked, or a chosen framework's own rule: in the run for its own sake, so never a supporting check,
   // even when it also supports a manual anchor.
   isSeed: boolean
   // Every manual anchor the rule supports, each by its shortest path (supporter -> anchor).
@@ -69,7 +75,8 @@ export interface ScopeCounts {
   linked: number
   // Included rules reached through a related hop; they are also in primary or linked.
   related: number
-  manual: number
+  // Manual controls covered by at least one included rule.
+  automatableControls: number
   total: number
 }
 
@@ -77,7 +84,9 @@ export interface ScopeResult {
   primary: ScopedRule[]
   linked: ScopedRule[]
   linkedGroups: LinkedGroup[]
-  manualAnchorIds: string[]
+  // Every manual control in scope that mappings start from, covered or not.
+  anchorIds: string[]
+  automatableControlIds: string[]
   cannotGenerate: CannotGenerateRule[]
   counts: ScopeCounts
 }
@@ -106,39 +115,80 @@ function isAnchorOnPlatform(row: RuleRow, platform: GeneratePlatform): boolean {
   return row.targetKeys.every((targetKey) => targetKey === NO_TARGET_KEY) || isRowOnPlatform(row, platform)
 }
 
-function seedRows(input: ScopeInput): RuleRow[] {
+const GROUP_KEY_SEPARATOR = '|'
+
+export function groupKeyParts(groupKey: string): { framework: string; benchmark: string | null } {
+  const separatorPosition = groupKey.indexOf(GROUP_KEY_SEPARATOR)
+  if (separatorPosition === -1) return { framework: groupKey, benchmark: null }
+  return { framework: groupKey.slice(0, separatorPosition), benchmark: groupKey.slice(separatorPosition + GROUP_KEY_SEPARATOR.length) }
+}
+
+function narrowedGroupKey(framework: string, benchmark: string): string {
+  return `${framework}${GROUP_KEY_SEPARATOR}${benchmark}`
+}
+
+// The chosen benchmarks each chosen framework carries, in the order they were chosen; a framework
+// with none is covered whole.
+function chosenBenchmarksByFramework(input: ScopeInput): Map<string, string[]> {
+  const carriedByFramework = new Map<string, Set<string>>(input.frameworks.map((framework) => [framework, new Set<string>()]))
+  for (const row of input.rowsById.values()) {
+    const carried = carriedByFramework.get(row.sourceName)
+    if (carried === undefined) continue
+    for (const benchmark of row.benchmarks) {
+      if (input.benchmarks.includes(benchmark)) carried.add(benchmark)
+    }
+  }
+  return new Map(
+    [...carriedByFramework].map(([framework, carried]) => [framework, input.benchmarks.filter((benchmark) => carried.has(benchmark))]),
+  )
+}
+
+interface Seed {
+  row: RuleRow
+  // Strongest first.
+  groupKeys: string[]
+}
+
+function seeds(input: ScopeInput): Seed[] {
   if (input.mode === 'selected') {
     return [...input.selectedRuleIds].flatMap((ruleId) => {
       const row = input.rowsById.get(ruleId)
-      return row === undefined ? [] : [row]
+      return row === undefined ? [] : [{ row, groupKeys: [SELECTED_RULES_GROUP] }]
     })
   }
-  return [...input.rowsById.values()].filter((row) => row.benchmarks.some((benchmark) => input.benchmarks.includes(benchmark)))
+  const narrowingByFramework = chosenBenchmarksByFramework(input)
+  return [...input.rowsById.values()].flatMap((row): Seed[] => {
+    const narrowingBenchmarks = narrowingByFramework.get(row.sourceName)
+    if (narrowingBenchmarks === undefined) return []
+    if (narrowingBenchmarks.length === 0) return [{ row, groupKeys: [row.sourceName] }]
+    const carriedBenchmarks = narrowingBenchmarks.filter((benchmark) => row.benchmarks.includes(benchmark))
+    if (carriedBenchmarks.length === 0) return []
+    return [{ row, groupKeys: carriedBenchmarks.map((benchmark) => narrowedGroupKey(row.sourceName, benchmark)) }]
+  })
 }
 
-function seedGroupKey(row: RuleRow, input: ScopeInput): string {
-  if (input.mode === 'selected') return SELECTED_RULES_GROUP
-  return input.benchmarks.find((benchmark) => row.benchmarks.includes(benchmark)) ?? SELECTED_RULES_GROUP
-}
-
-function groupKeyRank(groupKey: string, benchmarks: readonly string[]): number {
-  const benchmarkIndex = benchmarks.indexOf(groupKey)
-  return benchmarkIndex === -1 ? benchmarks.length : benchmarkIndex
-}
-
-function compareGroupKeys(left: string, right: string, benchmarks: readonly string[]): number {
-  return groupKeyRank(left, benchmarks) - groupKeyRank(right, benchmarks) || compareText(left, right)
+// Chosen frameworks in their chosen order, a narrowed one's groups in its benchmarks' order; anything else after them.
+function compareGroupKeys(left: string, right: string, input: ScopeInput): number {
+  const rank = (groupKey: string): [number, number] => {
+    const { framework, benchmark } = groupKeyParts(groupKey)
+    const frameworkIndex = input.frameworks.indexOf(framework)
+    if (frameworkIndex === -1) return [input.frameworks.length, 0]
+    return [frameworkIndex, benchmark === null ? -1 : input.benchmarks.indexOf(benchmark)]
+  }
+  const [leftFrameworkRank, leftBenchmarkRank] = rank(left)
+  const [rightFrameworkRank, rightBenchmarkRank] = rank(right)
+  return leftFrameworkRank - rightFrameworkRank || leftBenchmarkRank - rightBenchmarkRank || compareText(left, right)
 }
 
 // Negative when left is the stronger placement: primary over linked, supports over related, shorter path, group key order.
-function comparePlacements(left: Placement, right: Placement, benchmarks: readonly string[]): number {
+function comparePlacements(left: Placement, right: Placement, input: ScopeInput): number {
   const placementRank = (placement: Placement) => (placement.placement === 'primary' ? 0 : 1)
   const relatedRank = (placement: Placement) => (placement.viaRelated ? 1 : 0)
   return (
     placementRank(left) - placementRank(right) ||
     relatedRank(left) - relatedRank(right) ||
     left.pathLength - right.pathLength ||
-    compareGroupKeys(left.groupKey, right.groupKey, benchmarks)
+    compareGroupKeys(left.groupKey, right.groupKey, input)
   )
 }
 
@@ -210,21 +260,19 @@ export function resolveScope(input: ScopeInput): ScopeResult {
   const isGeneratableSupporter = (row: RuleRow): boolean =>
     isRowOnPlatform(row, platform) && row.assessment.status === 'automated' && generatableOutputs(row).length > 0
 
-  const bestPlacementByRule = new Map<string, { row: RuleRow; placement: Placement }>()
+  const placementsByRule = new Map<string, { row: RuleRow; placements: Placement[] }>()
   const offerPlacement = (row: RuleRow, placement: Placement) => {
-    const current = bestPlacementByRule.get(row.ref.id)
-    if (current === undefined || comparePlacements(placement, current.placement, input.benchmarks) < 0) {
-      bestPlacementByRule.set(row.ref.id, { row, placement })
-    }
+    const offered = placementsByRule.get(row.ref.id)
+    if (offered === undefined) placementsByRule.set(row.ref.id, { row, placements: [placement] })
+    else offered.placements.push(placement)
   }
 
-  const anchors: { ruleId: string; groupKey: string }[] = []
+  const anchors: { ruleId: string; groupKeys: string[] }[] = []
   const cannotGenerate: CannotGenerateRule[] = []
-  for (const row of seedRows(input)) {
+  for (const { row, groupKeys } of seeds(input)) {
     const ruleId = row.ref.id
-    const groupKey = seedGroupKey(row, input)
     if (row.assessment.status === 'manual') {
-      if (isAnchorOnPlatform(row, platform)) anchors.push({ ruleId, groupKey })
+      if (isAnchorOnPlatform(row, platform)) anchors.push({ ruleId, groupKeys })
       continue
     }
     if (!isRowOnPlatform(row, platform)) continue
@@ -232,7 +280,7 @@ export function resolveScope(input: ScopeInput): ScopeResult {
       cannotGenerate.push({ ruleId, reason: cannotGenerateReason(input.outputs, platform) })
       continue
     }
-    offerPlacement(row, { placement: 'primary', groupKey, viaRelated: false, pathLength: 0 })
+    for (const groupKey of groupKeys) offerPlacement(row, { placement: 'primary', groupKey, viaRelated: false, pathLength: 0 })
   }
 
   const supportsByRule = new Map<string, SupportedControlPath[]>()
@@ -249,21 +297,28 @@ export function resolveScope(input: ScopeInput): ScopeResult {
         supportsByRule.set(supporter.ruleId, supportedControls)
       }
       supportedControls.push({ controlId: anchor.ruleId, path: reversedSupportPath(supporter.path) })
-      offerPlacement(supporterRow, {
-        placement: isDirect ? 'primary' : 'linked',
-        groupKey: isDirect ? anchor.groupKey : linkingRow.sourceName,
-        viaRelated: supporter.viaRelated,
-        pathLength: supporter.path.length,
-      })
+      const placementGroupKeys = isDirect ? anchor.groupKeys : [linkingRow.sourceName]
+      for (const groupKey of placementGroupKeys) {
+        offerPlacement(supporterRow, {
+          placement: isDirect ? 'primary' : 'linked',
+          groupKey,
+          viaRelated: supporter.viaRelated,
+          pathLength: supporter.path.length,
+        })
+      }
     }
   }
 
-  const scopedRules = [...bestPlacementByRule].map(([ruleId, { row, placement }]): ScopedRule => {
+  const scopedRules = [...placementsByRule].map(([ruleId, { row, placements }]): ScopedRule => {
+    const strongestFirst = [...placements].sort((left, right) => comparePlacements(left, right, input))
+    const placement = strongestFirst[0]
+    const primaryGroupKeys = strongestFirst.filter((candidate) => candidate.placement === 'primary').map((candidate) => candidate.groupKey)
     const supports = [...(supportsByRule.get(ruleId) ?? [])].sort((left, right) => compareText(left.controlId, right.controlId))
     return {
       ruleId,
       placement: placement.placement,
       groupKey: placement.groupKey,
+      groupKeys: [...new Set(primaryGroupKeys)],
       viaRelated: placement.viaRelated,
       isSeed: placement.pathLength === 0,
       supports,
@@ -272,29 +327,75 @@ export function resolveScope(input: ScopeInput): ScopeResult {
     }
   })
   const compareScopedRules = (left: ScopedRule, right: ScopedRule) =>
-    compareGroupKeys(left.groupKey, right.groupKey, input.benchmarks) || compareText(left.ruleId, right.ruleId)
+    compareGroupKeys(left.groupKey, right.groupKey, input) || compareText(left.ruleId, right.ruleId)
   const primary = scopedRules.filter((scopedRule) => scopedRule.placement === 'primary').sort(compareScopedRules)
   const linked = scopedRules.filter((scopedRule) => scopedRule.placement === 'linked').sort(compareScopedRules)
 
   const includedRules = scopedRules.filter((scopedRule) => scopedRule.included)
   const includedPrimaryCount = includedRules.filter((scopedRule) => scopedRule.placement === 'primary').length
   const includedLinkedCount = includedRules.length - includedPrimaryCount
+  const coveredControlIds = new Set(
+    includedRules
+      .filter((scopedRule) => scopedRule.outputs.length > 0)
+      .flatMap((scopedRule) => scopedRule.supports.map((supportedControl) => supportedControl.controlId)),
+  )
+  const anchorIds = anchors.map((anchor) => anchor.ruleId).sort(compareText)
+  const automatableControlIds = anchorIds.filter((anchorId) => coveredControlIds.has(anchorId))
   return {
     primary,
     linked,
     linkedGroups: linkedGroupsOf(linked, input),
-    manualAnchorIds: anchors.map((anchor) => anchor.ruleId).sort(compareText),
+    anchorIds,
+    automatableControlIds,
     cannotGenerate: cannotGenerate.sort((left, right) => compareText(left.ruleId, right.ruleId)),
     counts: {
       primary: includedPrimaryCount,
       linked: includedLinkedCount,
       related: includedRules.filter((scopedRule) => scopedRule.viaRelated).length,
-      manual: anchors.length,
+      automatableControls: automatableControlIds.length,
       total: includedPrimaryCount + includedLinkedCount,
     },
   }
 }
 
-export function frameworkRuleCount(input: Omit<ScopeInput, 'benchmarks' | 'mode'>, benchmark: string): number {
-  return resolveScope({ ...input, mode: 'frameworks', benchmarks: [benchmark] }).counts.total
+type SingleChoiceInput = Omit<ScopeInput, 'frameworks' | 'benchmarks' | 'mode'>
+
+export function frameworkRuleCount(input: SingleChoiceInput, framework: string): number {
+  return resolveScope({ ...input, mode: 'frameworks', frameworks: [framework], benchmarks: [] }).counts.total
+}
+
+export function benchmarkRuleCount(input: SingleChoiceInput, framework: string, benchmark: string): number {
+  return resolveScope({ ...input, mode: 'frameworks', frameworks: [framework], benchmarks: [benchmark] }).counts.total
+}
+
+export interface CoverageBreakdown {
+  // Included primary rules per group; a rule in several groups counts in each.
+  byGroup: { groupKey: string; count: number }[]
+  // How much more the group rows add up to than the primary rules; shown as a negative row.
+  overlap: number
+  direct: number
+  linked: number
+  related: number
+  automatableControls: number
+}
+
+export function coverageBreakdown(scope: ScopeResult): CoverageBreakdown {
+  // Groups in listing order: those rules are listed under first, then any a rule only also qualifies for.
+  const countByGroup = new Map<string, number>(scope.primary.map((scopedRule) => [scopedRule.groupKey, 0]))
+  for (const scopedRule of scope.primary) {
+    for (const groupKey of scopedRule.groupKeys) {
+      const count = countByGroup.get(groupKey) ?? 0
+      countByGroup.set(groupKey, scopedRule.included ? count + 1 : count)
+    }
+  }
+  const byGroup = [...countByGroup].map(([groupKey, count]) => ({ groupKey, count }))
+  const groupRowSum = byGroup.reduce((sum, group) => sum + group.count, 0)
+  return {
+    byGroup,
+    overlap: groupRowSum - scope.counts.primary,
+    direct: scope.counts.primary,
+    linked: scope.counts.linked,
+    related: scope.counts.related,
+    automatableControls: scope.counts.automatableControls,
+  }
 }

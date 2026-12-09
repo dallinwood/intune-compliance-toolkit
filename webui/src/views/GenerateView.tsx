@@ -9,17 +9,32 @@ import { WizardFooter } from '../components/generateWizard/WizardFooter'
 import { WizardProgress, type WizardProgressStep } from '../components/generateWizard/WizardProgress'
 import { frameworkCards } from '../logic/generate/frameworkCatalog'
 import { GENERATE_OUTPUT_LABELS, platformById } from '../logic/generate/platforms'
-import { frameworkRuleCount, resolveScope, type ScopedRule } from '../logic/generate/scope'
+import { benchmarkRuleCount, resolveScope, type ScopedRule } from '../logic/generate/scope'
 import { neededEntries, valueRuleEntries } from '../logic/generate/valueStep'
 import { useGenerateWizardStore } from '../state/generateWizardStore'
 import { useRuleMappings } from '../state/mappingsContext'
 import { useSelectionStore } from '../state/selectionStore'
 import { useVocabularyIndex } from '../state/vocabularyContext'
+import type { RuleRow } from '../types/rule-row'
 import { Button } from '@/components/ui/button'
 import type { ViewContext } from './viewContext'
 
 const NO_RULES: ReadonlySet<string> = new Set()
 const NO_SCOPED_RULES: ScopedRule[] = []
+
+// Stand-in until Task 4 adds WizardChoices.frameworks and Task 5 the framework cards: a benchmark is
+// treated as chosen in every source whose rows carry it, which seeds what round 1 seeded.
+function sourcesByBenchmark(rowsById: ReadonlyMap<string, RuleRow>): Map<string, string[]> {
+  const sources = new Map<string, Set<string>>()
+  for (const row of rowsById.values()) {
+    for (const benchmark of row.benchmarks) {
+      const carryingSources = sources.get(benchmark) ?? new Set<string>()
+      carryingSources.add(row.sourceName)
+      sources.set(benchmark, carryingSources)
+    }
+  }
+  return new Map([...sources].map(([benchmark, carryingSources]) => [benchmark, [...carryingSources].sort()]))
+}
 
 export function GenerateView({ enabledSelections, sources, coveredVersions }: Pick<ViewContext, 'enabledSelections' | 'sources' | 'coveredVersions'>) {
   const choices = {
@@ -56,22 +71,33 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     [platform, rowsById, vocabularyIndex],
   )
 
+  const carryingSourcesByBenchmark = useMemo(() => sourcesByBenchmark(rowsById), [rowsById])
+  const frameworks = useMemo(
+    () => [...new Set(benchmarks.flatMap((benchmark) => carryingSourcesByBenchmark.get(benchmark) ?? []))],
+    [benchmarks, carryingSourcesByBenchmark],
+  )
+
   // Counted without the user's switches so a card's number is what that
   // framework alone brings, and does not move when other cards are chosen.
+  // Summed over the sources carrying the benchmark (each carries its own in today's library) until Task 5.
   const ruleCountByBenchmark = useMemo(() => {
     const counts = new Map<string, number>()
     if (platform === null) return counts
     const countInput = { outputs, platform, selectedRuleIds: NO_RULES, followRelated, disabledLinkedGroups: [], ruleOverrides: {}, rowsById, byRule }
-    for (const card of cards) counts.set(card.benchmark, frameworkRuleCount(countInput, card.benchmark))
+    for (const card of cards) {
+      const carryingSources = carryingSourcesByBenchmark.get(card.benchmark) ?? []
+      const ruleCount = carryingSources.reduce((sum, source) => sum + benchmarkRuleCount(countInput, source, card.benchmark), 0)
+      counts.set(card.benchmark, ruleCount)
+    }
     return counts
-  }, [cards, platform, outputs, followRelated, rowsById, byRule])
+  }, [cards, carryingSourcesByBenchmark, platform, outputs, followRelated, rowsById, byRule])
 
   const scope = useMemo(
     () =>
       platform === null
         ? null
-        : resolveScope({ outputs, platform, mode, benchmarks, selectedRuleIds, followRelated, disabledLinkedGroups, ruleOverrides, rowsById, byRule }),
-    [platform, outputs, mode, benchmarks, selectedRuleIds, followRelated, disabledLinkedGroups, ruleOverrides, rowsById, byRule],
+        : resolveScope({ outputs, platform, mode, frameworks, benchmarks, selectedRuleIds, followRelated, disabledLinkedGroups, ruleOverrides, rowsById, byRule }),
+    [platform, outputs, mode, frameworks, benchmarks, selectedRuleIds, followRelated, disabledLinkedGroups, ruleOverrides, rowsById, byRule],
   )
 
   // Until the library has loaded there are no rows, and pruning against an
@@ -134,7 +160,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     { id: 'review', label: 'Review & download' },
   ]
   const totalRules = scope?.counts.total ?? 0
-  const manualCount = scope?.counts.manual ?? 0
+  const manualCount = scope?.anchorIds.length ?? 0
   const progress = <WizardProgress steps={steps} current={step} />
 
   if (step === 'review' && scope !== null && platform !== null) {

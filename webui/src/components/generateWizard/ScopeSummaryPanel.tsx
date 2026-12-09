@@ -39,7 +39,7 @@ export function ScopeSummaryPanel({ counts, followRelated, chips, directLabel }:
         <SummaryLine label={directLabel} value={String(counts.primary)} />
         <SummaryLine label="From linked frameworks" value={`+${counts.linked}`} />
         {followRelated && <SummaryLine label="Of which found through related rules" value={String(counts.related)} />}
-        <SummaryLine label="Manual controls (not generated)" value={String(counts.manual)} />
+        <SummaryLine label="Controls covered through automated rules" value={String(counts.automatableControls)} />
       </div>
       <p className="text-xs text-muted-foreground">You will be able to remove linked frameworks or single rules on the next step.</p>
     </aside>

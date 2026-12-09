@@ -12,7 +12,7 @@ import { ScopeSummaryPanel } from './ScopeSummaryPanel'
 
 const PILL_BASE = 'rounded-sm px-2 py-0.5 text-xs font-medium'
 
-const EMPTY_COUNTS: ScopeCounts = { primary: 0, linked: 0, related: 0, manual: 0, total: 0 }
+const EMPTY_COUNTS: ScopeCounts = { primary: 0, linked: 0, related: 0, automatableControls: 0, total: 0 }
 
 export interface CoverStepProps {
   outputs: readonly GenerateOutput[]

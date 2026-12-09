@@ -13,6 +13,7 @@ import {
 } from '../../logic/generate/releaseChecks'
 import {
   SELECTED_RULES_GROUP,
+  groupKeyParts,
   overrideForInclusion,
   scopedRuleRelation,
   type RuleOverride,
@@ -108,8 +109,8 @@ export function ReviewStep(props: ReviewStepProps) {
   const scopedRules = useMemo(() => [...scope.primary, ...scope.linked], [scope])
   // Every listed rule is loaded, switched on or not, so ticking one never fetches again.
   const refs = useMemo(
-    () => [...scopedRules.map((scopedRule) => scopedRule.ruleId), ...scope.manualAnchorIds].flatMap((ruleId) => rowsById.get(ruleId)?.ref ?? []),
-    [scopedRules, scope.manualAnchorIds, rowsById],
+    () => [...scopedRules.map((scopedRule) => scopedRule.ruleId), ...scope.anchorIds].flatMap((ruleId) => rowsById.get(ruleId)?.ref ?? []),
+    [scopedRules, scope.anchorIds, rowsById],
   )
   const fetched = useFetchedRules(refs, true)
   const fetchedRules = useMemo(() => (fetched.status === 'ready' ? [...fetched.rulesById.values()] : null), [fetched])
@@ -136,7 +137,7 @@ export function ReviewStep(props: ReviewStepProps) {
   // A result loaded for a previous set of rules is never shown as current.
   const releaseChecks = loadedReleaseChecks !== null && loadedReleaseChecks.forInput === releaseCheckInput ? loadedReleaseChecks.result : null
 
-  const checkedRuleIds = new Set([...scopedRules.filter((scopedRule) => scopedRule.included).map((scopedRule) => scopedRule.ruleId), ...scope.manualAnchorIds])
+  const checkedRuleIds = new Set([...scopedRules.filter((scopedRule) => scopedRule.included).map((scopedRule) => scopedRule.ruleId), ...scope.anchorIds])
   const skippedCustomChanges = (fetchedRules ?? [])
     .filter(({ rule, overlaid }) => checkedRuleIds.has(rule.id) && overlaid.skipped.length > 0)
     .map(({ rule, overlaid }) => ({ ruleId: rule.id, title: rule.title, skipped: overlaid.skipped }))
@@ -170,8 +171,12 @@ export function ReviewStep(props: ReviewStepProps) {
   const viewsIn = (rules: readonly ScopedRule[], groupKey: string) =>
     rules.filter((scopedRule) => scopedRule.groupKey === groupKey && !rejectedById.has(scopedRule.ruleId)).map(viewOf)
   const primaryGroupKeys = [...new Set(scope.primary.map((scopedRule) => scopedRule.groupKey))]
-  const primaryLabel = (groupKey: string) =>
-    groupKey === SELECTED_RULES_GROUP ? 'Your selected rules' : (benchmarkLabels.get(groupKey) ?? termLabel(vocabularyIndex, 'benchmarks', groupKey))
+  const benchmarkLabel = (benchmark: string) => benchmarkLabels.get(benchmark) ?? termLabel(vocabularyIndex, 'benchmarks', benchmark)
+  const primaryLabel = (groupKey: string) => {
+    if (groupKey === SELECTED_RULES_GROUP) return 'Your selected rules'
+    const { framework, benchmark } = groupKeyParts(groupKey)
+    return benchmark === null ? termLabel(vocabularyIndex, 'sources', framework) : benchmarkLabel(benchmark)
+  }
 
   const rowProps = {
     outputs,
@@ -212,8 +217,8 @@ export function ReviewStep(props: ReviewStepProps) {
     ...scope.cannotGenerate.map(({ ruleId, reason }) => ({ id: ruleId, title: rowsById.get(ruleId)?.title ?? ruleId, reason })),
     ...rejectedById.values(),
   ]
-  const manualCount = plan?.manual.length ?? scope.manualAnchorIds.length
-  const coveringLabels = mode === 'selected' ? ['My selected rules'] : benchmarks.map(primaryLabel)
+  const manualCount = plan?.manual.length ?? scope.anchorIds.length
+  const coveringLabels = mode === 'selected' ? ['My selected rules'] : benchmarks.map(benchmarkLabel)
 
   return (
     <>

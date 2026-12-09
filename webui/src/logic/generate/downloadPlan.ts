@@ -65,7 +65,7 @@ function manualEntries(input: DownloadPlanInput, generatableScopedRules: readonl
   const anchorGenerator = input.outputs.map((output) => generatorFor(output, input.platform)).find((generator) => generator !== null)
   if (anchorGenerator === undefined || anchorGenerator === null) return []
 
-  return input.scope.manualAnchorIds.flatMap((anchorId) => {
+  return input.scope.anchorIds.flatMap((anchorId) => {
     const anchorRule = input.anchorRulesById.get(anchorId)
     if (anchorRule === undefined) return []
     const classification = anchorGenerator.classify(anchorRule, selectionFor(anchorRule, input.selections), input.context)

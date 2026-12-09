@@ -18,7 +18,8 @@ function scopedRule(rule: Rule, overrides: Partial<ScopedRule> = {}): ScopedRule
   return {
     ruleId: rule.id,
     placement: 'primary',
-    groupKey: 'cis_lvl1',
+    groupKey: 'mscp|cis_lvl1',
+    groupKeys: ['mscp|cis_lvl1'],
     viaRelated: false,
     isSeed: false,
     supports: [],
@@ -37,14 +38,15 @@ function manualAnchor(upstreamId: string): Rule {
   return inlineRule({ upstreamId, overrides: { assessment: { status: 'manual', manual_reason: 'inherent' }, check: null } })
 }
 
-function scopeOf(scopedRules: ScopedRule[], manualAnchorIds: string[]): ScopeResult {
+function scopeOf(scopedRules: ScopedRule[], anchorIds: string[]): ScopeResult {
   return {
     primary: scopedRules,
     linked: [],
     linkedGroups: [],
-    manualAnchorIds,
+    anchorIds,
+    automatableControlIds: [],
     cannotGenerate: [],
-    counts: { primary: scopedRules.length, linked: 0, related: 0, manual: manualAnchorIds.length, total: scopedRules.length },
+    counts: { primary: scopedRules.length, linked: 0, related: 0, automatableControls: 0, total: scopedRules.length },
   }
 }
 
@@ -174,7 +176,7 @@ describe('planDownload', () => {
 
   it('produces the same compliance files as today for a hand-picked selection', () => {
     const rules = [inlineRule({ upstreamId: 'rule_a' }), inlineRule({ upstreamId: 'rule_b', section: 'auth' })]
-    const plan = planDownload(planInput(rules.map((rule) => scopedRule(rule, { groupKey: 'selected-rules' })), rules))
+    const plan = planDownload(planInput(rules.map((rule) => scopedRule(rule, { groupKey: 'selected-rules', groupKeys: ['selected-rules'] })), rules))
 
     const legacyRules: GeneratableRule[] = rules.map((rule) => {
       const result = classifyRule(rule, createSelectionEntry({ id: rule.id, path: 'unused' }), context.coveredVersions, vocabularyIndex)
