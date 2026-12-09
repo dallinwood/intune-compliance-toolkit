@@ -6,7 +6,7 @@ import { upstreamRuleId } from '../../logic/ruleDisplay'
 import { filtersShowingRule } from '../../logic/ruleNavigation'
 import { useFilterStore } from '../../state/filterStore'
 import { useRuleMappings } from '../../state/mappingsContext'
-import { DEFAULT_AUTOMATION, DEFAULT_PAGE_SIZE, ALL_FRAMEWORKS, DEFAULT_VIEW_ID, parseUrlState, serializeUrlLocation } from '../../state/urlState'
+import { DEFAULT_AUTOMATION, ALL_FRAMEWORKS, DEFAULT_VIEW_ID, parseUrlState, serializeUrlLocation } from '../../state/urlState'
 import { useVocabularyIndex } from '../../state/vocabularyContext'
 import type { RuleRow } from '../../types/rule-row'
 
@@ -21,7 +21,7 @@ function hrefShowing(ruleId: string): string {
     search: upstreamRuleId(ruleId),
     openRule: ruleId,
   }
-  return serializeUrlLocation(state, { automation: DEFAULT_AUTOMATION, size: DEFAULT_PAGE_SIZE }, import.meta.env.BASE_URL)
+  return serializeUrlLocation(state, { automation: DEFAULT_AUTOMATION }, import.meta.env.BASE_URL)
 }
 
 function isPlainClick(event: MouseEvent): boolean {

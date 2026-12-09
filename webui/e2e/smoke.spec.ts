@@ -891,6 +891,10 @@ test('eight facet options from four facets toggled in quick succession all regis
 
 const searchBox = (page: Page) => page.getByPlaceholder('Search title or id…')
 
+async function rememberPageSize(page: Page, size: string) {
+  await page.addInitScript((storedSize) => window.localStorage.setItem('intune-toolkit:page-size', storedSize), size)
+}
+
 async function openLibrary(page: Page, path = ALL_RULES_PATH) {
   await page.goto(path)
   await expect(ruleCount(page)).toHaveText(/^[\d,]+ of 5,153 rules$/, { timeout: 10_000 })
@@ -920,7 +924,7 @@ test('filters, search, page and size survive a reload through the URL', async ({
   expect(page.url()).toContain('%1F')
   expect(parameters.getAll('version')).toHaveLength(1)
 
-  const withPaging = page.url().replace('&framework=all', '&page=3&size=100&framework=all')
+  const withPaging = page.url().replace('&framework=all', '&page=3&framework=all')
   await page.goto(withPaging)
   await expect(ruleCount(page)).toHaveText(filteredCount, { timeout: 10_000 })
   await expect(searchBox(page)).toHaveValue('configure')
@@ -937,7 +941,7 @@ test('filters, search, page and size survive a reload through the URL', async ({
   await page.getByRole('radio', { name: 'Manual only' }).click()
   await expect(page.getByRole('radio', { name: 'Manual only' })).toBeChecked()
   expect(new URL(page.url()).searchParams.get('automation')).toBe('manual')
-  expect(new URL(page.url()).searchParams.get('size')).toBe('100')
+  expect(new URL(page.url()).searchParams.has('size')).toBe(false)
   expect(new URL(page.url()).searchParams.has('page')).toBe(false)
 })
 
@@ -1009,7 +1013,7 @@ test('a shared URL with unknown values loads and drops them on the next write', 
   expect(parameters.getAll('target')).toEqual(['macOS'])
 })
 
-test('Version None and its page and size are restored from the URL', async ({ page }) => {
+test('Version None and its page are restored from the URL', async ({ page }) => {
   await openLibrary(page)
   await openFacetGroup(page, 'Version')
   const versionNone = page.getByRole('group', { name: 'Version', exact: true }).getByRole('checkbox', { name: 'None', exact: true })
@@ -1017,17 +1021,17 @@ test('Version None and its page and size are restored from the URL', async ({ pa
   await expect(ruleCount(page)).toHaveText('2,314 of 5,153 rules')
   expect(new URL(page.url()).searchParams.getAll('version')).toHaveLength(1)
 
-  await page.goto(`${page.url()}&page=3&size=100`)
+  await page.goto(`${page.url()}&page=3`)
   await expect(ruleCount(page)).toHaveText('2,314 of 5,153 rules', { timeout: 10_000 })
   await expect(versionNone).toBeChecked()
   const parameters = new URL(page.url()).searchParams
   expect(parameters.get('page')).toBe('3')
-  expect(parameters.get('size')).toBe('100')
+  expect(parameters.has('size')).toBe(false)
 
   await versionNone.click()
   await expect(ruleCount(page)).toHaveText('5,153 of 5,153 rules')
   expect(new URL(page.url()).searchParams.has('page')).toBe(false)
-  expect(new URL(page.url()).searchParams.get('size')).toBe('100')
+  expect(new URL(page.url()).searchParams.has('size')).toBe(false)
 })
 
 const ruleTable = (page: Page) => page.getByTestId('rule-table')
@@ -1119,7 +1123,8 @@ test.describe('section tree and paging', () => {
   })
 
   test('a collapse that leaves fewer pages moves the stored page back, so reopening a section starts at its top', async ({ page }) => {
-    await openLibrary(page, `${ALL_RULES_PATH}&page=7&size=25`)
+    await rememberPageSize(page, '25')
+    await openLibrary(page, `${ALL_RULES_PATH}&page=7`)
     await page.getByRole('button', { name: 'Expand all' }).click()
     await expect(pageStatus(page)).toHaveText('Page 7 of 207')
 
@@ -1134,7 +1139,8 @@ test.describe('section tree and paging', () => {
   })
 
   test('infinite scroll restarts from the first batch after a collapse and expand, and its sentinel goes once every row is shown', async ({ page }) => {
-    await openLibrary(page, `${ALL_RULES_PATH}&size=all`)
+    await rememberPageSize(page, 'all')
+    await openLibrary(page)
     await openFacetGroup(page, 'Section')
     await page.getByRole('checkbox', { name: 'Operating system', exact: true }).click()
     await expect(ruleCount(page)).toHaveText('203 of 5,153 rules')
@@ -1156,7 +1162,7 @@ test.describe('section tree and paging', () => {
   test('infinite scroll appends rule rows as the end of the table scrolls into view', async ({ page }) => {
     await openLibrary(page)
     await pageSizeSelect(page).selectOption({ label: 'Infinite scroll' })
-    expect(new URL(page.url()).searchParams.get('size')).toBe('all')
+    expect(new URL(page.url()).searchParams.has('size')).toBe(false)
     await page.getByRole('button', { name: 'Expand all' }).click()
     await expect(ruleRows(page)).toHaveCount(100)
     await expect(pageStatus(page)).toHaveCount(0)
@@ -1166,7 +1172,8 @@ test.describe('section tree and paging', () => {
   })
 
   test('a search opens every section holding a match, and clearing it restores the stored collapse state', async ({ page }) => {
-    await openLibrary(page, `${ALL_RULES_PATH}&size=200&section=audit&section=Guidelines%20for%20email`)
+    await rememberPageSize(page, '200')
+    await openLibrary(page, `${ALL_RULES_PATH}&section=audit&section=Guidelines%20for%20email`)
     await expect(page.getByRole('checkbox', { name: 'Auditing', exact: true })).toBeChecked()
     await expect(page.getByRole('checkbox', { name: 'Guidelines for email', exact: true })).toBeChecked()
     await expect(ruleCount(page)).toHaveText('57 of 5,153 rules')
@@ -1193,7 +1200,7 @@ test.describe('section tree and paging', () => {
     await expect(ruleRows(page)).toHaveCount(0)
   })
 
-  test('the page and size persist in the URL, and the size is remembered for a visit without one', async ({ page }) => {
+  test('the page persists in the URL, and the size is remembered in this browser but never put in the URL', async ({ page }) => {
     await openLibrary(page)
     await pageSizeSelect(page).selectOption('100')
     await page.getByRole('button', { name: 'Expand all' }).click()
@@ -1201,7 +1208,7 @@ test.describe('section tree and paging', () => {
     await expect(pageStatus(page)).toHaveText('Page 2 of 52')
     let parameters = new URL(page.url()).searchParams
     expect(parameters.get('page')).toBe('2')
-    expect(parameters.get('size')).toBe('100')
+    expect(parameters.has('size')).toBe(false)
 
     await page.reload()
     await expect(ruleCount(page)).toHaveText('5,153 of 5,153 rules', { timeout: 10_000 })

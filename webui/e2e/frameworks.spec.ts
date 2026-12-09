@@ -476,7 +476,8 @@ test('an older release from the Older releases menu opens its comparison on the 
 })
 
 test('a remembered page size on the explicit /frameworks path keeps the card grid', async ({ page }) => {
-  await page.goto('/frameworks?size=100')
+  await page.addInitScript(() => window.localStorage.setItem('intune-toolkit:page-size', '100'))
+  await page.goto('/frameworks')
   await expect(page.getByTestId('framework-card')).toHaveCount(manifest.sources.length)
   await expect(page).not.toHaveURL(/framework=all/)
 })

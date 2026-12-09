@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { replaceUnknownRelease, useFilterStore } from './filterStore'
 
 describe('setFrameworkPage', () => {
@@ -111,5 +111,43 @@ describe('release', () => {
     useFilterStore.getState().setRelease('nonsense')
     replaceUnknownRelease()
     expect(useFilterStore.getState().release).toBeNull()
+  })
+})
+
+describe('page size', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  async function loadStoreInBrowserLike(search: string, storedSize: string | null) {
+    const storage = new Map<string, string>(storedSize === null ? [] : [['intune-toolkit:page-size', storedSize]])
+    vi.stubGlobal('window', {
+      location: { search, pathname: '/frameworks', hash: '' },
+      history: { state: null, pushState: () => undefined, replaceState: () => undefined },
+      addEventListener: () => undefined,
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+      },
+    })
+    vi.resetModules()
+    return { ...(await import('./filterStore')), storage }
+  }
+
+  it('comes from storage even when the URL names one', async () => {
+    const { useFilterStore: store } = await loadStoreInBrowserLike('?size=200', '25')
+    expect(store.getState().size).toBe(25)
+  })
+
+  it('is the default when nothing is stored and the URL names one', async () => {
+    const { useFilterStore: store } = await loadStoreInBrowserLike('?size=200', null)
+    expect(store.getState().size).toBe(50)
+  })
+
+  it('is stored when set', async () => {
+    const { useFilterStore: store, storage } = await loadStoreInBrowserLike('', null)
+    store.getState().setSize(100)
+    expect(storage.get('intune-toolkit:page-size')).toBe('100')
   })
 })

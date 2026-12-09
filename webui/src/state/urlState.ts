@@ -30,7 +30,6 @@ export interface UrlState {
   remediations: string[]
   odvs: string[]
   page: number
-  size: PageSize
   // The full id of the rule whose details a mapped-rule link opened.
   openRule: string | null
   // The catalog entries the Licences and Products views have open, and the
@@ -59,7 +58,6 @@ export interface UrlState {
 
 export interface UrlDefaults {
   automation: string
-  size: PageSize
 }
 
 export const DEFAULT_PAGE_SIZE = 50
@@ -141,7 +139,6 @@ export function parseUrlState(search: string, pathname = '', basePath = '/'): Ur
     remediations: listValues(LIST_PARAMETER_NAMES.remediations),
     odvs: listValues(LIST_PARAMETER_NAMES.odvs),
     page: parsePositiveInteger(parameters.get('page')) ?? 1,
-    size: parsePageSize(parameters.get('size')) ?? DEFAULT_PAGE_SIZE,
     openRule: parameters.get('rule') || null,
     licence: parameters.get('licence') || null,
     product: parameters.get('product') || null,
@@ -170,9 +167,7 @@ export function serializeUrlState(state: UrlState, defaults: UrlDefaults): strin
   for (const [stateKey, parameterName] of Object.entries(LIST_PARAMETER_NAMES)) {
     for (const value of state[stateKey as keyof typeof LIST_PARAMETER_NAMES]) parameters.append(parameterName, value)
   }
-  // Infinite scroll has no pages.
-  if (state.page > 1 && state.size !== 'all') parameters.set('page', String(state.page))
-  if (state.size !== defaults.size) parameters.set('size', String(state.size))
+  if (state.page > 1) parameters.set('page', String(state.page))
   if (state.openRule !== null) parameters.set('rule', state.openRule)
   if (state.licence !== null) parameters.set('licence', state.licence)
   if (state.product !== null) parameters.set('product', state.product)
@@ -199,7 +194,7 @@ export function serializeUrlLocation(state: UrlState, defaults: UrlDefaults, bas
 
 // Rewrites an address from before the Rules, Frameworks and Coverage views were
 // merged into the unified Frameworks view into the equivalent new one.
-const RULES_PARAMETER_NAMES = ['q', 'rule', 'source', 'target', 'version', 'benchmark', 'section', 'tag', 'linked', 'check', 'fix', 'odv', 'automation', 'page', 'size']
+const RULES_PARAMETER_NAMES = ['q', 'rule', 'source', 'target', 'version', 'benchmark', 'section', 'tag', 'linked', 'check', 'fix', 'odv', 'automation', 'page']
 
 // A bare base address (no view in the path) used to be the Rules view, so one carrying any Rules
 // parameter is an old Rules link; the explicit /frameworks path never is; the all-rules page writes a framework, so it never looks like this.

@@ -1,4 +1,4 @@
-import { DEFAULT_AUTOMATION, DEFAULT_PAGE_SIZE, parseUrlState, serializeUrlLocation } from '../state/urlState'
+import { DEFAULT_AUTOMATION, parseUrlState, serializeUrlLocation } from '../state/urlState'
 
 export const EMPTY_RELEASE_TAG = 'empty'
 export const EMPTY_RELEASE_LABEL = 'Empty release'
@@ -38,5 +38,5 @@ export function releaseLabel(releases: readonly { tag: string; label: string }[]
 
 export function comparisonLocation(sourceName: string, range: ComparisonRange, basePath: string): string {
   const state = { ...parseUrlState(''), view: 'frameworks', framework: sourceName, compareFrom: range.fromTag, compareTo: range.toTag }
-  return serializeUrlLocation(state, { automation: DEFAULT_AUTOMATION, size: DEFAULT_PAGE_SIZE }, basePath)
+  return serializeUrlLocation(state, { automation: DEFAULT_AUTOMATION }, basePath)
 }

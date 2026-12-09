@@ -1,4 +1,5 @@
 export type Theme = 'light' | 'dark'
+export type ThemePreference = Theme | 'system'
 
 // index.html's inline script reads this same key to set the class before
 // first paint; theme.test.ts checks the two stay in step.
@@ -14,7 +15,7 @@ interface ColorSchemeQuery {
 interface ThemeEnvironment {
   // A function rather than the Storage object because merely reading
   // window.localStorage can throw (blocked site data).
-  getStorage: () => Pick<Storage, 'getItem' | 'setItem'>
+  getStorage: () => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
   colorSchemeQuery: ColorSchemeQuery
   rootClassList: Pick<DOMTokenList, 'toggle'>
 }
@@ -22,6 +23,9 @@ interface ThemeEnvironment {
 export interface ThemeController {
   getTheme: () => Theme
   setTheme: (theme: Theme) => void
+  getPreference: () => ThemePreference
+  // 'system' forgets the stored theme so the colour-scheme query decides.
+  setPreference: (preference: ThemePreference) => void
   subscribe: (listener: () => void) => () => void
 }
 
@@ -39,9 +43,10 @@ function readStoredTheme(getStorage: ThemeEnvironment['getStorage']): Theme | nu
   }
 }
 
-function storeTheme(getStorage: ThemeEnvironment['getStorage'], theme: Theme) {
+function storeTheme(getStorage: ThemeEnvironment['getStorage'], theme: Theme | null) {
   try {
-    getStorage().setItem(THEME_STORAGE_KEY, theme)
+    if (theme === null) getStorage().removeItem(THEME_STORAGE_KEY)
+    else getStorage().setItem(THEME_STORAGE_KEY, theme)
   } catch {
     // Not remembered for the next visit; the choice still holds for this one.
   }
@@ -60,6 +65,12 @@ export function createThemeController(environment: ThemeEnvironment): ThemeContr
     listeners.forEach((listener) => listener())
   }
 
+  const setExplicitChoice = (choice: Theme | null) => {
+    explicitChoice = choice
+    storeTheme(environment.getStorage, choice)
+    applyAndNotify()
+  }
+
   environment.colorSchemeQuery.addEventListener('change', () => {
     if (explicitChoice === null) applyAndNotify()
   })
@@ -67,11 +78,9 @@ export function createThemeController(environment: ThemeEnvironment): ThemeContr
 
   return {
     getTheme: currentTheme,
-    setTheme: (theme) => {
-      explicitChoice = theme
-      storeTheme(environment.getStorage, theme)
-      applyAndNotify()
-    },
+    setTheme: (theme) => setExplicitChoice(theme),
+    getPreference: () => explicitChoice ?? 'system',
+    setPreference: (preference) => setExplicitChoice(preference === 'system' ? null : preference),
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)

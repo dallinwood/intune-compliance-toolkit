@@ -10,6 +10,9 @@ function fakeStorage(initial: Record<string, string> = {}) {
     setItem: (key: string, value: string) => {
       values.set(key, value)
     },
+    removeItem: (key: string) => {
+      values.delete(key)
+    },
   }
 }
 
@@ -110,6 +113,33 @@ describe('createThemeController', () => {
     expect(notifications).toBe(1)
   })
 
+  it('system preference clears the stored theme and follows the query', () => {
+    const { controller, colorSchemeQuery, rootClassList, storage } = setUp({ stored: 'dark', prefersDark: false })
+    expect(controller.getPreference()).toBe('dark')
+
+    controller.setPreference('system')
+    expect(storage.values.has(THEME_STORAGE_KEY)).toBe(false)
+    expect(controller.getPreference()).toBe('system')
+    expect(controller.getTheme()).toBe('light')
+    expect(rootClassList.classes.has('dark')).toBe(false)
+
+    colorSchemeQuery.changeTo(true)
+    expect(controller.getTheme()).toBe('dark')
+    expect(rootClassList.classes.has('dark')).toBe(true)
+  })
+
+  it('getPreference reports system when nothing is stored', () => {
+    expect(setUp({ prefersDark: true }).controller.getPreference()).toBe('system')
+    expect(setUp({ stored: 'sepia', prefersDark: true }).controller.getPreference()).toBe('system')
+  })
+
+  it('setPreference with an explicit theme stores it and reports it back', () => {
+    const { controller, storage } = setUp({ prefersDark: false })
+    controller.setPreference('dark')
+    expect(storage.values.get(THEME_STORAGE_KEY)).toBe('dark')
+    expect(controller.getPreference()).toBe('dark')
+  })
+
   it('stops notifying a listener once it unsubscribes', () => {
     const { controller } = setUp({ prefersDark: false })
     let notifications = 0
@@ -141,6 +171,9 @@ describe('createThemeController', () => {
         throw new Error('denied')
       },
       setItem: () => {
+        throw new Error('quota')
+      },
+      removeItem: () => {
         throw new Error('quota')
       },
     }

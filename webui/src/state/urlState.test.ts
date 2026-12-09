@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { benchmarkFacetValue } from '../logic/ruleFilters'
 import {
-  DEFAULT_PAGE_SIZE,
   ALL_FRAMEWORKS,
   DEFAULT_VIEW_ID,
   isBareBasePath,
@@ -16,7 +15,7 @@ import {
   type UrlState,
 } from './urlState'
 
-const defaults: UrlDefaults = { automation: 'all', size: DEFAULT_PAGE_SIZE }
+const defaults: UrlDefaults = { automation: 'all' }
 
 const everyKeySet: UrlState = {
   view: 'reports',
@@ -33,7 +32,6 @@ const everyKeySet: UrlState = {
   remediations: ['mobileconfig'],
   odvs: ['yes'],
   page: 3,
-  size: 100,
   openRule: 'asd_ism.ism-1622',
   licence: 'microsoft.m365-e5',
   product: 'microsoft.entra-id',
@@ -53,7 +51,7 @@ const everyKeySet: UrlState = {
 
 describe('urlState', () => {
   it('writes the comparison parameters under their own names, in a fixed order', () => {
-    expect(serializeUrlState({ ...parseUrlState(''), ...everyKeySet, search: '', automation: 'all', targets: [], versions: [], sources: [], benchmarks: [], sections: [], tags: [], linked: [], checks: [], remediations: [], odvs: [], page: 1, size: DEFAULT_PAGE_SIZE, openRule: null, licence: null, product: null, compare: [], compareBenchmarks: [] }, defaults)).toBe(
+    expect(serializeUrlState({ ...parseUrlState(''), ...everyKeySet, search: '', automation: 'all', targets: [], versions: [], sources: [], benchmarks: [], sections: [], tags: [], linked: [], checks: [], remediations: [], odvs: [], page: 1, openRule: null, licence: null, product: null, compare: [], compareBenchmarks: [] }, defaults)).toBe(
       '?framework=asd_ism&tab=coverage&release=v2026.03.24&from=v2025.12.9&to=v2026.09.4&group=changed&kind=behaviour&kind=references&cq=access+control&csection=Guidelines+for+email&only=custom&only=selected',
     )
   })
@@ -102,13 +100,6 @@ describe('urlState', () => {
     expect(parseUrlState(serializeUrlState(everyKeySet, defaults))).toEqual({ ...everyKeySet, view: DEFAULT_VIEW_ID })
   })
 
-  it('round trips infinite scroll as size=all', () => {
-    const infinite: UrlState = { ...everyKeySet, page: 1, size: 'all' }
-    const queryString = serializeUrlState(infinite, defaults)
-    expect(queryString).toContain('size=all')
-    expect(parseUrlState(queryString)).toEqual({ ...infinite, view: DEFAULT_VIEW_ID })
-  })
-
   it('encodes spaces and the benchmark severity separator', () => {
     const queryString = serializeUrlState(everyKeySet, defaults)
     expect(queryString).toContain('version=macOS+27.0')
@@ -130,13 +121,13 @@ describe('urlState', () => {
 
   it('serializes an all-default state to the empty string', () => {
     expect(serializeUrlState(parseUrlState(''), defaults)).toBe('')
-    expect(serializeUrlState(parseUrlState('?page=1&size=50&automation=all'), defaults)).toBe('')
+    expect(serializeUrlState(parseUrlState('?page=1&automation=all'), defaults)).toBe('')
   })
 
-  it('omits a size equal to the supplied default and writes one that differs', () => {
-    const state = parseUrlState('?size=25')
-    expect(serializeUrlState(state, { automation: 'all', size: 25 })).toBe('')
-    expect(serializeUrlState(state, defaults)).toBe('?size=25')
+  it('ignores a size parameter in the URL and never writes one', () => {
+    const state = parseUrlState('?q=a&size=200')
+    expect(state).toEqual(parseUrlState('?q=a'))
+    expect(serializeUrlState(state, defaults)).toBe('?q=a')
   })
 
   it('reads licence, product and repeated compare params and leaves defaults out', () => {
@@ -163,18 +154,7 @@ describe('urlState', () => {
     expect(parseUrlState('?page=7').page).toBe(7)
   })
 
-  it('falls back to the default size for a size that is not one of the offered sizes', () => {
-    for (const badSize of ['abc', '0', '-5', '', '7', '1000']) {
-      expect(parseUrlState(`?size=${badSize}`).size).toBe(DEFAULT_PAGE_SIZE)
-    }
-  })
-
-  it('leaves the page out under infinite scroll, which has no pages', () => {
-    expect(serializeUrlState({ ...parseUrlState(''), page: 4, size: 'all' }, defaults)).toBe('?size=all')
-  })
-
-  it('accepts each offered page size', () => {
-    for (const size of PAGE_SIZES) expect(parseUrlState(`?size=${size}`).size).toBe(size)
+  it('offers the page sizes the settings panel lists', () => {
     expect(PAGE_SIZES).toEqual([25, 50, 100, 200, 'all'])
   })
 
@@ -219,8 +199,8 @@ describe('urlState', () => {
   })
 
   it('serializes to the view path under the base, then the query', () => {
-    const state = { ...parseUrlState('?q=gatekeeper&size=100&rule=a.b'), view: 'licences', licence: 'a.one' }
-    expect(serializeUrlLocation(state, defaults, '/intune-compliance-toolkit/')).toBe('/intune-compliance-toolkit/licences?q=gatekeeper&size=100&rule=a.b&licence=a.one')
+    const state = { ...parseUrlState('?q=gatekeeper&rule=a.b'), view: 'licences', licence: 'a.one' }
+    expect(serializeUrlLocation(state, defaults, '/intune-compliance-toolkit/')).toBe('/intune-compliance-toolkit/licences?q=gatekeeper&rule=a.b&licence=a.one')
     expect(serializeUrlLocation({ ...parseUrlState(''), view: DEFAULT_VIEW_ID }, defaults, '/')).toBe('/frameworks')
   })
 
@@ -277,7 +257,7 @@ describe('urlState', () => {
 
     it('is false for search, filters, paging, closing a rule and ticking more licences inside compare', () => {
       expect(startsHistoryEntry(base, { ...base, search: 'x' })).toBe(false)
-      expect(startsHistoryEntry(base, { ...base, targets: ['macOS'], page: 2, size: 100 })).toBe(false)
+      expect(startsHistoryEntry(base, { ...base, targets: ['macOS'], page: 2 })).toBe(false)
       expect(startsHistoryEntry({ ...base, openRule: 'a.b' }, { ...base, openRule: null })).toBe(false)
       expect(startsHistoryEntry({ ...base, compare: ['a.one'] }, { ...base, compare: ['a.one', 'a.two'] })).toBe(false)
     })
@@ -317,7 +297,7 @@ describe('urlState', () => {
       })
     })
 
-    it.each(['?q=foo', '?rule=mscp.x', '?source=mscp', '?target=macOS', '?version=v1', '?benchmark=b', '?section=s', '?tag=t', '?linked=asd_ism', '?automation=manual', '?page=2', '?size=25'])(
+    it.each(['?q=foo', '?rule=mscp.x', '?source=mscp', '?target=macOS', '?version=v1', '?benchmark=b', '?section=s', '?tag=t', '?linked=asd_ism', '?automation=manual', '?page=2'])(
       'sends a bare base address carrying %s to the all-rules page',
       (search) => {
         expect(migrated(search, '/')).toMatchObject({ view: 'frameworks', framework: ALL_FRAMEWORKS, frameworkTab: 'rules' })

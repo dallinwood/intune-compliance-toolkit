@@ -133,6 +133,8 @@ function retained(set: Set<string>, known: ReadonlySet<string>): Set<string> {
   return kept.size === set.size ? set : kept
 }
 
+// The page size lives only here, never in the URL, so a shared link does not
+// change how someone else's browser pages.
 const PAGE_SIZE_STORAGE_KEY = 'intune-toolkit:page-size'
 
 // Storage can be missing or throw (private windows, blocked site data); the
@@ -149,22 +151,19 @@ function storePageSize(size: PageSize) {
   try {
     window.localStorage.setItem(PAGE_SIZE_STORAGE_KEY, String(size))
   } catch {
-    // Not remembered for the next visit; the URL still carries it.
+    // Not remembered for the next visit; the choice still holds for this one.
   }
 }
 
 const BASE_PATH = import.meta.env.BASE_URL
 
-// A size in the URL wins; without one, the size this browser last chose.
 function stateFromLocation(): UrlState {
   if (typeof window === 'undefined') return parseUrlState('')
-  const fromUrl = migrateLegacyView(
+  return migrateLegacyView(
     parseUrlState(window.location.search, window.location.pathname, BASE_PATH),
     window.location.search,
     isBareBasePath(window.location.pathname, BASE_PATH),
   )
-  if (new URLSearchParams(window.location.search).has('size')) return fromUrl
-  return { ...fromUrl, size: readStoredPageSize() ?? fromUrl.size }
 }
 
 function filterValuesOf(urlState: UrlState) {
@@ -183,7 +182,7 @@ function filterValuesOf(urlState: UrlState) {
     odvs: new Set(urlState.odvs),
     automatable: automatableFrom(urlState.automation),
     page: urlState.page,
-    size: urlState.size,
+    size: readStoredPageSize() ?? DEFAULT_PAGE_SIZE,
     openRule: urlState.openRule,
     licence: urlState.licence,
     product: urlState.product,
@@ -373,8 +372,8 @@ function urlStateOf(state: FilterState): UrlState {
     checks: Array.from(state.checks),
     remediations: Array.from(state.remediations),
     odvs: Array.from(state.odvs),
-    page: state.page,
-    size: state.size,
+    // Infinite scroll has no pages.
+    page: state.size === 'all' ? 1 : state.page,
     openRule: state.openRule,
     licence: state.licence,
     product: state.product,
@@ -393,7 +392,7 @@ function urlStateOf(state: FilterState): UrlState {
   }
 }
 
-const URL_DEFAULTS = { automation: DEFAULT_AUTOMATION, size: DEFAULT_PAGE_SIZE }
+const URL_DEFAULTS = { automation: DEFAULT_AUTOMATION }
 
 // The address of a view with the current filters, so a copied or
 // opened-in-a-new-tab tab link lands on the same Rules state.

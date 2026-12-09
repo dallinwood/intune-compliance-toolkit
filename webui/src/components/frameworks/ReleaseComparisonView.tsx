@@ -12,7 +12,7 @@ import { isEmptyRelease, releaseLabel, resolveComparisonRange } from '../../logi
 import { effectiveKinds, type ChangeKind } from '../../logic/ruleChanges'
 import { upstreamRuleId } from '../../logic/ruleDisplay'
 import { useFilterStore } from '../../state/filterStore'
-import { DEFAULT_AUTOMATION, DEFAULT_PAGE_SIZE, ALL_FRAMEWORKS, DEFAULT_VIEW_ID, parseUrlState, serializeUrlLocation, type CompareGroup } from '../../state/urlState'
+import { DEFAULT_AUTOMATION, ALL_FRAMEWORKS, DEFAULT_VIEW_ID, parseUrlState, serializeUrlLocation, type CompareGroup } from '../../state/urlState'
 import type { ManifestSource } from '../../types/library'
 import { ChangesBetween } from '../history/ChangesBetween'
 import { KindTag } from '../history/KindTag'
@@ -44,7 +44,7 @@ function hrefShowing(ruleId: string): string {
     search: upstreamRuleId(ruleId),
     openRule: ruleId,
   }
-  return serializeUrlLocation(state, { automation: DEFAULT_AUTOMATION, size: DEFAULT_PAGE_SIZE }, import.meta.env.BASE_URL)
+  return serializeUrlLocation(state, { automation: DEFAULT_AUTOMATION }, import.meta.env.BASE_URL)
 }
 
 // A summary tile is also a filter: pressed, it narrows the comparison to its group.
