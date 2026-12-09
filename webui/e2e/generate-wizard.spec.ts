@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { unzipSync } from 'fflate'
 import { continueToReview, downloadButton, reviewRule, reviewTotal, settledReviewTotal } from './generateFlow'
 
@@ -207,7 +207,7 @@ test.describe('step 3', () => {
     await expect(page.getByRole('heading', { name: "Set your organisation's values" })).toBeVisible()
   })
 
-  test('a default value can be replaced and shows as set', async ({ page }) => {
+  test('a default value can be replaced and counts as set', async ({ page }) => {
     await openCoverStep(page)
     await page.getByRole('button', { name: 'macOS', exact: true }).click()
     await chooseFramework(page, /NIST macOS Security Compliance Project/)
@@ -222,10 +222,65 @@ test.describe('step 3', () => {
 
     const firstCard = page.getByTestId('value-rule-card').first()
     await firstCard.getByRole('button', { name: 'Change' }).click()
-    await firstCard.locator('button[aria-pressed="false"]').first().click()
+    await firstCard.locator('input[type="text"], textarea').first().fill('30d')
 
     await expect(setByYouCount).toHaveText('1')
-    await expect(firstCard.getByText('Set by you')).toBeVisible()
+  })
+
+  async function openValuesStepWithAllRules(page: Page) {
+    await openCoverStep(page)
+    await page.getByRole('button', { name: 'macOS', exact: true }).click()
+    await chooseFramework(page, /NIST macOS Security Compliance Project/)
+    await chooseBenchmark(page, /CIS Level 1/)
+    await waitForRulesToLoad(page)
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await expect(page.getByRole('radio', { name: /All rules with values/ })).toBeChecked({ timeout: 30_000 })
+  }
+
+  const ruleCards = (page: Page) => page.getByTestId('value-rule-card')
+  const openCards = (page: Page) => ruleCards(page).locator('button[aria-expanded="true"]')
+  const revertIcon = (card: Locator) => card.getByRole('button', { name: 'Revert to default' })
+
+  test('edit then collapse shows Custom', async ({ page }) => {
+    await openValuesStepWithAllRules(page)
+    const firstCard = ruleCards(page).first()
+    const secondCard = ruleCards(page).nth(1)
+    await firstCard.getByRole('button', { name: 'Change' }).click()
+    await firstCard.locator('input[type="text"], textarea').first().fill('30d')
+
+    await secondCard.getByRole('button', { name: 'Change' }).click()
+
+    await expect(openCards(page)).toHaveCount(1)
+    await expect(firstCard.getByRole('button', { name: 'Change' })).toBeVisible()
+    await expect(firstCard.getByText('Custom', { exact: true })).toBeVisible()
+    await expect(firstCard.getByText('30d', { exact: true })).toBeVisible()
+  })
+
+  test('preset shows its name', async ({ page }) => {
+    await openValuesStepWithAllRules(page)
+    const card = ruleCards(page).first()
+    await card.getByRole('button', { name: 'Change' }).click()
+    const presetChip = card.locator('button[aria-pressed="false"]', { hasText: /^CIS Level 1/ }).first()
+    await presetChip.click()
+
+    await card.getByRole('button', { expanded: true }).first().click()
+
+    await expect(openCards(page)).toHaveCount(0)
+    await expect(card.getByText('CIS Level 1', { exact: true })).toBeVisible()
+  })
+
+  test('revert returns to Default', async ({ page }) => {
+    await openValuesStepWithAllRules(page)
+    const card = ruleCards(page).first()
+    await expect(revertIcon(card)).toHaveCount(0)
+    await card.getByRole('button', { name: 'Change' }).click()
+    await card.locator('input[type="text"], textarea').first().fill('30d')
+    await expect(revertIcon(card)).toBeVisible()
+
+    await revertIcon(card).click()
+
+    await expect(card.getByText('Default', { exact: true })).toBeVisible()
+    await expect(revertIcon(card)).toHaveCount(0)
   })
 
   test('filling with a framework sets every listed value that framework has', async ({ page }) => {

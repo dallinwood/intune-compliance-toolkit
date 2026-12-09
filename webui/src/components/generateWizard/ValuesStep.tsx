@@ -95,7 +95,8 @@ function ValuesSummaryPanel({ counts }: { counts: ValueCounts }) {
 export function ValuesStep(props: ValuesStepProps) {
   const { fetchedRules, entries, selections, benchmarkLabels, chosenBenchmarks, ruleOverrides, valuesFilter, onFilterChange } = props
   const [search, setSearch] = useState('')
-  const [expandedRuleIds, setExpandedRuleIds] = useState<ReadonlySet<string>>(new Set())
+  // Undefined until the user toggles a card, so the first rule that needed a value starts open and stays open while it is filled in.
+  const [openRuleId, setOpenRuleId] = useState<string | null | undefined>(undefined)
   // A rule that needed a value stays listed after it is filled, otherwise its card would vanish on the first valid keystroke.
   const [everNeededRuleIds, setEverNeededRuleIds] = useState<ReadonlySet<string>>(new Set())
 
@@ -125,6 +126,8 @@ export function ValuesStep(props: ValuesStepProps) {
     const title = displayWithOdvs(fetched.rule.title, usableOdvValues(fetched.rule, selections[entry.ruleId]?.odvValues ?? {}))
     return `${title} ${upstreamRuleId(entry.ruleId)}`.toLowerCase().includes(searchText)
   })
+
+  const effectiveOpenRuleId = openRuleId === undefined ? (listedEntries.find((entry) => everNeededRuleIds.has(entry.ruleId))?.ruleId ?? null) : openRuleId
 
   const listedRuleIds = new Set(listedEntries.map((entry) => entry.ruleId))
   const listedFetchedRules = (fetchedRules ?? []).filter((fetched) => listedRuleIds.has(fetched.rule.id))
@@ -190,7 +193,6 @@ export function ValuesStep(props: ValuesStepProps) {
               const fetched = fetchedById.get(entry.ruleId)
               const scopedRule = props.scopedByRuleId.get(entry.ruleId)
               if (fetched === undefined || scopedRule === undefined) return null
-              const isSettled = !isStillNeeded(entry) && !everNeededRuleIds.has(entry.ruleId)
               return (
                 <ValueRuleCard
                   key={entry.ruleId}
@@ -198,10 +200,10 @@ export function ValuesStep(props: ValuesStepProps) {
                   rule={fetched.rule}
                   scopedRule={scopedRule}
                   entry={entry}
-                  collapsed={isSettled && !expandedRuleIds.has(entry.ruleId)}
+                  expanded={entry.ruleId === effectiveOpenRuleId}
                   excluded={isLeftOut(entry.ruleId)}
                   highlightedBenchmarkLabels={highlightedBenchmarkLabels}
-                  onChange={() => setExpandedRuleIds(new Set([...expandedRuleIds, entry.ruleId]))}
+                  onToggle={() => setOpenRuleId(entry.ruleId === effectiveOpenRuleId ? null : entry.ruleId)}
                   onSetExcluded={(excluded) => props.onSetRuleOverride(entry.ruleId, excluded ? 'exclude' : null)}
                 />
               )

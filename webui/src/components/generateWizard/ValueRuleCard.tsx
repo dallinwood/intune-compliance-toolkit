@@ -1,5 +1,6 @@
+import { RotateCcw } from 'lucide-react'
 import { scopedRuleRelation, type ScopedRule } from '../../logic/generate/scope'
-import type { OdvStatus, ValueRuleEntry } from '../../logic/generate/valueStep'
+import { ruleValueLabel, type ValueLabelKind, type ValueRuleEntry } from '../../logic/generate/valueStep'
 import { displayWithOdvs, odvQuickPicks, odvSubstitutionMode, usableOdvValues } from '../../logic/odv'
 import { upstreamRuleId } from '../../logic/ruleDisplay'
 import type { OdvValues, RuleRef } from '../../logic/selectionEntry'
@@ -12,10 +13,10 @@ import { OrgDefinedValueInput } from '../rules/OrgDefinedValueInput'
 
 const NO_STORED_VALUES: OdvValues = {}
 
-const STATUS_BADGE: Record<OdvStatus, { label: string; className: string }> = {
-  needed: { label: 'Needs a value', className: 'bg-warning text-warning-foreground' },
-  default: { label: 'Default', className: 'bg-success text-success-foreground' },
-  set: { label: 'Set by you', className: 'bg-primary/10 text-primary' },
+const LABEL_KIND_CLASS: Record<ValueLabelKind, string> = {
+  default: 'bg-success text-success-foreground',
+  preset: 'bg-primary/10 text-primary',
+  custom: 'border border-border bg-muted text-foreground',
 }
 
 export interface ValueRuleCardProps {
@@ -23,14 +24,14 @@ export interface ValueRuleCardProps {
   rule: Rule
   scopedRule: ScopedRule
   entry: ValueRuleEntry
-  collapsed: boolean
+  expanded: boolean
   excluded: boolean
   highlightedBenchmarkLabels: ReadonlySet<string>
-  onChange: () => void
+  onToggle: () => void
   onSetExcluded: (excluded: boolean) => void
 }
 
-export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, collapsed, excluded, highlightedBenchmarkLabels, onChange, onSetExcluded }: ValueRuleCardProps) {
+export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, expanded, excluded, highlightedBenchmarkLabels, onToggle, onSetExcluded }: ValueRuleCardProps) {
   const storedValues = useSelectionStore((store) => store.selections[rule.id]?.odvValues ?? NO_STORED_VALUES)
   const setOdvValue = useSelectionStore((store) => store.setOdvValue)
   const clearOdvValue = useSelectionStore((store) => store.clearOdvValue)
@@ -38,31 +39,54 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, collapsed, exc
 
   const usableValues = usableOdvValues(rule, storedValues)
   const title = displayWithOdvs(rule.title, usableValues)
-  const badge = excluded ? { label: 'Left out', className: 'bg-muted text-muted-foreground' } : STATUS_BADGE[entry.status]
+  const valueLabel = ruleValueLabel(rule, storedValues, vocabularyIndex)
+  const badge = excluded
+    ? { label: 'Left out', className: 'bg-muted text-muted-foreground' }
+    : entry.status === 'needed'
+      ? { label: 'Needs a value', className: 'bg-warning text-warning-foreground' }
+      : { label: valueLabel.label, className: LABEL_KIND_CLASS[valueLabel.kind] }
+  const hasStoredValue = rule.odvs.some((odv) => Object.hasOwn(storedValues, odv.name))
   const relation = scopedRuleRelation(scopedRule)
   const hasNeededWithoutSuggestion = rule.odvs.some(
     (odv) => entry.odvStatuses.some((odvStatus) => odvStatus.name === odv.name && odvStatus.status === 'needed') && odvQuickPicks(odv, vocabularyIndex).length === 0,
   )
 
   const heading = (
-    <div className="min-w-0 flex-1 space-y-0.5">
-      <p className="text-sm font-semibold break-words text-foreground">{title}</p>
-      <p className="text-xs break-words text-muted-foreground">
+    <button type="button" aria-expanded={expanded} onClick={onToggle} className="min-w-0 flex-1 space-y-0.5 rounded-sm text-left">
+      <span className="block text-sm font-semibold break-words text-foreground">{title}</span>
+      <span className="block text-xs break-words text-muted-foreground">
         <span className="font-mono break-all">{upstreamRuleId(rule.id)}</span>
         {relation !== null && ` · ${relation}`}
-      </p>
-    </div>
+      </span>
+    </button>
   )
   const badgeElement = <span className={cn('shrink-0 rounded-sm px-2 py-0.5 text-xs font-medium', badge.className)}>{badge.label}</span>
+  const revertButton = hasStoredValue && (
+    <Button
+      type="button"
+      size="icon-xs"
+      variant="ghost"
+      aria-label="Revert to default"
+      title="Revert to default"
+      onClick={() => rule.odvs.forEach((odv) => clearOdvValue(ruleRef, odv.name))}
+    >
+      <RotateCcw aria-hidden="true" />
+    </Button>
+  )
 
-  if (collapsed) {
+  if (!expanded) {
     const chipText = Object.values(usableValues).map(String).join(', ')
     return (
       <li data-testid="value-rule-card" data-rule-id={rule.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-border border-l-4 border-l-success-foreground bg-panel p-3">
         {heading}
-        {chipText !== '' && <span className="max-w-full truncate rounded-sm bg-muted px-2 py-0.5 font-mono text-xs text-foreground">{chipText}</span>}
+        {chipText !== '' && (
+          <span title={chipText} className="max-w-full min-w-0 truncate rounded-sm bg-muted px-2 py-0.5 font-mono text-xs text-foreground">
+            {chipText}
+          </span>
+        )}
         {badgeElement}
-        <Button type="button" size="xs" variant="ghost" onClick={onChange}>
+        {revertButton}
+        <Button type="button" size="xs" variant="ghost" onClick={onToggle}>
           Change
         </Button>
       </li>
@@ -78,6 +102,7 @@ export function ValueRuleCard({ ruleRef, rule, scopedRule, entry, collapsed, exc
       <div className="flex flex-wrap items-start gap-3">
         {heading}
         {badgeElement}
+        {revertButton}
       </div>
       <div className="space-y-4">
         {rule.odvs.map((odv) => (

@@ -1,4 +1,5 @@
 import type { Odv, Rule } from '../../types/library'
+import { termLabel, type VocabularyIndex } from '../vocabulary'
 import { canonicalOdvValue, odvSubstitutionMode, prepareOdvValue, resolveOdvValue } from '../odv'
 import type { OdvValues, OrgDefinedValue, RuleRef, SelectionMap } from '../selectionEntry'
 import type { RuleOverride } from './scope'
@@ -28,11 +29,44 @@ function ruleStatus(odvStatuses: readonly { status: OdvStatus }[]): OdvStatus {
 function odvStatus(rule: Rule, odv: Odv, storedValues: OdvValues): OdvStatus {
   const resolution = resolveOdvValue(rule, odv, storedValues)
   if (resolution.kind !== 'usable') return 'needed'
-  return resolution.source === 'stored' ? 'set' : 'default'
+  return resolution.source === 'stored' && !matchesRecommended(odv, resolution.value) ? 'set' : 'default'
+}
+
+function sameValue(odv: Odv, left: OrgDefinedValue, right: OrgDefinedValue): boolean {
+  return canonicalOdvValue(odv, left) === canonicalOdvValue(odv, right)
+}
+
+function matchesRecommended(odv: Odv, value: OrgDefinedValue): boolean {
+  return odv.recommended !== undefined && odv.recommended !== null && sameValue(odv, odv.recommended, value)
+}
+
+export type ValueLabelKind = 'default' | 'preset' | 'custom'
+
+export interface ValueLabel {
+  kind: ValueLabelKind
+  label: string
+}
+
+export function valueLabel(odv: Odv, storedValue: OrgDefinedValue | null, vocabularyIndex: VocabularyIndex): ValueLabel {
+  if (storedValue === null || matchesRecommended(odv, storedValue)) return { kind: 'default', label: 'Default' }
+  const presetBenchmark = Object.keys(odv.by_benchmark).find((benchmark) => sameValue(odv, odv.by_benchmark[benchmark], storedValue))
+  return presetBenchmark === undefined ? { kind: 'custom', label: 'Custom' } : { kind: 'preset', label: termLabel(vocabularyIndex, 'benchmarks', presetBenchmark) }
+}
+
+const LABEL_KIND_PRIORITY: readonly ValueLabelKind[] = ['custom', 'preset', 'default']
+
+export function ruleValueLabel(rule: Rule, storedValues: OdvValues, vocabularyIndex: VocabularyIndex): ValueLabel {
+  const labels = rule.odvs.map((odv) => valueLabel(odv, Object.hasOwn(storedValues, odv.name) ? storedValues[odv.name] : null, vocabularyIndex))
+  for (const kind of LABEL_KIND_PRIORITY) {
+    const match = labels.find((label) => label.kind === kind)
+    if (match !== undefined) return match
+  }
+  return { kind: 'default', label: 'Default' }
 }
 
 function isSetByUser(rule: Rule, odv: Odv, storedValues: OdvValues): boolean {
-  return odvStatus(rule, odv, storedValues) === 'set'
+  const resolution = resolveOdvValue(rule, odv, storedValues)
+  return resolution.kind === 'usable' && resolution.source === 'stored'
 }
 
 export function valueRuleEntries(rules: readonly Rule[], selections: SelectionMap): ValueRuleEntry[] {

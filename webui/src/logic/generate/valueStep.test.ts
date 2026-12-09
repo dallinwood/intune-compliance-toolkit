@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { SelectionMap } from '../selectionEntry'
 import type { Odv } from '../../types/library'
 import { inlineRule } from '../testRuleFixtures'
-import { benchmarkFill, defaultValuesFilter, neededEntries, valueCounts, valueRuleEntries } from './valueStep'
+import { committedVocabularyIndex } from '../testVocabularyFixtures'
+import { benchmarkFill, defaultValuesFilter, neededEntries, valueCounts, valueLabel, valueRuleEntries } from './valueStep'
 
 function numberOdv(overrides: Partial<Odv> = {}): Odv {
   return {
@@ -44,6 +45,12 @@ describe('valueRuleEntries', () => {
     const rule = ruleWith('bad_stored', numberOdv({ recommended: null as unknown as number }))
 
     expect(valueRuleEntries([rule], storedValue(rule.id, 5000))[0].status).toBe('needed')
+  })
+
+  it('marks a stored value equal to the default as default', () => {
+    const rule = ruleWith('stored_default', numberOdv())
+
+    expect(valueRuleEntries([rule], storedValue(rule.id, '15'))[0].status).toBe('default')
   })
 
   it('marks a usable stored value as set', () => {
@@ -129,5 +136,25 @@ describe('benchmarkFill', () => {
     const fill = benchmarkFill(fetchedRules, 'cis_lvl1', selections, { [leftOut.id]: 'exclude' })
 
     expect(fill).toEqual([{ ref: fetchedRules[2].ref, name: 'value', value: 12 }])
+  })
+})
+
+describe('valueLabel', () => {
+  const vocabularyIndex = committedVocabularyIndex()
+  const odvWithBenchmarks = numberOdv({ by_benchmark: { cis_lvl1: 15, cis_lvl2: 10 } })
+
+  it('returns Default for no stored value and for the recommended value', () => {
+    expect(valueLabel(odvWithBenchmarks, null, vocabularyIndex)).toEqual({ kind: 'default', label: 'Default' })
+    expect(valueLabel(odvWithBenchmarks, '15', vocabularyIndex)).toEqual({ kind: 'default', label: 'Default' })
+  })
+
+  it('returns the benchmark label for a preset value', () => {
+    const result = valueLabel(odvWithBenchmarks, '10', vocabularyIndex)
+
+    expect(result).toEqual({ kind: 'preset', label: 'CIS Level 2' })
+  })
+
+  it('returns Custom for a typed value', () => {
+    expect(valueLabel(odvWithBenchmarks, 33, vocabularyIndex)).toEqual({ kind: 'custom', label: 'Custom' })
   })
 })
