@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { CircleCheck, Info, StickyNote, TriangleAlert } from 'lucide-react'
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
@@ -26,6 +27,20 @@ const NOTES_FILTER_CHOICES: readonly { value: NotesFilter; label: string }[] = [
   { value: 'not-in-download', label: 'Not in download' },
 ]
 
+// A summary line that selects its matching "Which rules to show" filter, styled like the side panel's legend filter line.
+function FilterLineButton({ testId, onClick, children }: { testId: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      onClick={onClick}
+      className="-mx-1 flex w-[calc(100%+0.5rem)] cursor-pointer items-center gap-2 rounded-sm px-1 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-focus-ring"
+    >
+      {children}
+    </button>
+  )
+}
+
 // Nothing the checks find ever blocks the download; the per-rule detail lives on the rule rows.
 export function ChecksStatusLine(props: ChecksStatusLineProps) {
   const { pending, rulesNeedingValueCount, rulesWithNotesCount, warningRuleCount, cannotGenerateCount, generalChecks, notesFilter, onSetNotesFilter } = props
@@ -44,10 +59,10 @@ export function ChecksStatusLine(props: ChecksStatusLineProps) {
         </p>
       )}
       {warningRuleCount > 0 && (
-        <p data-testid="rules-with-warnings" className="flex items-center gap-2 text-sm">
+        <FilterLineButton testId="rules-with-warnings" onClick={() => onSetNotesFilter('warnings')}>
           <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-warning-foreground" />
           <span className="text-foreground">{pluralize(warningRuleCount, 'rule has a warning', 'rules have warnings')}</span>
-        </p>
+        </FilterLineButton>
       )}
       {cannotGenerateCount > 0 && (
         <p data-testid="cannot-generate-warning" className="flex items-center gap-2 text-sm">
@@ -56,10 +71,10 @@ export function ChecksStatusLine(props: ChecksStatusLineProps) {
         </p>
       )}
       {rulesWithNotesCount > 0 && (
-        <p data-testid="rules-with-notes" className="flex items-center gap-2 text-sm">
+        <FilterLineButton testId="rules-with-notes" onClick={() => onSetNotesFilter('notes')}>
           <StickyNote aria-hidden="true" className="size-4 shrink-0 text-primary" />
           <span className="text-foreground">{pluralize(rulesWithNotesCount, 'rule has notes', 'rules have notes')}</span>
-        </p>
+        </FilterLineButton>
       )}
       {counts.length > 0 && <p className="text-sm text-muted-foreground">{counts.join(' · ')}</p>}
       {generalChecks.map((check) => (

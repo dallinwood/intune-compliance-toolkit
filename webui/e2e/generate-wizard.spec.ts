@@ -632,7 +632,8 @@ test.describe('step 4', () => {
     // The mSCP run's only rejected rules are the no-version ones, which can still be included, so none is a hard failure.
     await expect(page.getByTestId('cannot-generate-warning')).toHaveCount(0)
     await expect(page.getByText(/can't be generated/i)).toHaveCount(0)
-    await page.getByRole('radiogroup', { name: 'Which rules to show' }).getByRole('radio', { name: 'With warnings' }).click()
+    await page.getByTestId('rules-with-warnings').click()
+    await expect(page.getByRole('radiogroup', { name: 'Which rules to show' }).getByRole('radio', { name: 'With warnings' })).toBeChecked()
     const rowsWithoutWarnings = page.getByTestId('review-rule').filter({ hasNot: page.locator('[aria-label^="Needs attention"]') })
     await expect(rowsWithoutWarnings).toHaveCount(0)
 
@@ -666,6 +667,8 @@ test.describe('step 4', () => {
     for (const showAll of await page.getByRole('button', { name: /^Show all/ }).all()) await showAll.click()
     await expect(page.getByTestId('review-rule')).toHaveCount(leftOutCount)
     await expect(page.getByTestId('rules-with-notes')).toHaveText(/^\d+ rules? ha(s|ve) notes$/)
+    await page.getByTestId('rules-with-notes').click()
+    await expect(page.getByRole('radiogroup', { name: 'Which rules to show' }).getByRole('radio', { name: 'With notes' })).toBeChecked()
   })
 
   test('include for all macOS versions adds the rule', async ({ page }) => {
