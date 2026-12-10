@@ -15,9 +15,19 @@ export function serializeRulesJson(entries: IntuneRuleEntry[]): string {
   return JSON.stringify({ Rules: entries }, null, 2) + '\n'
 }
 
+function fileSafe(text: string, replacement: string): string {
+  return text.replace(/[^A-Za-z0-9._-]/g, replacement)
+}
+
 export function bundleBaseName(chunk: Chunk, platform: PlatformGroup): string {
-  const part = chunk.partNumber === null ? '' : `-part${chunk.partNumber}`
-  return `${platform.label}-${chunk.sourceName}-${chunk.releaseTag}-${chunk.section}${part}`
+  const base = `${fileSafe(platform.label, '-')}-${chunk.sourceName}-${chunk.releaseTag}-${chunk.section}`
+  if (chunk.partNumber === null) return base
+  return `${base}-part${chunk.partNumber}-${fileSafe(chunk.firstRuleId, '_')}-to-${fileSafe(chunk.lastRuleId, '_')}`
+}
+
+export function partDescription(chunk: Chunk): string | null {
+  if (chunk.partNumber === null) return null
+  return `Section ${chunk.section}, part ${chunk.partNumber} of ${chunk.partCount}: rules ${chunk.firstRuleId} to ${chunk.lastRuleId}`
 }
 
 export function complianceChunkFiles(chunks: Chunk[], platform: PlatformGroup): BundleFile[] {

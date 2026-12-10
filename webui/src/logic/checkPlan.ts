@@ -30,6 +30,7 @@ export interface NewerBranch {
 }
 
 export interface RuleCheckPlan {
+  kind: 'shell'
   id: string
   title: string
   settingName: string
@@ -249,6 +250,7 @@ function assemblePlan(
     : { reporting: 'boolean' as const, dataType: 'Boolean' as const, operand: true }
 
   return {
+    kind: 'shell',
     id: rule.id,
     title: rule.title,
     settingName: settingNameFor(rule),

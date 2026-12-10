@@ -6,7 +6,7 @@ import type { MappingHop } from '../indirectMappings'
 import { createSelectionEntry } from '../selectionEntry'
 import { SUPPORTING_CHECKS_FILE } from '../supportingChecksReport'
 import { committedPlatformGroup, installCommittedPlatformGroups } from '../testPlatformFixtures'
-import { MACOS_WITHOUT_VERSION, inlineRule, macosCheck, numberOdv, ruleWithOdvs } from '../testRuleFixtures'
+import { MACOS_WITHOUT_VERSION, bashScriptFor, inlineRule, macosCheck, numberOdv, ruleWithOdvs } from '../testRuleFixtures'
 import { committedVocabularyIndex } from '../testVocabularyFixtures'
 import { downloadFiles, planDownload, type DownloadPlanInput } from './downloadPlan'
 import type { GeneratorContext } from './registry'
@@ -232,6 +232,6 @@ describe('planDownload', () => {
       if (result.kind !== 'generatable') throw new Error('expected generatable')
       return result.rule
     })
-    expect(downloadFiles(plan, context)).toEqual(buildBundleFiles(macos, packChunks(legacyRules, vocabularyIndex), [], [], null))
+    expect(downloadFiles(plan, context)).toEqual(buildBundleFiles(macos, packChunks(legacyRules, vocabularyIndex, { scriptFor: bashScriptFor }), [], [], null))
   })
 })

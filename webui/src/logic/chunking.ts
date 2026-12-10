@@ -5,17 +5,22 @@ import { GENERATION_LIMITS } from './limitsConfig'
 import { additionalInfoFor, manualReasonText } from './manualAttestationReport'
 import { displayWithOdvs, resolveOdvValue, usableOdvValues } from './odv'
 import { buildRuleEntry, type IntuneRuleEntry } from './rulesJsonGen'
-import { generateBashScript } from './scriptGen/bash'
+import { compareNatural } from './naturalOrder'
 import type { OdvValues, SelectionEntry } from './selectionEntry'
 import { compareGroupKeys, termGroupKey, type VocabularyIndex } from './vocabulary'
+
+// Task 4 widens this with the PowerShell plan; nothing here depends on the kind.
+export type GeneratedPlan = RuleCheckPlan
 
 export interface GeneratableRule {
   id: string
   title: string
   section: string
+  sectionPath: string[]
+  upstreamId: string
   sourceName: string
   releaseTag: string
-  plan: RuleCheckPlan
+  plan: GeneratedPlan
   ruleEntry: IntuneRuleEntry
 }
 
@@ -97,6 +102,8 @@ export function classifyRule(
       id: rule.id,
       title: displayWithOdvs(rule.title, plan.odvValues),
       section: sectionOf(rule),
+      sectionPath: rule.section_path,
+      upstreamId: rule.source.upstream_rule_id,
       sourceName: rule.source.name,
       releaseTag: rule.source.release_tag,
       plan,
@@ -110,17 +117,24 @@ export interface Chunk {
   releaseTag: string
   section: string
   partNumber: number | null
+  partCount: number
+  // Upstream ids of the first and last rule, which name a split part's range.
+  firstRuleId: string
+  lastRuleId: string
   rules: GeneratableRule[]
   ruleEntries: IntuneRuleEntry[]
 }
 
 export interface PackOptions {
+  // Renders a chunk's discovery script, so the script-size cap is measured on what is written.
+  scriptFor: (rules: GeneratableRule[]) => string
   maxRulesPerChunk?: number
   maxBytesPerChunk?: number
   maxScriptBytesPerChunk?: number
 }
 
 interface ResolvedLimits {
+  scriptFor: (rules: GeneratableRule[]) => string
   maxRulesPerChunk: number
   maxBytesPerChunk: number
   maxScriptBytesPerChunk: number
@@ -178,7 +192,7 @@ function fitsWithinCaps(rules: GeneratableRule[], limits: ResolvedLimits): boole
   if (rules.length === 0) return true
   if (rules.length > limits.maxRulesPerChunk) return false
   if (utf8ByteLength(serializeRulesJson(rules.map((rule) => rule.ruleEntry))) > limits.maxBytesPerChunk) return false
-  if (utf8ByteLength(generateBashScript(rules.map((rule) => rule.plan))) > limits.maxScriptBytesPerChunk) return false
+  if (utf8ByteLength(limits.scriptFor(rules)) > limits.maxScriptBytesPerChunk) return false
   return true
 }
 
@@ -235,11 +249,52 @@ function packGroup(rules: GeneratableRule[], limits: ResolvedLimits): Generatabl
   }
 }
 
+function sameSectionPath(left: GeneratableRule, right: GeneratableRule): boolean {
+  return left.sectionPath.length === right.sectionPath.length && left.sectionPath.every((part, position) => part === right.sectionPath[position])
+}
+
+// Consecutive rules sharing the full section path, i.e. one lowest-level subsection each.
+function subsectionBlocks(sortedRules: GeneratableRule[]): GeneratableRule[][] {
+  const blocks: GeneratableRule[][] = []
+  for (const rule of sortedRules) {
+    const lastBlock = blocks[blocks.length - 1]
+    if (lastBlock !== undefined && sameSectionPath(lastBlock[0], rule)) lastBlock.push(rule)
+    else blocks.push([rule])
+  }
+  return blocks
+}
+
+// Fills parts with whole subsections. A subsection that fits alone but not
+// in the current part starts a new part; only a subsection that alone exceeds
+// a cap is split, evenly, by packGroup.
+function packSubsections(sortedRules: GeneratableRule[], limits: ResolvedLimits): GeneratableRule[][] {
+  const parts: GeneratableRule[][] = []
+  let current: GeneratableRule[] = []
+  const closeCurrentPart = () => {
+    if (current.length > 0) parts.push(current)
+    current = []
+  }
+  for (const block of subsectionBlocks(sortedRules)) {
+    if (!fitsWithinCaps(block, limits)) {
+      closeCurrentPart()
+      parts.push(...packGroup(block, limits))
+    } else if (fitsWithinCaps([...current, ...block], limits)) {
+      current = [...current, ...block]
+    } else {
+      closeCurrentPart()
+      current = block
+    }
+  }
+  closeCurrentPart()
+  return parts
+}
+
 // One chunk becomes one Intune policy. Rules are grouped by source, release
-// and mSCP section, and a group is never merged with another even when
+// and top-level section, and a group is never merged with another even when
 // there is spare room, so each bundle file covers one recognizable section.
-export function packChunks(rules: GeneratableRule[], index: VocabularyIndex, options: PackOptions = {}): Chunk[] {
+export function packChunks(rules: GeneratableRule[], index: VocabularyIndex, options: PackOptions): Chunk[] {
   const limits: ResolvedLimits = {
+    scriptFor: options.scriptFor,
     maxRulesPerChunk: options.maxRulesPerChunk ?? GENERATION_LIMITS.maxRulesPerChunk,
     maxBytesPerChunk: options.maxBytesPerChunk ?? GENERATION_LIMITS.maxRulesJsonBytesPerChunk,
     maxScriptBytesPerChunk: options.maxScriptBytesPerChunk ?? GENERATION_LIMITS.maxScriptBytesPerChunk,
@@ -247,17 +302,20 @@ export function packChunks(rules: GeneratableRule[], index: VocabularyIndex, opt
 
   const chunks: Chunk[] = []
   for (const group of groupRules(rules, index)) {
-    const sortedRules = [...group.rules].sort((left, right) => left.id.localeCompare(right.id))
+    const sortedRules = [...group.rules].sort((left, right) => compareNatural(left.upstreamId, right.upstreamId))
     // Checked across the whole group, before sizing, because the script
     // generator would otherwise fail first with a less specific message.
     assertUniqueSettingNames(sortedRules)
-    const parts = packGroup(sortedRules, limits)
+    const parts = packSubsections(sortedRules, limits)
     parts.forEach((partRules, partIndex) => {
       chunks.push({
         sourceName: group.sourceName,
         releaseTag: group.releaseTag,
         section: group.section,
         partNumber: parts.length > 1 ? partIndex + 1 : null,
+        partCount: parts.length,
+        firstRuleId: partRules[0].upstreamId,
+        lastRuleId: partRules[partRules.length - 1].upstreamId,
         rules: partRules,
         ruleEntries: partRules.map((rule) => rule.ruleEntry),
       })

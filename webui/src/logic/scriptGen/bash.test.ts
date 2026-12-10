@@ -38,6 +38,7 @@ function runScript(script: string, { osMajor, arch = 'arm64' }: RunOptions): Rec
 function rawStringPlan(overrides: Partial<RuleCheckPlan> = {}): RuleCheckPlan {
   const settingName = overrides.settingName ?? 'raw_rule'
   return {
+    kind: 'shell',
     id: `mscp.${settingName}`,
     title: 'Raw rule',
     settingName,

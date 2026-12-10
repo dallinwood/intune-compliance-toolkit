@@ -13,7 +13,7 @@ import {
 } from './fileReferences'
 import { createSelectionEntry } from './selectionEntry'
 import { committedPlatformGroup, installCommittedPlatformGroups } from './testPlatformFixtures'
-import { inlineRule, macosCheck, ruleCheck } from './testRuleFixtures'
+import { bashScriptFor, inlineRule, macosCheck, ruleCheck } from './testRuleFixtures'
 import { committedVocabularyIndex } from './testVocabularyFixtures'
 
 beforeEach(installCommittedPlatformGroups)
@@ -152,7 +152,7 @@ describe('resolveGeneratedCheckFiles', () => {
     const bundleOf = (rule: Rule) => {
       const result = classifyRule(rule, { ...createSelectionEntry({ id: rule.id, path: 'mscp/rules/x.json' }), enabled: true }, ['27.0', '26.0', '15.0'], index)
       expect(result.kind).toBe('generatable')
-      const chunks = packChunks([(result as { rule: GeneratableRule }).rule], index)
+      const chunks = packChunks([(result as { rule: GeneratableRule }).rule], index, { scriptFor: bashScriptFor })
       return buildBundleFiles(committedPlatformGroup('macos'), chunks, [], [], null)
     }
 

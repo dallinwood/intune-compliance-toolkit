@@ -3,6 +3,7 @@ import type { RuleRow } from '../../types/rule-row'
 import { complianceChunkFiles } from '../bundleFiles'
 import { classifyRule, packChunks, type ClassificationResult, type GeneratableRule } from '../chunking'
 import { isRowOnGroup, type PlatformGroup } from '../platformGroups'
+import { generateBashScript } from '../scriptGen/bash'
 import type { SelectionEntry } from '../selectionEntry'
 import type { BundleFile } from '../zipBundle'
 import type { Generator, GeneratorContext } from './registry'
@@ -24,6 +25,8 @@ export const macosComplianceGenerator: Generator = {
     })
   },
   buildFiles(rules: GeneratableRule[], context: GeneratorContext): BundleFile[] {
-    return complianceChunkFiles(packChunks(rules, context.vocabularyIndex), context.platform)
+    return complianceChunkFiles(packChunks(rules, context.vocabularyIndex, {
+        scriptFor: (chunkRules) => generateBashScript(chunkRules.map((rule) => rule.plan)),
+      }), context.platform)
   },
 }

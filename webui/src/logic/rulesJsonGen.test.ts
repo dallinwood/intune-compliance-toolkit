@@ -12,6 +12,7 @@ const RULE = {
 
 function plan(overrides: Partial<RuleCheckPlan> = {}): RuleCheckPlan {
   return {
+    kind: 'shell',
     id: RULE.id,
     title: RULE.title,
     settingName: 'pwpolicy_minimum_length_enforce',
