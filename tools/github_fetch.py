@@ -110,6 +110,7 @@ def download_pinned_files(
                 body = response.read()
         except urllib.error.HTTPError as problem:
             if problem.code == 404 and file_name in optional_file_names:
+                problem.close()
                 continue
             raise
         destination_path = destination_dir / file_name

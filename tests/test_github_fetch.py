@@ -100,17 +100,19 @@ def test_download_pinned_files_fails_on_an_absent_required_file(tmp_path):
     missing_url = f"https://raw.githubusercontent.com/{REPOSITORY}/{COMMIT_SHA}/a.json"
     opener = MissingFileOpener(b"body", missing_url)
 
-    with pytest.raises(urllib.error.HTTPError):
+    with pytest.raises(urllib.error.HTTPError) as raised:
         download_pinned_files(
             REPOSITORY, COMMIT_SHA, ["a.json", "README.md"], tmp_path, USER_AGENT, opener, frozenset({"README.md"})
         )
+    raised.value.close()
 
 
 def test_download_pinned_files_fails_on_an_optional_file_error_other_than_404(tmp_path):
     missing_url = f"https://raw.githubusercontent.com/{REPOSITORY}/{COMMIT_SHA}/README.md"
     opener = MissingFileOpener(b"body", missing_url, status_code=500)
 
-    with pytest.raises(urllib.error.HTTPError):
+    with pytest.raises(urllib.error.HTTPError) as raised:
         download_pinned_files(
             REPOSITORY, COMMIT_SHA, ["README.md"], tmp_path, USER_AGENT, opener, frozenset({"README.md"})
         )
+    raised.value.close()
