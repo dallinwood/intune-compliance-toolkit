@@ -32,6 +32,7 @@ export interface GenerateWizardState extends WizardChoices {
   setIncludeAllVersions: (ruleId: string, include: boolean) => void
   setIncludeUserSettings: (ruleId: string, include: boolean) => void
   setValuesFilter: (valuesFilter: WizardChoices['valuesFilter']) => void
+  setRemediationPackaging: (remediationPackaging: WizardChoices['remediationPackaging']) => void
   normalize: (context: NormalizeContext) => void
 }
 
@@ -51,6 +52,7 @@ export const useGenerateWizardStore = create<GenerateWizardState>()(
       setIncludeAllVersions: (ruleId, include) => set((state) => setIncludeAllVersions(state, ruleId, include)),
       setIncludeUserSettings: (ruleId, include) => set((state) => setIncludeUserSettings(state, ruleId, include)),
       setValuesFilter: (valuesFilter) => set({ valuesFilter }),
+      setRemediationPackaging: (remediationPackaging) => set({ remediationPackaging }),
       // normalizeChoices returns the same object when nothing changed, which
       // zustand treats as no update.
       normalize: (context) => set((state) => normalizeChoices(state, context)),

@@ -32,6 +32,42 @@ test.describe('step 1', () => {
     await expect(page.getByText('1 selected')).toBeVisible()
     await expect(continueButton).toBeEnabled()
   })
+
+  test('Windows offers compliance and remediation, macOS remediation is unsupported', async ({ page }) => {
+    await page.goto('/generate')
+
+    const remediationCard = page.getByRole('button', { name: /Remediation scripts/ })
+    await expect(remediationCard).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(remediationCard.getByText('Windows', { exact: true })).toBeVisible()
+    await expect(remediationCard.getByText('macOS: Unsupported')).toBeVisible()
+    const complianceCard = page.getByRole('button', { name: /Compliance policies/ })
+    await expect(complianceCard.getByText('Windows', { exact: true })).toBeVisible()
+    await expect(complianceCard.getByText('macOS', { exact: true })).toBeVisible()
+  })
+
+  test('configuration profiles are unsupported everywhere', async ({ page }) => {
+    await page.goto('/generate')
+
+    const configurationCard = page.getByRole('button', { name: /Configuration profiles/ })
+    await expect(configurationCard).toHaveAttribute('aria-disabled', 'true')
+    await expect(configurationCard.getByText('Windows: Unsupported')).toBeVisible()
+    await expect(configurationCard.getByText('macOS: Unsupported')).toBeVisible()
+  })
+
+  test('remediation packaging is offered only while remediation is ticked', async ({ page }) => {
+    await page.goto('/generate')
+    const packaging = page.getByRole('radiogroup', { name: 'How to package remediations' })
+    await expect(packaging).toHaveCount(0)
+
+    await page.getByRole('button', { name: /Remediation scripts/ }).click()
+    await expect(packaging.getByRole('radio', { name: 'One package per section' })).toBeChecked()
+    await packaging.getByRole('radio', { name: 'One package per rule' }).click()
+    await expect(packaging.getByRole('radio', { name: 'One package per rule' })).toBeChecked()
+    await expect(page.getByText('Intune allows 200 remediation script packages per tenant, including ones already there.')).toBeVisible()
+
+    await page.getByRole('button', { name: /Remediation scripts/ }).click()
+    await expect(packaging).toHaveCount(0)
+  })
 })
 
 async function openCoverStep(page: Page) {
@@ -401,6 +437,19 @@ async function reviewCisWindows11(page: Page) {
   await continueToReview(page)
 }
 
+async function reviewCisWindows11Remediation(page: Page, packaging: 'One package per section' | 'One package per rule', alsoCompliance = false) {
+  await page.goto('/generate')
+  if (alsoCompliance) await page.getByRole('button', { name: /Compliance policies/ }).click()
+  await page.getByRole('button', { name: /Remediation scripts/ }).click()
+  await page.getByRole('radiogroup', { name: 'How to package remediations' }).getByRole('radio', { name: packaging }).click()
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'What should it cover?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Windows', exact: true }).click()
+  await chooseFramework(page, /CIS Windows 11/)
+  await waitForRulesToLoad(page)
+  await continueToReview(page)
+}
+
 async function userSettingRuleRow(page: Page) {
   const row = page.locator(`[data-testid="review-rule"][data-rule-id="${USER_SETTING_RULE_ID}"]`)
   for (const toggle of await page.locator('button[aria-expanded="false"][aria-controls]').all()) await toggle.click()
@@ -459,6 +508,32 @@ test.describe('step 4', () => {
     expect(report).toContain('Automated support:')
     expect(report).toContain('Rule content from the ASD Information Security Manual')
     expect(fileNames.some((fileName) => fileName.endsWith('-discovery.sh'))).toBe(true)
+  })
+
+  test('per-rule packaging shows the package limit warning in amber', async ({ page }) => {
+    await reviewCisWindows11Remediation(page, 'One package per rule')
+    expect(await settledReviewTotal(page)).toBeGreaterThan(200)
+
+    const packageCount = page.getByTestId('remediation-package-count')
+    await expect(packageCount).toContainText('Intune allows 200 remediation script packages per tenant, including ones already there.')
+    await expect(packageCount).toContainText(/This creates \d+ packages\./)
+    await expect(packageCount).toHaveClass(/text-warning-foreground/)
+    await expect(downloadButton(page)).toBeEnabled()
+  })
+
+  test('Windows download holds compliance and remediations folders', async ({ page }) => {
+    await reviewCisWindows11Remediation(page, 'One package per section', true)
+    expect(await settledReviewTotal(page)).toBeGreaterThan(0)
+
+    const downloadEvent = page.waitForEvent('download')
+    await downloadButton(page).click()
+    const files = unzipSync(new Uint8Array(await readFile(await (await downloadEvent).path())))
+    const fileNames = Object.keys(files)
+    expect(fileNames.some((fileName) => fileName.startsWith('compliance/'))).toBe(true)
+    expect(fileNames.some((fileName) => fileName.startsWith('remediations/') && fileName.endsWith('/detect.ps1'))).toBe(true)
+    expect(fileNames.some((fileName) => fileName.startsWith('remediations/') && fileName.endsWith('/remediate.ps1'))).toBe(true)
+    expect(fileNames).toContain('remediations/README.md')
+    expect(fileNames.some((fileName) => fileName.startsWith('remediations/Windows-') && fileName.includes('-to-'))).toBe(true)
   })
 
   test('coverage summary opens a side sheet', async ({ page }) => {

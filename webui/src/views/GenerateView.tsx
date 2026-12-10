@@ -51,6 +51,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
   const selections = useSelectionStore((state) => state.selections)
   const setOdvValue = useSelectionStore((state) => state.setOdvValue)
   const toggleOutput = useGenerateWizardStore((state) => state.toggleOutput)
+  const setRemediationPackaging = useGenerateWizardStore((state) => state.setRemediationPackaging)
   const choosePlatform = useGenerateWizardStore((state) => state.choosePlatform)
   const chooseMode = useGenerateWizardStore((state) => state.chooseMode)
   const toggleFramework = useGenerateWizardStore((state) => state.toggleFramework)
@@ -218,7 +219,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     <div className="flex min-h-0 flex-1 flex-col">
       <main className="relative flex-1 space-y-6 overflow-y-auto px-4 py-6">
         {progress}
-        {step === 'outputs' && <OutputsStep chosen={outputs} onToggle={toggleOutput} />}
+        {step === 'outputs' && <OutputsStep chosen={outputs} onToggle={toggleOutput} remediationPackaging={remediationPackaging} onChooseRemediationPackaging={setRemediationPackaging} />}
         {step === 'cover' && (
           <CoverStep
             outputs={outputs}

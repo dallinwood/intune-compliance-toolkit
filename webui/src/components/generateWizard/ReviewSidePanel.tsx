@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react'
 import { Download } from 'lucide-react'
 import { pluralize } from '../../lib/format'
+import { PACKAGE_LIMIT_WARNING } from '../../logic/generate/windowsRemediation'
+import { REMEDIATION_PACKAGE_LIMIT } from '../../logic/generate/remediationPackages'
+import { cn } from '@/lib/utils'
 import { GENERATE_OUTPUT_LABELS, type GenerateOutput } from '../../logic/generate/platforms'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -9,7 +12,7 @@ import { LoadingIndicator, type LoadProgress } from './LoadingIndicator'
 const OUTPUT_FILE_DESCRIPTIONS: Record<GenerateOutput, { letter: string; files: string }> = {
   compliance: { letter: 'C', files: 'Discovery script + rules JSON for each policy' },
   configuration: { letter: 'P', files: 'Configuration profiles to upload' },
-  remediation: { letter: 'R', files: 'One detect + fix pair per rule' },
+  remediation: { letter: 'R', files: 'Detection + remediation script per package' },
 }
 
 export interface ReviewTotals {
@@ -31,6 +34,8 @@ export interface ReviewSidePanelProps {
   notInDownloadReasons: string
   onShowNotInDownload: () => void
   outputCounts: readonly { output: GenerateOutput; count: number }[]
+  // How many remediation packages the download creates; null when remediation is not chosen or rules are still loading.
+  remediationPackageCount: number | null
   // The control for opening the coverage summary; renders nothing when no control is covered.
   coverageSummary: ReactNode
   showsMacosComplianceGuide: boolean
@@ -146,6 +151,14 @@ export function ReviewSidePanel(props: ReviewSidePanelProps) {
             <span className="min-w-0 flex-1 text-sm text-foreground">
               {GENERATE_OUTPUT_LABELS[output]}
               <span className="block text-xs text-muted-foreground">{OUTPUT_FILE_DESCRIPTIONS[output].files}</span>
+              {output === 'remediation' && props.remediationPackageCount !== null && (
+                <span
+                  data-testid="remediation-package-count"
+                  className={cn('mt-1 block text-xs', props.remediationPackageCount > REMEDIATION_PACKAGE_LIMIT ? 'font-medium text-warning-foreground' : 'text-muted-foreground')}
+                >
+                  {PACKAGE_LIMIT_WARNING} {`This creates ${pluralize(props.remediationPackageCount, 'package', 'packages')}.`}
+                </span>
+              )}
             </span>
             <span className="text-sm font-semibold text-foreground">{count}</span>
           </li>

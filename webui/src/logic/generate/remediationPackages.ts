@@ -10,6 +10,8 @@ import type { VocabularyIndex } from '../vocabulary'
 
 export type RemediationPackaging = 'section' | 'rule'
 
+export const REMEDIATION_PACKAGE_LIMIT = 200
+
 export interface RemediationPackage {
   baseName: string
   description: string

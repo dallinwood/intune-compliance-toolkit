@@ -25,6 +25,7 @@ import type { WizardChoices, WizardStep } from '../../logic/generate/wizardState
 import { buildGenerateChecks } from '../../logic/generateChecks'
 import { displayWithOdvs, usableOdvValues } from '../../logic/odv'
 import { ruleValueLabel } from '../../logic/generate/valueStep'
+import { countRemediationPackages } from '../../logic/generate/remediationPackages'
 import { termLabel } from '../../logic/vocabulary'
 import { bundleContentHash, bundleFileName } from '../../logic/bundleHash'
 import { buildZip, type BundleFile } from '../../logic/zipBundle'
@@ -310,6 +311,11 @@ export function ReviewStep(props: ReviewStepProps) {
     leftOut: notInDownloadRules.length,
     frameworkCount: new Set(countedRules.map((scopedRule) => scopedRule.groupKey)).size,
   }
+  const remediationRules = plan?.byOutput.find((outputPlan) => outputPlan.output === 'remediation')?.generatable
+  const remediationPackageCount = useMemo(
+    () => (remediationRules === undefined ? null : countRemediationPackages(remediationRules, remediationPackaging, vocabularyIndex, platformGroup)),
+    [remediationRules, remediationPackaging, vocabularyIndex, platformGroup],
+  )
   const hasNothingToDownload = plan !== null && plan.ruleCount === 0
   const downloadAction = {
     disabled: plan === null || hasNothingToDownload,
@@ -419,6 +425,7 @@ export function ReviewStep(props: ReviewStepProps) {
                   output,
                   count: plan?.byOutput.find((outputPlan) => outputPlan.output === output)?.generatable.length ?? 0,
                 }))}
+                remediationPackageCount={remediationPackageCount}
                 coverageSummary={<CoverageSummarySheet groups={coverageGroups} />}
                 showsMacosComplianceGuide={
                   platform === 'macos' && (plan?.byOutput.find((outputPlan) => outputPlan.output === 'compliance')?.generatable.length ?? 0) > 0

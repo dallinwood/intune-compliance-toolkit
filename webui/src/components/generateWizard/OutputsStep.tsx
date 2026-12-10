@@ -1,6 +1,10 @@
+import { Radio } from '@base-ui/react/radio'
+import { RadioGroup } from '@base-ui/react/radio-group'
 import { Check, ShieldCheck, SlidersHorizontal, Wrench, type LucideIcon } from 'lucide-react'
 import { GENERATE_OUTPUT_LABELS, GENERATE_OUTPUTS, type GenerateOutput } from '../../logic/generate/platforms'
 import { platformGroups } from '../../logic/platformGroups'
+import { PACKAGE_LIMIT_WARNING } from '../../logic/generate/windowsRemediation'
+import type { RemediationPackaging } from '../../logic/generate/remediationPackages'
 import { isOutputSupported, isOutputSupportedOn } from '../../logic/generate/registry'
 import { cn } from '@/lib/utils'
 
@@ -30,7 +34,19 @@ const OUTPUT_COPY: Record<GenerateOutput, OutputCopy> = {
 
 const PILL_BASE = 'rounded-sm px-2 py-0.5 text-xs font-medium'
 
-export function OutputsStep({ chosen, onToggle }: { chosen: readonly GenerateOutput[]; onToggle: (output: GenerateOutput) => void }) {
+const PACKAGING_CHOICES: readonly { value: RemediationPackaging; label: string }[] = [
+  { value: 'section', label: 'One package per section' },
+  { value: 'rule', label: 'One package per rule' },
+]
+
+export interface OutputsStepProps {
+  chosen: readonly GenerateOutput[]
+  onToggle: (output: GenerateOutput) => void
+  remediationPackaging: RemediationPackaging
+  onChooseRemediationPackaging: (packaging: RemediationPackaging) => void
+}
+
+export function OutputsStep({ chosen, onToggle, remediationPackaging, onChooseRemediationPackaging }: OutputsStepProps) {
   return (
     <section className="space-y-4">
       <div className="space-y-1">
@@ -93,6 +109,28 @@ export function OutputsStep({ chosen, onToggle }: { chosen: readonly GenerateOut
           )
         })}
       </div>
+      {chosen.includes('remediation') && (
+        <div className="space-y-2 rounded-lg border border-border bg-panel p-4">
+          <h3 className="text-sm font-semibold text-foreground">How to package remediations</h3>
+          <RadioGroup
+            aria-label="How to package remediations"
+            value={remediationPackaging}
+            onValueChange={(value) => onChooseRemediationPackaging(value as RemediationPackaging)}
+            className="flex flex-wrap gap-1 rounded-lg border border-border bg-background p-1 sm:w-fit"
+          >
+            {PACKAGING_CHOICES.map((choice) => (
+              <Radio.Root
+                key={choice.value}
+                value={choice.value}
+                className="cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-focus-ring data-checked:bg-primary data-checked:text-primary-foreground data-checked:hover:bg-primary"
+              >
+                {choice.label}
+              </Radio.Root>
+            ))}
+          </RadioGroup>
+          <p className="text-sm text-muted-foreground">{PACKAGE_LIMIT_WARNING}</p>
+        </div>
+      )}
     </section>
   )
 }
