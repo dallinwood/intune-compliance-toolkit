@@ -282,7 +282,7 @@ in Microsoft Intune](https://learn.microsoft.com/en-us/intune/device-security/co
 
 ## Updating the mSCP rules
 
-Requires Python 3.10 or newer.
+Requires Python 3.15 or newer.
 
 1. `python -m pip install -r requirements-dev.txt` (includes `requirements.txt`)
 2. `python tools/import_mscp.py --tag <release tag>`
@@ -302,7 +302,7 @@ Review their diff with the rest.
 
 ## Updating the ASD ISM rules
 
-Requires Python 3.10 or newer.
+Requires Python 3.15 or newer.
 
 1. `python -m pip install -r requirements-dev.txt` (includes `requirements.txt`)
 2. `python tools/import_asd_ism.py --tag <release tag>`, for example
@@ -328,7 +328,7 @@ Requires Python 3.10 or newer.
 
 ## Updating the ASD E4EIT rules
 
-Requires Python 3.10 or newer.
+Requires Python 3.15 or newer.
 
 1. `python -m pip install -r requirements-dev.txt` (includes `requirements.txt`)
 2. `python tools/import_asd_e4eit.py --tag <release tag>`, for example
@@ -354,7 +354,7 @@ Review the mapping's diff with the rest.
 
 ## Updating the NIST SP 800-53 rules
 
-Requires Python 3.10 or newer.
+Requires Python 3.15 or newer.
 
 1. `python -m pip install -r requirements-dev.txt` (includes `requirements.txt`)
 2. `python tools/import_nist_800_53.py --tag <release tag>`, for example
@@ -408,7 +408,7 @@ any part of the catalog it does not understand.
 
 ## Updating the CIS (ComplianceAsCode) rules
 
-Requires Python 3.10 or newer.
+Requires Python 3.15 or newer.
 
 1. `python -m pip install -r requirements-dev.txt` (includes `requirements.txt`)
 2. `python tools/import_cis_cac.py --benchmark <source> --tag <CaC tag>`, for
