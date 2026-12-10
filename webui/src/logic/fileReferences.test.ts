@@ -121,6 +121,27 @@ describe('resolveGeneratedCheckFiles', () => {
     expect(fileRule.check?.macOS[0].default?.shell_file).toBe(SCRIPT_PATH)
   })
 
+  it('replaces the chosen check file on every platform the rule is on', async () => {
+    const windowsCheck = {
+      name: null,
+      language: 'powershell' as const,
+      default: { shell_file: 'baselines/_overlays/scripts/Check.ps1', result: null, additional_info: null },
+      by_version: {},
+    }
+    const fileRule = ruleWithCheckFile()
+    const rule = {
+      ...fileRule,
+      applicability: [...fileRule.applicability, { target: 'Windows', version: '11', benchmarks: [] }],
+      check: { ...fileRule.check, Windows: [windowsCheck] },
+    }
+    const loadText = vi.fn(async (path: string) => `text of ${path}`)
+
+    const resolved = await resolveGeneratedCheckFiles(rule, loadText)
+
+    expect(resolved.check?.macOS[0].default?.shell).toBe(`text of ${SCRIPT_PATH}`)
+    expect(resolved.check?.Windows[0].default?.shell).toBe('text of baselines/_overlays/scripts/Check.ps1')
+  })
+
   it('fetches only the chosen item of the macOS list, not a later one', async () => {
     const fileRule = ruleWithCheckFile()
     const laterItem = { ...fileRule.check!.macOS[0], name: 'Later', default: { shell_file: 'baselines/_overlays/scripts/Later.sh', result: null, additional_info: null } }

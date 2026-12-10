@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { SelectionMap } from '../selectionEntry'
 import type { Odv } from '../../types/library'
-import { inlineRule } from '../testRuleFixtures'
+import { committedPlatformGroup, installCommittedPlatformGroups } from '../testPlatformFixtures'
+import { applicabilityOfVersions, inlineRule, macosCheck, ruleCheck } from '../testRuleFixtures'
 import { committedVocabularyIndex } from '../testVocabularyFixtures'
 import { benchmarkFill, defaultValuesFilter, neededEntries, valueCounts, ruleValueLabel, valueLabel, valueRuleEntries } from './valueStep'
 
@@ -27,6 +28,24 @@ function storedValue(ruleId: string, value: string | number): SelectionMap {
 }
 
 describe('valueRuleEntries', () => {
+  beforeEach(installCommittedPlatformGroups)
+
+  it('checks values the way the chosen platform will use them', () => {
+    const stringOdv = numberOdv({ datatype: 'string', validation: null, recommended: 'x' })
+    const rule = inlineRule({
+      upstreamId: 'on_both',
+      overrides: {
+        odvs: [stringOdv],
+        applicability: applicabilityOfVersions({ 'macOS 27.0': [], 'Windows 11': [] }),
+        check: macosCheck(ruleCheck('echo $ODV_value', { type: 'string', value: 'PASS' })),
+      },
+    })
+    const backslashValue = storedValue(rule.id, 'C:\\Temp')
+
+    expect(valueRuleEntries([rule], backslashValue, committedPlatformGroup('macos'))[0].status).toBe('needed')
+    expect(valueRuleEntries([rule], backslashValue, committedPlatformGroup('windows'))[0].status).toBe('set')
+  })
+
   it('marks a rule with no default and no stored value as needed', () => {
     const rule = ruleWith('no_default', numberOdv({ recommended: null as unknown as number }))
 

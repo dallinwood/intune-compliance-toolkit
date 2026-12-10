@@ -22,6 +22,8 @@ export const macosComplianceGenerator: Generator = {
   classify(rule: Rule, selection: SelectionEntry, context: GeneratorContext): ClassificationResult {
     return classifyRule(rule, selection, context.coveredVersions, context.vocabularyIndex, {
       assumeAllVersions: context.allVersionsRuleIds.has(rule.id),
+      platform: context.platform,
+      output: 'compliance',
     })
   },
   buildFiles(rules: GeneratableRule[], context: GeneratorContext): BundleFile[] {

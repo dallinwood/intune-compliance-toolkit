@@ -1,7 +1,8 @@
 import type { Architecture, CheckItem, CheckResult, Rule, RuleCheck } from '../types/library'
 import { versionsForTarget } from './applicability'
 import type { IntuneDataType } from './operatorMap'
-import { groupMatchesVersionKey, groupOfApplicability, groupTargets, scriptLanguagesOf } from './platformGroups'
+import type { GenerateOutput } from './generate/platforms'
+import { groupMatchesVersionKey, groupOfApplicability, groupTargets, outputLanguagesOf, type PlatformGroup } from './platformGroups'
 import {
   canonicalOdvValue,
   effectiveOdvValue,
@@ -53,6 +54,10 @@ export interface RuleCheckPlan {
 export interface PlanRuleCheckOptions {
   // Build a rule mSCP maps to no macOS version from its default check, run on every version.
   assumeAllVersions?: boolean
+  // The platform being generated for; without one, the first group the rule is on.
+  platform?: PlatformGroup
+  // The output being generated; without one, any language the platform scripts in is accepted.
+  output?: GenerateOutput
 }
 
 export const NO_MACOS_VERSION_PROBLEM = 'mSCP does not map this rule to any macOS version.'
@@ -73,14 +78,18 @@ export interface GeneratedCheckChoice {
 }
 
 // The only check item a generator reads: the first, in list order, under one
-// of the targets of the platform group the rule is on, whose language that
-// group scripts in. Items for other targets, in other languages, and
+// of the platform group's targets, whose language the group (or the given
+// output on it) scripts in. Items for other targets, in other languages, and
 // instructions (plain-English guidance, never a script) are shown in the
-// details but never scripted.
-export function generatedCheckChoice(rule: Pick<Rule, 'check' | 'applicability'>): GeneratedCheckChoice | null {
-  const group = groupOfApplicability(rule.applicability)
+// details but never scripted. A caller that knows the platform being generated
+// passes it; otherwise the first group the rule is on stands in.
+export function generatedCheckChoice(
+  rule: Pick<Rule, 'check' | 'applicability'>,
+  group: PlatformGroup | null = groupOfApplicability(rule.applicability),
+  output?: GenerateOutput,
+): GeneratedCheckChoice | null {
   if (group === null) return null
-  const languages = scriptLanguagesOf(group)
+  const languages = outputLanguagesOf(group, output)
   for (const target of groupTargets(group)) {
     const item = (rule.check?.[target] ?? []).find((candidate) => languages.has(candidate.language))
     if (item !== undefined) return { target, item }
@@ -88,13 +97,19 @@ export function generatedCheckChoice(rule: Pick<Rule, 'check' | 'applicability'>
   return null
 }
 
-export function generatedCheckItem(rule: Pick<Rule, 'check' | 'applicability'>): CheckItem | null {
-  return generatedCheckChoice(rule)?.item ?? null
+export function generatedCheckItem(
+  rule: Pick<Rule, 'check' | 'applicability'>,
+  group: PlatformGroup | null = groupOfApplicability(rule.applicability),
+  output?: GenerateOutput,
+): CheckItem | null {
+  return generatedCheckChoice(rule, group, output)?.item ?? null
 }
 
-// The versions the rule lists on the platform group it is on, e.g. its macOS versions.
-function listedGroupVersions(rule: Pick<Rule, 'applicability'>): string[] {
-  const group = groupOfApplicability(rule.applicability)
+// The versions the rule lists on the platform group, e.g. its macOS versions.
+function listedGroupVersions(
+  rule: Pick<Rule, 'applicability'>,
+  group: PlatformGroup | null = groupOfApplicability(rule.applicability),
+): string[] {
   if (group === null) return []
   return groupTargets(group).flatMap((target) =>
     versionsForTarget(rule.applicability, target).filter((version) => groupMatchesVersionKey(group, target, version)),
@@ -154,8 +169,7 @@ function sameExpected(left: ExpectedResult, right: ExpectedResult): boolean {
   return left.type === right.type && left.value === right.value
 }
 
-function generatedCheckTexts(rule: Rule): string[] {
-  const checkItem = generatedCheckItem(rule)
+function generatedCheckTexts(checkItem: CheckItem | null): string[] {
   const checks = [checkItem?.default, ...Object.values(checkItem?.by_version ?? {})]
   return checks.flatMap((check) => [check?.shell, check?.result?.value]).filter((text): text is string => typeof text === 'string')
 }
@@ -168,9 +182,9 @@ interface ResolvedOdvs {
   textValues: OdvValues
 }
 
-function resolveOdvs(rule: Rule, selected: OdvValues): ResolvedOdvs | { problem: string } {
+function resolveOdvs(rule: Rule, selected: OdvValues, checkItem: CheckItem | null, group: PlatformGroup | null): ResolvedOdvs | { problem: string } {
   const declaredNames = new Set(rule.odvs.map((odv) => odv.name))
-  for (const name of generatedCheckTexts(rule).flatMap(odvPlaceholderNames)) {
+  for (const name of generatedCheckTexts(checkItem).flatMap(odvPlaceholderNames)) {
     if (!declaredNames.has(name)) {
       return { problem: `This rule uses ${odvPlaceholder(name)} but defines no organization-defined value named ${name}.` }
     }
@@ -178,7 +192,7 @@ function resolveOdvs(rule: Rule, selected: OdvValues): ResolvedOdvs | { problem:
 
   const resolved: ResolvedOdvs = { values: {}, exported: {}, textValues: {} }
   for (const odv of rule.odvs) {
-    const mode = odvSubstitutionMode(rule, odv)
+    const mode = odvSubstitutionMode(rule, odv, group)
     const storedValue = Object.hasOwn(selected, odv.name) ? selected[odv.name] : null
     const effective = effectiveOdvValue(odv, storedValue)
     const label = rule.odvs.length > 1 ? ` "${odv.name}"` : ''
@@ -207,8 +221,7 @@ function resolveCheck(shell: string, result: CheckResult, odvs: ResolvedOdvs): N
   return { shell: substituteOdvs(shell, odvs.textValues), expected }
 }
 
-function resolveVersionCheck(rule: Rule, version: string, odvs: ResolvedOdvs): VersionCheck | { problem: string } {
-  const checkItem = generatedCheckItem(rule)
+function resolveVersionCheck(checkItem: CheckItem | null, version: string, odvs: ResolvedOdvs): VersionCheck | { problem: string } {
   const check: RuleCheck | null = checkItem?.by_version[version] ?? checkItem?.default ?? null
   if (!check?.shell) return { problem: `mSCP has no check for macOS ${version}.` }
   if (!check.result) return { problem: `mSCP gives no expected result for macOS ${version}.` }
@@ -265,13 +278,13 @@ function assemblePlan(
   }
 }
 
-function hasRunnableDefaultCheck(rule: Rule): boolean {
-  const defaultCheck = generatedCheckItem(rule)?.default ?? null
+function hasRunnableDefaultCheck(checkItem: CheckItem | null): boolean {
+  const defaultCheck = checkItem?.default ?? null
   return Boolean(defaultCheck?.shell && defaultCheck.result)
 }
 
-function planForAllVersions(rule: Rule, odvs: ResolvedOdvs): RuleCheckPlanResult {
-  const defaultCheck = generatedCheckItem(rule)?.default ?? null
+function planForAllVersions(rule: Rule, checkItem: CheckItem | null, odvs: ResolvedOdvs): RuleCheckPlanResult {
+  const defaultCheck = checkItem?.default ?? null
   if (!defaultCheck?.shell || !defaultCheck.result) return { problem: NO_DEFAULT_CHECK_PROBLEM }
   const newerBranch = resolveCheck(defaultCheck.shell, defaultCheck.result, odvs)
   if ('problem' in newerBranch) return newerBranch
@@ -286,19 +299,21 @@ export function planRuleCheck(
 ): RuleCheckPlanResult {
   if (rule.assessment.status !== 'automated') return { problem: 'This rule is assessed manually.' }
 
-  const listedVersions = listedGroupVersions(rule).sort(byMajorAscending)
+  const group = options.platform ?? groupOfApplicability(rule.applicability)
+  const checkItem = generatedCheckItem(rule, group, options.output)
+  const listedVersions = listedGroupVersions(rule, group).sort(byMajorAscending)
   if (listedVersions.length === 0 && !options.assumeAllVersions) {
-    return { problem: hasRunnableDefaultCheck(rule) ? NO_MACOS_VERSION_PROBLEM : NO_DEFAULT_CHECK_PROBLEM }
+    return { problem: hasRunnableDefaultCheck(checkItem) ? NO_MACOS_VERSION_PROBLEM : NO_DEFAULT_CHECK_PROBLEM }
   }
 
-  const odvs = resolveOdvs(rule, selected)
+  const odvs = resolveOdvs(rule, selected, checkItem, group)
   if ('problem' in odvs) return odvs
 
-  if (listedVersions.length === 0) return planForAllVersions(rule, odvs)
+  if (listedVersions.length === 0) return planForAllVersions(rule, checkItem, odvs)
 
   const versionChecks: VersionCheck[] = []
   for (const version of listedVersions) {
-    const versionCheck = resolveVersionCheck(rule, version, odvs)
+    const versionCheck = resolveVersionCheck(checkItem, version, odvs)
     if ('problem' in versionCheck) return versionCheck
     const sameMajor = versionChecks.find((existing) => existing.major === versionCheck.major)
     if (sameMajor) {

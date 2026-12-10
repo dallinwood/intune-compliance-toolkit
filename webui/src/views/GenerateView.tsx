@@ -153,8 +153,8 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     [fetchedValueRules, scopedValueRules],
   )
   const valueEntries = useMemo(
-    () => (fetchedRulesInScope === null ? [] : valueRuleEntries(fetchedRulesInScope.map((fetched) => fetched.rule), selections)),
-    [fetchedRulesInScope, selections],
+    () => (fetchedRulesInScope === null ? [] : valueRuleEntries(fetchedRulesInScope.map((fetched) => fetched.rule), selections, platform === null ? undefined : platformGroupById(platform))),
+    [fetchedRulesInScope, selections, platform],
   )
   const valueLoadProgress = fetchedValueRules.status === 'loading' ? fetchedValueRules : null
   const neededValueCount = neededEntries(valueEntries, ruleOverrides).length

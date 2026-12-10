@@ -24,7 +24,7 @@ import {
 } from './odv'
 import { MACOS_WITHOUT_VERSION, ruleWithOdvs } from './testRuleFixtures'
 import { committedVocabularyIndex, vocabularyIndexOf } from './testVocabularyFixtures'
-import { installCommittedPlatformGroups } from './testPlatformFixtures'
+import { committedPlatformGroup, installCommittedPlatformGroups } from './testPlatformFixtures'
 
 beforeEach(installCommittedPlatformGroups)
 
@@ -141,6 +141,18 @@ describe('odvSubstitutionMode', () => {
     expect(odvSubstitutionMode(withWindows, valueOdv)).toBe('variable')
     const windowsOnly = { ...rule, check: { Windows: windowsCheck } } as unknown as Rule
     expect(odvSubstitutionMode(windowsOnly, valueOdv)).toBe('none')
+  })
+
+  it('takes the mode from the platform it is given for a rule on two platforms', () => {
+    const rule = ruleWithChecks('mscp.x', 'echo $ODV_value')
+    const windowsCheck = [{ name: null, language: 'powershell', default: { shell: 'Write-Output $ODV_value', result: null, additional_info: null }, by_version: {} }]
+    const onBoth = {
+      ...rule,
+      applicability: [...MACOS_WITHOUT_VERSION, { target: 'Windows', version: '11', benchmarks: [] }],
+      check: { ...rule.check, Windows: windowsCheck },
+    } as unknown as Rule
+    expect(odvSubstitutionMode(onBoth, valueOdv, committedPlatformGroup('macos'))).toBe('text')
+    expect(odvSubstitutionMode(onBoth, valueOdv, committedPlatformGroup('windows'))).toBe('none')
   })
 
   it('is text for a non-allowlisted rule that reuses the allowlisted shell text', () => {

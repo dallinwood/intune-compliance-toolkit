@@ -35,7 +35,7 @@ function isTextList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string' && item.length > 0)
 }
 
-function entryProblem(entry: unknown, path: string, usedIds: Set<string>): string | null {
+function entryProblem(entry: unknown, path: string, usedIds: Set<string>, platformIdByTerm: Map<string, string>): string | null {
   if (!isRecord(entry)) return `${path} must be an object`
   const unknownKey = Object.keys(entry).find((key) => !ENTRY_KEYS.includes(key))
   if (unknownKey !== undefined) return `${path} has unknown key "${unknownKey}"`
@@ -44,6 +44,14 @@ function entryProblem(entry: unknown, path: string, usedIds: Set<string>): strin
   usedIds.add(entry.id)
   if (typeof entry.label !== 'string' || entry.label.length === 0) return `${path}.label must be non-empty text`
   if (!isTextList(entry.terms) || entry.terms.length === 0) return `${path}.terms must be a non-empty list of text`
+  // Mirrors platform_consistency_errors in tools/validate_library.py: a term belongs to one platform.
+  for (const term of entry.terms) {
+    const owningPlatformId = platformIdByTerm.get(term)
+    if (owningPlatformId !== undefined && owningPlatformId !== entry.id) {
+      return `${path}.terms: "${term}" is already listed under "${owningPlatformId}"`
+    }
+    platformIdByTerm.set(term, entry.id)
+  }
   if (!INTUNE_PLATFORMS.includes(entry.intune_platform as IntunePlatform)) return `${path}.intune_platform must be "macos" or "windows"`
   if (!isRecord(entry.outputs)) return `${path}.outputs must be an object`
   for (const [output, languages] of Object.entries(entry.outputs)) {
@@ -72,8 +80,9 @@ export function parsePlatformsFile(value: unknown): { groups: PlatformGroup[] } 
   if (unknownTopLevelKey !== undefined) return { error: `unknown top-level key "${unknownTopLevelKey}"` }
   if (!Array.isArray(value.platforms)) return { error: 'platforms must be a list' }
   const usedIds = new Set<string>()
+  const platformIdByTerm = new Map<string, string>()
   for (const [position, entry] of value.platforms.entries()) {
-    const problem = entryProblem(entry, `platforms[${position}]`, usedIds)
+    const problem = entryProblem(entry, `platforms[${position}]`, usedIds, platformIdByTerm)
     if (problem !== null) return { error: problem }
   }
   return { groups: (value.platforms as PlatformsFileEntry[]).map(groupFromEntry) }
@@ -114,13 +123,27 @@ export function groupOfApplicability(applicability: Applicability): PlatformGrou
   return installedGroups.find((group) => isApplicabilityOnGroup(applicability, group)) ?? null
 }
 
-// A term without a space is a bare target; any other term is a version key,
-// which splits at its last space like every version key.
+// A term with a space is either a version key ("Windows 11", target before
+// the last space) or a bare target that contains a space ("Microsoft 365").
+// The term alone cannot tell which, so both readings are offered; a target
+// the rules never use simply finds no check items.
 export function groupTargets(group: PlatformGroup): string[] {
-  const targets = group.terms.map((term) => (term.includes(' ') ? parseVersionKey(term).target : term))
+  const targets = group.terms.flatMap((term) => (term.includes(' ') ? [parseVersionKey(term).target, term] : [term]))
   return [...new Set(targets)]
 }
 
 export function scriptLanguagesOf(group: PlatformGroup): ReadonlySet<string> {
   return new Set(Object.values(group.outputs).flat())
+}
+
+// The languages one output accepts on the group; with no output known, every
+// language any of its outputs accepts.
+export function outputLanguagesOf(group: PlatformGroup, output?: GenerateOutput): ReadonlySet<string> {
+  if (output === undefined) return scriptLanguagesOf(group)
+  return new Set(group.outputs[output] ?? [])
+}
+
+// Every group the applicability is on, in file order.
+export function groupsOfApplicability(applicability: Applicability): PlatformGroup[] {
+  return installedGroups.filter((group) => isApplicabilityOnGroup(applicability, group))
 }

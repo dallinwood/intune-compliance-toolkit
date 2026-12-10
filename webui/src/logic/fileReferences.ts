@@ -9,6 +9,7 @@
 
 import type { CheckItem, Rule, RuleCheck, ScriptLanguage } from '../types/library'
 import { generatedCheckChoice } from './checkPlan'
+import { groupsOfApplicability } from './platformGroups'
 
 const REFERENCE_PREFIX = 'baselines/'
 // Every segment after baselines/ is plain: no percent-encoding, query or
@@ -125,17 +126,24 @@ async function resolvedCheckItem(checkItem: CheckItem, loadText: LoadText): Prom
   }
 }
 
-// The rule with the shell_file of each check entry the generator bundles
-// (the check item generatedCheckChoice chooses) replaced by the file's text as
+// The rule with the shell_file of each check entry a generator bundles (the
+// check item generatedCheckChoice chooses on each platform the rule is on, since
+// the cached rule serves every platform) replaced by the file's text as
 // shell, so the bundle holds exactly what an inline script would give. Nothing
 // else is fetched: remediation steps, payloads, other targets' checks and the
 // target's other check items are never bundled, so a missing file there cannot
 // block a bundle. The details fetch what they show themselves.
 export async function resolveGeneratedCheckFiles(rule: Rule, loadText: LoadText): Promise<Rule> {
-  const choice = generatedCheckChoice(rule)
-  if (rule.check === null || choice === null) return rule
-  const items = await Promise.all(
-    rule.check[choice.target].map((item) => (item === choice.item ? resolvedCheckItem(item, loadText) : item)),
+  const checks = rule.check
+  if (checks === null) return rule
+  const choices = groupsOfApplicability(rule.applicability).flatMap((group) => generatedCheckChoice(rule, group) ?? [])
+  const chosenItems = new Set(choices.map((choice) => choice.item))
+  const chosenTargets = [...new Set(choices.map((choice) => choice.target))]
+  const resolvedTargets = await Promise.all(
+    chosenTargets.map(async (target) => {
+      const items = await Promise.all(checks[target].map((item) => (chosenItems.has(item) ? resolvedCheckItem(item, loadText) : item)))
+      return [target, items] as const
+    }),
   )
-  return { ...rule, check: { ...rule.check, [choice.target]: items } }
+  return { ...rule, check: { ...checks, ...Object.fromEntries(resolvedTargets) } }
 }

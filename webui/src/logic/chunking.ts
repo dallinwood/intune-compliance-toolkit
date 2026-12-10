@@ -65,14 +65,14 @@ export function classifyRule(
   planOptions: PlanRuleCheckOptions = {},
 ): ClassificationResult {
   const manual = (reason: string): ClassificationResult => {
-    const displayOdvs = usableOdvValues(rule, selection.odvValues)
+    const displayOdvs = usableOdvValues(rule, selection.odvValues, planOptions.platform)
     return {
       kind: 'manual',
       entry: {
         id: rule.id,
         title: displayWithOdvs(rule.title, displayOdvs),
         reason,
-        additionalInfo: additionalInfoFor(rule, displayOdvs),
+        additionalInfo: additionalInfoFor(rule, displayOdvs, planOptions.platform),
         automatedSupportRuleIds: [],
       },
     }
@@ -87,7 +87,7 @@ export function classifyRule(
   const odvValues: OdvValues = {}
   for (const odv of rule.odvs) {
     const label = rule.odvs.length > 1 ? ` "${odv.name}"` : ''
-    const resolution = resolveOdvValue(rule, odv, selection.odvValues)
+    const resolution = resolveOdvValue(rule, odv, selection.odvValues, planOptions.platform)
     if (resolution.kind === 'missing') return blocked(`Needs an organization value${label}`)
     if (resolution.kind === 'invalid') return blocked(`Organization value${label} is invalid: ${resolution.reason}`)
     odvValues[odv.name] = resolution.value

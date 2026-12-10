@@ -1,6 +1,6 @@
 import type { Odv, RegistrySetting, Rule } from '../types/library'
 import { generatedCheckItem } from './checkPlan'
-import { groupOfApplicability } from './platformGroups'
+import { groupOfApplicability, type PlatformGroup } from './platformGroups'
 import type { OdvValues, OrgDefinedValue } from './selectionEntry'
 import { termLabel, type VocabularyIndex } from './vocabulary'
 
@@ -148,11 +148,17 @@ function odvKey(ruleId: string, odvName: string): string {
 
 // How this ODV reaches the generated macOS check: text-replaced into the
 // shell, exported as a variable, or not in the shell at all.
-export function odvSubstitutionMode(rule: Rule, odv: Odv): OdvSubstitutionMode {
+// A caller that knows the platform being generated passes it; otherwise the
+// first group the rule is on stands in.
+export function odvSubstitutionMode(
+  rule: Rule,
+  odv: Odv,
+  group: PlatformGroup | null = groupOfApplicability(rule.applicability),
+): OdvSubstitutionMode {
   // Only the macOS shell substitution exists so far; rules on other platforms
   // keep their values out of any generated script until their generator lands.
-  if (groupOfApplicability(rule.applicability)?.intunePlatform !== 'macos') return 'none'
-  const checkItem = generatedCheckItem(rule)
+  if (group?.intunePlatform !== 'macos') return 'none'
+  const checkItem = generatedCheckItem(rule, group)
   const shellTexts = [checkItem?.default?.shell, ...Object.values(checkItem?.by_version ?? {}).map((check) => check.shell)]
   const shellsWithOdv = shellTexts.filter(
     (shellText): shellText is string => !!shellText && odvPlaceholderNames(shellText).includes(odv.name),
@@ -418,11 +424,11 @@ export function prepareOdvValue(
 // The values to display or substitute: a stored value that no longer
 // validates (e.g. left in localStorage by an older build) is ignored in
 // favour of the recommended value rather than trusted.
-export function usableOdvValues(rule: Rule, stored: OdvValues): OdvValues {
+export function usableOdvValues(rule: Rule, stored: OdvValues, group?: PlatformGroup): OdvValues {
   const usable: OdvValues = {}
   for (const odv of rule.odvs) {
     const selected = Object.hasOwn(stored, odv.name) ? stored[odv.name] : undefined
-    const mode = odvSubstitutionMode(rule, odv)
+    const mode = odvSubstitutionMode(rule, odv, group)
     const usableSelection = selected !== undefined && validateOdvValue(odv, selected, mode, rule.id) === null ? selected : null
     const effective = effectiveOdvValue(odv, usableSelection)
     if (effective !== null) usable[odv.name] = effective
@@ -439,12 +445,12 @@ export type OdvResolution =
 // generator and the Generate wizard's values step so the two never disagree.
 // Unlike usableOdvValues, an invalid stored value is never quietly replaced
 // by the recommended one: the user has to fix or clear it.
-export function resolveOdvValue(rule: Rule, odv: Odv, storedValues: OdvValues): OdvResolution {
+export function resolveOdvValue(rule: Rule, odv: Odv, storedValues: OdvValues, group?: PlatformGroup): OdvResolution {
   const stored = Object.hasOwn(storedValues, odv.name) ? storedValues[odv.name] : null
   const effective = effectiveOdvValue(odv, stored)
   if (effective === null) return { kind: 'missing' }
   const canonical = canonicalOdvValue(odv, effective)
-  const invalidReason = validateOdvValue(odv, canonical, odvSubstitutionMode(rule, odv), rule.id)
+  const invalidReason = validateOdvValue(odv, canonical, odvSubstitutionMode(rule, odv, group), rule.id)
   if (invalidReason) return { kind: 'invalid', reason: invalidReason }
   return { kind: 'usable', value: canonical, source: stored === null ? 'recommended' : 'stored' }
 }

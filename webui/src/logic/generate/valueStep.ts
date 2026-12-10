@@ -1,6 +1,7 @@
 import type { Odv, Rule } from '../../types/library'
 import type { VocabularyIndex } from '../vocabulary'
 import { canonicalOdvValue, odvQuickPicks, odvSubstitutionMode, prepareOdvValue, resolveOdvValue } from '../odv'
+import type { PlatformGroup } from '../platformGroups'
 import type { OdvValues, OrgDefinedValue, RuleRef, SelectionMap } from '../selectionEntry'
 import type { RuleOverride } from './scope'
 
@@ -26,8 +27,8 @@ function ruleStatus(odvStatuses: readonly { status: OdvStatus }[]): OdvStatus {
 
 // The same decision the generator makes, so a rule the review flags as needing a value is
 // always needed here too: a missing or invalid value is needed, even when a default exists.
-function odvStatus(rule: Rule, odv: Odv, storedValues: OdvValues): OdvStatus {
-  const resolution = resolveOdvValue(rule, odv, storedValues)
+function odvStatus(rule: Rule, odv: Odv, storedValues: OdvValues, platform?: PlatformGroup): OdvStatus {
+  const resolution = resolveOdvValue(rule, odv, storedValues, platform)
   if (resolution.kind !== 'usable') return 'needed'
   return resolution.source === 'stored' && !matchesRecommended(odv, resolution.value) ? 'set' : 'default'
 }
@@ -70,15 +71,16 @@ export function ruleValueLabel(rule: Rule, storedValues: OdvValues, vocabularyIn
   return { kind: 'default', label: 'Default' }
 }
 
-function isSetByUser(rule: Rule, odv: Odv, storedValues: OdvValues): boolean {
-  const resolution = resolveOdvValue(rule, odv, storedValues)
+function isSetByUser(rule: Rule, odv: Odv, storedValues: OdvValues, platform?: PlatformGroup): boolean {
+  const resolution = resolveOdvValue(rule, odv, storedValues, platform)
   return resolution.kind === 'usable' && resolution.source === 'stored'
 }
 
-export function valueRuleEntries(rules: readonly Rule[], selections: SelectionMap): ValueRuleEntry[] {
+// The platform is the one being generated for, so values are checked the way its generator will use them.
+export function valueRuleEntries(rules: readonly Rule[], selections: SelectionMap, platform?: PlatformGroup): ValueRuleEntry[] {
   return rules.map((rule) => {
     const storedValues = selections[rule.id]?.odvValues ?? {}
-    const odvStatuses = rule.odvs.map((odv) => ({ name: odv.name, status: odvStatus(rule, odv, storedValues) }))
+    const odvStatuses = rule.odvs.map((odv) => ({ name: odv.name, status: odvStatus(rule, odv, storedValues, platform) }))
     return { ruleId: rule.id, status: ruleStatus(odvStatuses), odvStatuses }
   })
 }
@@ -118,14 +120,15 @@ export function benchmarkFill(
   benchmark: string,
   selections: SelectionMap,
   ruleOverrides: Readonly<Record<string, RuleOverride>>,
+  platform?: PlatformGroup,
 ): BenchmarkFillEntry[] {
   const fill: BenchmarkFillEntry[] = []
   for (const { ref, rule } of fetchedRules) {
     if (ruleOverrides[rule.id] === 'exclude') continue
     const storedValues = selections[rule.id]?.odvValues ?? {}
     for (const odv of rule.odvs) {
-      if (!Object.hasOwn(odv.by_benchmark, benchmark) || isSetByUser(rule, odv, storedValues)) continue
-      const preparation = prepareOdvValue(odv, odv.by_benchmark[benchmark], odvSubstitutionMode(rule, odv), rule.id)
+      if (!Object.hasOwn(odv.by_benchmark, benchmark) || isSetByUser(rule, odv, storedValues, platform)) continue
+      const preparation = prepareOdvValue(odv, odv.by_benchmark[benchmark], odvSubstitutionMode(rule, odv, platform), rule.id)
       if (preparation.valid) fill.push({ ref, name: odv.name, value: canonicalOdvValue(odv, preparation.value) })
     }
   }
