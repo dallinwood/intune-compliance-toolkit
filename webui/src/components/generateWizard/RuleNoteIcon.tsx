@@ -44,41 +44,50 @@ export function RuleNoteIcon({ notes, onSetValues, includeChoice }: RuleNoteIcon
         <Icon aria-hidden="true" className="size-3.5" />
       </PopoverTrigger>
       <PopoverContent align="end" data-testid="rule-note-popover" aria-label={NOTE_ICON_LABELS[severity]} className="w-80 space-y-3 p-3">
-        {notes.map((note, position) => {
-          const actionLabel = ACTION_LABELS[note.checkId]
-          return (
-            <div key={`${note.checkId}-${position}`} className="space-y-1">
-              <p className="flex items-start gap-1.5 text-sm text-foreground">
-                {note.severity === 'warning' && <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-foreground" />}
-                <span className="min-w-0 break-words">{note.message}</span>
-              </p>
-              {note.detail !== null && <p className="text-xs break-words text-muted-foreground">{note.detail}</p>}
-              {actionLabel !== undefined && onSetValues !== undefined && (
-                <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={onSetValues}>
-                  {actionLabel}
-                </Button>
-              )}
-              {note.checkId === 'no-macos-version' && includeChoice?.kind === 'all-versions' && (
-                <Label className="flex cursor-pointer items-center gap-2 pt-1 text-sm font-normal text-foreground">
-                  <Checkbox checked={includeChoice.included} onCheckedChange={(checked) => includeChoice.onSetIncluded(checked)} />
-                  Include for all macOS versions
-                </Label>
-              )}
-              {note.checkId === 'runs-as-system' && includeChoice?.kind === 'user-settings' && (
-                <Label className="flex cursor-pointer items-center gap-2 pt-1 text-sm font-normal text-foreground">
-                  <Checkbox checked={includeChoice.included} onCheckedChange={(checked) => includeChoice.onSetIncluded(checked)} />
-                  Include anyway
-                </Label>
-              )}
-              {(note.checkId === 'included-for-all-versions' || note.checkId === 'included-as-system') && includeChoice !== undefined && (
-                <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => includeChoice.onSetIncluded(false)}>
-                  Leave out again
-                </Button>
-              )}
-            </div>
-          )
-        })}
+        <RuleNoteList notes={notes} onSetValues={onSetValues} includeChoice={includeChoice} />
       </PopoverContent>
     </Popover>
+  )
+}
+
+// The notes a rule carries, as the note popover and the review details pane both show them.
+export function RuleNoteList({ notes, onSetValues, includeChoice }: RuleNoteIconProps) {
+  return (
+    <>
+      {notes.map((note, position) => {
+        const actionLabel = ACTION_LABELS[note.checkId]
+        return (
+          <div key={`${note.checkId}-${position}`} className="space-y-1">
+            <p className="flex items-start gap-1.5 text-sm text-foreground">
+              {note.severity === 'warning' && <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning-foreground" />}
+              <span className="min-w-0 break-words">{note.message}</span>
+            </p>
+            {note.detail !== null && <p className="text-xs break-words text-muted-foreground">{note.detail}</p>}
+            {actionLabel !== undefined && onSetValues !== undefined && (
+              <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={onSetValues}>
+                {actionLabel}
+              </Button>
+            )}
+            {note.checkId === 'no-macos-version' && includeChoice?.kind === 'all-versions' && (
+              <Label className="flex cursor-pointer items-center gap-2 pt-1 text-sm font-normal text-foreground">
+                <Checkbox checked={includeChoice.included} onCheckedChange={(checked) => includeChoice.onSetIncluded(checked)} />
+                Include for all macOS versions
+              </Label>
+            )}
+            {note.checkId === 'runs-as-system' && includeChoice?.kind === 'user-settings' && (
+              <Label className="flex cursor-pointer items-center gap-2 pt-1 text-sm font-normal text-foreground">
+                <Checkbox checked={includeChoice.included} onCheckedChange={(checked) => includeChoice.onSetIncluded(checked)} />
+                Include anyway
+              </Label>
+            )}
+            {(note.checkId === 'included-for-all-versions' || note.checkId === 'included-as-system') && includeChoice !== undefined && (
+              <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => includeChoice.onSetIncluded(false)}>
+                Leave out again
+              </Button>
+            )}
+          </div>
+        )
+      })}
+    </>
   )
 }

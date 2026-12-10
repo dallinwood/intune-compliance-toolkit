@@ -173,17 +173,17 @@
 ### Task 8: Rule details pane on the review step (user request, 2026-12-10)
 
 **Files:**
-- Create: `components/generateWizard/ReviewRuleSheet.tsx`
+- Create: `components/generateWizard/ReviewRuleWindow.tsx`
 - Modify: `components/generateWizard/ReviewStep.tsx` (and the rule row component it renders)
 - Test: `e2e/generate-wizard.spec.ts`
 
 **Interfaces:**
-- On every review rule row the title becomes a button (keyboard focusable, same text styling plus underline on hover) that opens a right-side sheet, built like `CoverageSummarySheet`.
+- On every review rule row the title becomes a button (keyboard focusable, same text styling plus underline on hover) that opens an in-page window (a centred modal dialog, about 90vw up to 72rem wide and 85vh tall, full screen on phones, header fixed and body scrolling) so PowerShell blocks stay readable.
 - Sheet content, top to bottom: the rule title and upstream id; a "Review notes" block listing the same notes and warnings the row's note popover shows (with the same icons and any action link), plus which outputs the rule goes into (C / R markers) or why it is not in the download; then the existing `RuleDetailPanel` (`nested`) so check and fix scripts, values and references come from the existing view. No new rule renderer.
 - Ruling: reuse `RuleDetailPanel` rather than a review-only view, so the pane never drifts from the Frameworks tab, and the review-specific part is only the notes block.
-- Closing: Escape, the close button, or clicking outside; focus returns to the title button. Opening another rule's title replaces the sheet content.
+- Closing: Escape, the close button, or clicking outside; focus returns to the title button. Opening another rule's title replaces the window content.
 
-- [ ] **Step 1:** e2e `pressing a review rule title opens its details pane` (macOS mSCP run: click a title, sheet shows the title, the "Review notes" heading and the check script section; Escape closes and focus returns) and `a HKCU warning rule's pane shows the SYSTEM warning` (Windows CIS run, exact warning copy visible in the sheet).
+- [ ] **Step 1:** e2e `pressing a review rule title opens its details pane` (macOS mSCP run: click a title, window shows the title, the "Review notes" heading and the check script section; Escape closes and focus returns) and `a HKCU warning rule's pane shows the SYSTEM warning` (Windows CIS run, exact warning copy visible in the window).
 - [ ] **Step 2:** Implement -> e2e pass; screenshots at ~375px and ~1280px, read them.
 - [ ] **Step 3:** Commit `feat: open a rule details pane from the Generate review step`.
 
@@ -198,3 +198,4 @@
 - 2026-12-10: Task 5 done: the Windows Remediations generator writes a detect.ps1 and remediate.ps1 per package under `remediations/` (per section using the compliance packing, or per rule) with an import README; detection names failing rules within Intune's 2,048 character output, remediation fixes only failing rules and never restarts; `remediationPackaging` is in wizard state and the generator context with no UI control yet (`feat: generate Windows Remediations packages per section or per rule`).
 - 2026-12-10: Task 6 done: Windows rules that touch the signed-in user's settings (HKCU) get a warning, are left out by default and offer "Include anyway" in the review (`includeChoice` replaces `canIncludeAllVersions`); included ones are prefixed "Evaluated as SYSTEM: ..." in the rules JSON and the remediation README; also fixed the step 1 e2e that still expected Remediation scripts to be unsupported (`feat: warn about and leave out user-setting rules that run as SYSTEM`).
 - 2026-12-10: Task 7 done: the Outputs step offers "How to package remediations" (one per section or per rule) with the 200-package warning, and the review side panel's Remediation scripts row shows "This creates N packages." in amber above 200; new e2e covers platform support pills and the Windows download's `compliance/` and `remediations/` folders (`feat: choose remediation packaging and show the package count in Generate`).
+- 2026-12-10: Task 8 done: a review rule's title is a button that opens an in-page window (about 90vw up to 72rem, full screen on phones) with the rule's review notes, outputs or left-out reason, then the existing nested rule details; the note list is shared with the note popover (`feat: open a rule details pane from the Generate review step`).

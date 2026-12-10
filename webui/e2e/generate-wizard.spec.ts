@@ -844,6 +844,37 @@ test.describe('step 4', () => {
     await expect(reviewTotal(page)).toHaveText(String(totalBefore))
   })
 
+  test('pressing a review rule title opens its details pane', async ({ page }) => {
+    await reviewMscpOnMacos(page)
+    await settledReviewTotal(page)
+    const firstRow = page.getByTestId('review-rule').first()
+    const titleButton = firstRow.getByRole('button', { name: await firstRow.getByTestId('review-rule-title').innerText() })
+
+    await titleButton.click()
+    const pane = page.getByRole('dialog')
+    await expect(pane).toBeVisible()
+    await expect(pane.getByRole('heading', { name: 'Review notes' })).toBeVisible()
+    await expect(pane.getByRole('heading', { name: 'Check', exact: true })).toBeVisible()
+    await expect(pane).toContainText(await firstRow.getAttribute('data-rule-id').then((ruleId) => ruleId!.replace(/^mscp\./, '')))
+
+    await page.keyboard.press('Escape')
+    await expect(pane).toHaveCount(0)
+    await expect(titleButton).toBeFocused()
+  })
+
+  test("a HKCU warning rule's pane shows the SYSTEM warning", async ({ page }) => {
+    await reviewCisWindows11(page)
+    await settledReviewTotal(page)
+    await page.getByRole('radiogroup', { name: 'Which rules to show' }).getByRole('radio', { name: 'With warnings' }).click()
+    const row = await userSettingRuleRow(page)
+
+    await row.getByTestId('review-rule-title').click()
+    const pane = page.getByRole('dialog')
+    await expect(pane.getByRole('heading', { name: 'Review notes' })).toBeVisible()
+    await expect(pane).toContainText(RUNS_AS_SYSTEM_REASON)
+    await expect(pane).toContainText(`Left out: ${RUNS_AS_SYSTEM_REASON}`)
+  })
+
   test('unticking a rule strikes it through and lowers the total', async ({ page }) => {
     await reviewEssentialEightMl1OnMacos(page)
     const totalBefore = await settledReviewTotal(page)

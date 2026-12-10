@@ -14,6 +14,8 @@ import type { ValueLabel } from '../../logic/generate/valueStep'
 import type { Rule } from '../../types/library'
 import { ReviewValuePopover } from './ReviewValuePopover'
 import { RuleNoteIcon, type RuleIncludeChoice } from './RuleNoteIcon'
+import { ReviewRuleWindow } from './ReviewRuleWindow'
+import { OUTPUT_MARKERS, isInDownload } from './reviewRuleOutputs'
 import { LABEL_KIND_CLASS } from './valueLabelStyles'
 
 const COLLAPSED_ROW_COUNT = 10
@@ -25,12 +27,6 @@ const EMPTY_LIST_MESSAGES: Record<NotesFilter, string> = {
   'not-in-download': 'No rules left out of the download here.',
 }
 
-const OUTPUT_MARKERS: Record<GenerateOutput, { letter: string; label: string }> = {
-  compliance: { letter: 'C', label: 'Compliance policy' },
-  configuration: { letter: 'P', label: 'Configuration profile' },
-  remediation: { letter: 'R', label: 'Remediation script' },
-}
-
 // What the row needs to edit the rule's organisation values in place.
 export interface ReviewValueEditor {
   ruleRef: RuleRef
@@ -40,6 +36,8 @@ export interface ReviewValueEditor {
 
 export interface ReviewRuleView {
   scopedRule: ScopedRule
+  // Undefined while the rule is still loading, when there is nothing to open yet.
+  ruleRef?: RuleRef
   title: string
   relation: string | null
   removedByYou: boolean
@@ -54,11 +52,6 @@ export interface ReviewRuleView {
   // Set for a rule left out by default that the user may include (no macOS version, runs as SYSTEM on user settings),
   // whether or not they did.
   includeChoice?: RuleIncludeChoice
-}
-
-// A rule the generator rejects is never in the download, whatever its scope choice says.
-function isInDownload(rule: ReviewRuleView): boolean {
-  return rule.scopedRule.included && rule.leftOutReason === null
 }
 
 export interface ReviewRuleListProps {
@@ -96,7 +89,14 @@ function OutputMarkers({ outputs, ruleOutputs }: { outputs: readonly GenerateOut
   )
 }
 
-function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues, highlightedBenchmarkLabels }: { rule: ReviewRuleView } & Omit<ReviewRuleListProps, 'rules' | 'notesFilter'>) {
+function ReviewRuleRow({
+  rule,
+  outputs,
+  onSetIncluded,
+  onChangeValues,
+  highlightedBenchmarkLabels,
+  onOpenDetails,
+}: { rule: ReviewRuleView; onOpenDetails: (ruleId: string) => void } & Omit<ReviewRuleListProps, 'rules' | 'notesFilter'>) {
   const { scopedRule } = rule
   const chipRef = useRef<HTMLSpanElement>(null)
   const reasonId = useId()
@@ -109,6 +109,7 @@ function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues, highlight
     if (rule.includeChoice !== undefined && (isBlocked || rule.includeChoice.included)) rule.includeChoice.onSetIncluded(checked)
     else onSetIncluded(scopedRule, checked)
   }
+  const titleClassName = cn('block text-sm break-words', isIncluded ? 'text-foreground' : 'text-muted-foreground', rule.removedByYou && 'line-through')
   return (
     <li
       data-testid="review-rule"
@@ -124,12 +125,20 @@ function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues, highlight
         className="mt-0.5"
       />
       <div className="min-w-0 flex-1 space-y-1">
-        <p
-          data-testid="review-rule-title"
-          className={cn('text-sm break-words', isIncluded ? 'text-foreground' : 'text-muted-foreground', rule.removedByYou && 'line-through')}
-        >
-          {rule.title}
-        </p>
+        {rule.ruleRef === undefined ? (
+          <p data-testid="review-rule-title" className={titleClassName}>
+            {rule.title}
+          </p>
+        ) : (
+          <button
+            type="button"
+            data-testid="review-rule-title"
+            className={cn(titleClassName, 'cursor-pointer rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus-ring')}
+            onClick={() => onOpenDetails(scopedRule.ruleId)}
+          >
+            {rule.title}
+          </button>
+        )}
         <p className="text-xs break-words text-muted-foreground">{explanation}</p>
         {isBlocked && (
           <p id={reasonId} data-testid="left-out-reason" className="text-xs break-words text-foreground">
@@ -219,6 +228,8 @@ function RuleLegend({ outputs, rules }: { outputs: readonly GenerateOutput[]; ru
 // Rules found through a related link sit in their own sub-group after the rest.
 export function ReviewRuleList({ rules, notesFilter, ...rowProps }: ReviewRuleListProps) {
   const [showsAll, setShowsAll] = useState(false)
+  const [openRuleId, setOpenRuleId] = useState<string | null>(null)
+  const openRule = rules.find((rule) => rule.scopedRule.ruleId === openRuleId)
   const listed = rules.filter((rule) => matchesRuleFilter(rule, notesFilter))
   const ordered = [...listed.filter((rule) => !rule.scopedRule.viaRelated), ...listed.filter((rule) => rule.scopedRule.viaRelated)]
   const shown = showsAll ? ordered : ordered.slice(0, COLLAPSED_ROW_COUNT)
@@ -233,7 +244,7 @@ export function ReviewRuleList({ rules, notesFilter, ...rowProps }: ReviewRuleLi
       )}
       <ul>
         {shownSupporting.map((rule) => (
-          <ReviewRuleRow key={rule.scopedRule.ruleId} rule={rule} {...rowProps} />
+          <ReviewRuleRow key={rule.scopedRule.ruleId} rule={rule} onOpenDetails={setOpenRuleId} {...rowProps} />
         ))}
       </ul>
       {shownRelated.length > 0 && (
@@ -241,7 +252,7 @@ export function ReviewRuleList({ rules, notesFilter, ...rowProps }: ReviewRuleLi
           <p className="border-t border-border bg-muted/40 px-4 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Related</p>
           <ul>
             {shownRelated.map((rule) => (
-              <ReviewRuleRow key={rule.scopedRule.ruleId} rule={rule} {...rowProps} />
+              <ReviewRuleRow key={rule.scopedRule.ruleId} rule={rule} onOpenDetails={setOpenRuleId} {...rowProps} />
             ))}
           </ul>
         </>
@@ -254,6 +265,7 @@ export function ReviewRuleList({ rules, notesFilter, ...rowProps }: ReviewRuleLi
         </div>
       )}
       <RuleLegend outputs={rowProps.outputs} rules={listed} />
+      <ReviewRuleWindow rule={openRule} outputs={rowProps.outputs} onSetValues={rowProps.onChangeValues} onClose={() => setOpenRuleId(null)} />
     </>
   )
 }

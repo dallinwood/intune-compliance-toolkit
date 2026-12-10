@@ -237,6 +237,7 @@ export function ReviewStep(props: ReviewStepProps) {
     const valueText = Object.values(usableValues).map(String).join(', ')
     return {
       scopedRule,
+      ruleRef: fetchedRule?.ref,
       title: displayWithOdvs(rule?.title ?? rowsById.get(scopedRule.ruleId)?.title ?? scopedRule.ruleId, usableValues),
       relation: scopedRuleRelation(scopedRule),
       removedByYou: ruleOverrides[scopedRule.ruleId] === 'exclude',
