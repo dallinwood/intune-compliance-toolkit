@@ -1,6 +1,8 @@
 import type { Rule } from '../types/library'
 import { serializeRulesJson } from './bundleFiles'
 import { planRuleCheck, type PlanRuleCheckOptions, type RuleCheckPlan } from './checkPlan'
+import type { PlatformGroup } from './platformGroups'
+import type { PowerShellRulePlan } from './powershellPlan'
 import { GENERATION_LIMITS } from './limitsConfig'
 import { additionalInfoFor, manualReasonText } from './manualAttestationReport'
 import { displayWithOdvs, resolveOdvValue, usableOdvValues } from './odv'
@@ -9,8 +11,18 @@ import { compareNatural } from './naturalOrder'
 import type { OdvValues, SelectionEntry } from './selectionEntry'
 import { compareGroupKeys, termGroupKey, type VocabularyIndex } from './vocabulary'
 
-// Task 4 widens this with the PowerShell plan; nothing here depends on the kind.
-export type GeneratedPlan = RuleCheckPlan
+// Nothing here depends on the kind; each generator's script writer reads its own (plansOfKind).
+export type GeneratedPlan = RuleCheckPlan | PowerShellRulePlan
+
+export function plansOfKind<Kind extends GeneratedPlan['kind']>(
+  rules: readonly { plan: GeneratedPlan }[],
+  kind: Kind,
+): Extract<GeneratedPlan, { kind: Kind }>[] {
+  return rules.map(({ plan }) => {
+    if (plan.kind !== kind) throw new Error(`Expected a ${kind} plan for ${plan.id}, got a ${plan.kind} plan.`)
+    return plan as Extract<GeneratedPlan, { kind: Kind }>
+  })
+}
 
 export interface GeneratableRule {
   id: string
@@ -64,15 +76,29 @@ export function classifyRule(
   index: VocabularyIndex,
   planOptions: PlanRuleCheckOptions = {},
 ): ClassificationResult {
+  return classifyRuleWithPlanner(rule, selection, index, planOptions.platform, (odvValues) =>
+    planRuleCheck(rule, coveredVersions, odvValues, planOptions),
+  )
+}
+
+// The same decision with the platform's own planner, which receives the
+// resolved organization values.
+export function classifyRuleWithPlanner(
+  rule: Rule,
+  selection: SelectionEntry,
+  index: VocabularyIndex,
+  platform: PlatformGroup | undefined,
+  planRule: (odvValues: OdvValues) => GeneratedPlan | { problem: string },
+): ClassificationResult {
   const manual = (reason: string): ClassificationResult => {
-    const displayOdvs = usableOdvValues(rule, selection.odvValues, planOptions.platform)
+    const displayOdvs = usableOdvValues(rule, selection.odvValues, platform)
     return {
       kind: 'manual',
       entry: {
         id: rule.id,
         title: displayWithOdvs(rule.title, displayOdvs),
         reason,
-        additionalInfo: additionalInfoFor(rule, displayOdvs, planOptions.platform),
+        additionalInfo: additionalInfoFor(rule, displayOdvs, platform),
         automatedSupportRuleIds: [],
       },
     }
@@ -87,13 +113,13 @@ export function classifyRule(
   const odvValues: OdvValues = {}
   for (const odv of rule.odvs) {
     const label = rule.odvs.length > 1 ? ` "${odv.name}"` : ''
-    const resolution = resolveOdvValue(rule, odv, selection.odvValues, planOptions.platform)
+    const resolution = resolveOdvValue(rule, odv, selection.odvValues, platform)
     if (resolution.kind === 'missing') return blocked(`Needs an organization value${label}`)
     if (resolution.kind === 'invalid') return blocked(`Organization value${label} is invalid: ${resolution.reason}`)
     odvValues[odv.name] = resolution.value
   }
 
-  const plan = planRuleCheck(rule, coveredVersions, odvValues, planOptions)
+  const plan = planRule(odvValues)
   if ('problem' in plan) return manual(plan.problem)
 
   return {

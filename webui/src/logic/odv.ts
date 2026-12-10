@@ -1,10 +1,14 @@
 import type { Odv, RegistrySetting, Rule } from '../types/library'
 import { generatedCheckItem } from './checkPlan'
-import { groupOfApplicability, type PlatformGroup } from './platformGroups'
+import { groupOfApplicability, groupTargets, outputLanguagesOf, type PlatformGroup } from './platformGroups'
 import type { OdvValues, OrgDefinedValue } from './selectionEntry'
 import { termLabel, type VocabularyIndex } from './vocabulary'
 
-export type OdvSubstitutionMode = 'none' | 'variable' | 'text'
+// 'powershell': text-replaced into a PowerShell script, a number bare and a
+// string inside its single quotes with any single quote doubled.
+export type OdvSubstitutionMode = 'none' | 'variable' | 'text' | 'powershell'
+
+export const POWERSHELL_ASCII_PROBLEM = 'Windows scripts need plain ASCII text in organisation values.'
 
 interface DeniedSequence {
   sequence: string
@@ -146,8 +150,31 @@ function odvKey(ruleId: string, odvName: string): string {
   return `${ruleId}:${odvName}`
 }
 
-// How this ODV reaches the generated macOS check: text-replaced into the
-// shell, exported as a variable, or not in the shell at all.
+function checkItemShells(rule: Rule, group: PlatformGroup): string[] {
+  const checkItem = generatedCheckItem(rule, group)
+  return [checkItem?.default?.shell, ...Object.values(checkItem?.by_version ?? {}).map((check) => check.shell)].filter(
+    (shellText): shellText is string => !!shellText,
+  )
+}
+
+// Every fix script the group's generators could use, so the Set values step
+// checks a value against every script it might be written into.
+function remediationShells(rule: Rule, group: PlatformGroup): string[] {
+  const languages = outputLanguagesOf(group)
+  return groupTargets(group).flatMap((target) =>
+    (rule.remediation?.[target]?.steps ?? [])
+      .filter((step) => languages.has(step.language))
+      .map((step) => step.shell)
+      .filter((shellText): shellText is string => !!shellText),
+  )
+}
+
+function usesOdv(shellText: string, odv: Odv): boolean {
+  return odvPlaceholderNames(shellText).includes(odv.name)
+}
+
+// How this ODV reaches the generated scripts: text-replaced into the shell,
+// exported as a variable, text-replaced into PowerShell, or not in any script.
 // A caller that knows the platform being generated passes it; otherwise the
 // first group the rule is on stands in.
 export function odvSubstitutionMode(
@@ -155,19 +182,25 @@ export function odvSubstitutionMode(
   odv: Odv,
   group: PlatformGroup | null = groupOfApplicability(rule.applicability),
 ): OdvSubstitutionMode {
-  // Only the macOS shell substitution exists so far; rules on other platforms
-  // keep their values out of any generated script until their generator lands.
-  if (group?.intunePlatform !== 'macos') return 'none'
-  const checkItem = generatedCheckItem(rule, group)
-  const shellTexts = [checkItem?.default?.shell, ...Object.values(checkItem?.by_version ?? {}).map((check) => check.shell)]
-  const shellsWithOdv = shellTexts.filter(
-    (shellText): shellText is string => !!shellText && odvPlaceholderNames(shellText).includes(odv.name),
-  )
+  if (group === null) return 'none'
+  if (group.intunePlatform === 'windows') {
+    const windowsShells = [...checkItemShells(rule, group), ...remediationShells(rule, group)]
+    return windowsShells.some((shellText) => usesOdv(shellText, odv)) ? 'powershell' : 'none'
+  }
+  const shellsWithOdv = checkItemShells(rule, group).filter((shellText) => usesOdv(shellText, odv))
   if (shellsWithOdv.length === 0) return 'none'
 
   const allowlistedShell = ODV_VARIABLE_ALLOWLIST[odvKey(rule.id, odv.name)]
   const isAllowlisted = allowlistedShell !== undefined && shellsWithOdv.every((shellText) => shellText === allowlistedShell)
   return isAllowlisted ? 'variable' : 'text'
+}
+
+// Windows PowerShell 5.1 reads a .ps1 without a byte order mark in the
+// system code page, so anything beyond ASCII could arrive changed.
+const NON_ASCII_PATTERN = /[^\p{ASCII}]/u
+
+export function isPlainAscii(text: string): boolean {
+  return !NON_ASCII_PATTERN.test(text)
 }
 
 function compileRegex(pattern: string): RegExp | null {
@@ -241,6 +274,7 @@ export function validateOdvValue(
   for (const { sequence, description } of ALWAYS_DENIED) {
     if (text.includes(sequence)) return `Value must not contain ${description}.`
   }
+  if (mode === 'powershell') return isPlainAscii(text) ? null : POWERSHELL_ASCII_PROBLEM
   if (mode !== 'text') return null
 
   for (const { sequence, description } of TEXT_MODE_DENIED) {

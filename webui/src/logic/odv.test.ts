@@ -152,7 +152,18 @@ describe('odvSubstitutionMode', () => {
       check: { ...rule.check, Windows: windowsCheck },
     } as unknown as Rule
     expect(odvSubstitutionMode(onBoth, valueOdv, committedPlatformGroup('macos'))).toBe('text')
-    expect(odvSubstitutionMode(onBoth, valueOdv, committedPlatformGroup('windows'))).toBe('none')
+    expect(odvSubstitutionMode(onBoth, valueOdv, committedPlatformGroup('windows'))).toBe('powershell')
+  })
+
+  it('is powershell on Windows when only the fix script uses the value', () => {
+    const fixOnly = {
+      id: 'lockdown_cis_windows11.1.1.1',
+      applicability: [{ target: 'Windows', version: '11', benchmarks: [] }],
+      check: { Windows: [{ name: null, language: 'powershell', default: { shell: 'exit 0', result: null, additional_info: null }, by_version: {} }] },
+      remediation: { Windows: { payloads: [], steps: [{ name: null, language: 'powershell', shell: 'Set-It $ODV_value', additional_info: null, versions: null }] } },
+    } as unknown as Rule
+    expect(odvSubstitutionMode(fixOnly, valueOdv)).toBe('powershell')
+    expect(odvSubstitutionMode({ ...fixOnly, remediation: null }, valueOdv)).toBe('none')
   })
 
   it('is text for a non-allowlisted rule that reuses the allowlisted shell text', () => {
@@ -175,6 +186,18 @@ describe('validateOdvValue modes', () => {
     it('allows a multi-line SSH banner with apostrophes and quotes', () => {
       expect(validateOdvValue(stringOdv, sshBanner, 'variable', GENERIC_RULE_ID)).toBeNull()
       expect(validateOdvValue(stringOdv, "Don't \"quote\" $(x)", 'variable', GENERIC_RULE_ID)).toBeNull()
+    })
+  })
+
+  describe('powershell', () => {
+    it('allows apostrophes, backslashes and a Windows path, which the generator quotes', () => {
+      expect(validateOdvValue(stringOdv, "O'Brien", 'powershell', GENERIC_RULE_ID)).toBeNull()
+      expect(validateOdvValue(stringOdv, '%SystemRoot%\\System32\\logfiles\\firewall\\domainfw.log', 'powershell', GENERIC_RULE_ID)).toBeNull()
+    })
+
+    it('rejects non-ASCII text', () => {
+      expect(validateOdvValue(stringOdv, 'Café', 'powershell', GENERIC_RULE_ID)).toBe('Windows scripts need plain ASCII text in organisation values.')
+      expect(validateOdvValue(stringOdv, '‘quoted’', 'powershell', GENERIC_RULE_ID)).toBe('Windows scripts need plain ASCII text in organisation values.')
     })
   })
 

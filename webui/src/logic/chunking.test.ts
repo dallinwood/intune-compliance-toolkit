@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Odv, Rule } from '../types/library'
 import { serializeRulesJson } from './bundleFiles'
-import { classifyRule, packChunks, type ClassificationResult, type GeneratableRule } from './chunking'
+import { classifyRule, packChunks, plansOfKind, type ClassificationResult, type GeneratableRule } from './chunking'
 import { generateBashScript } from './scriptGen/bash'
 import { createSelectionEntry, type OrgDefinedValue, type SelectionEntry } from './selectionEntry'
 import { MACOS_WITHOUT_VERSION, bashScriptFor, inlineRule, macosCheck, numberOdv, ruleCheck, type InlineRuleOptions } from './testRuleFixtures'
@@ -257,14 +257,14 @@ describe('packChunks', () => {
   it('splits a section once the discovery-script byte cap is exceeded', () => {
     const bigShell = `echo ${'x'.repeat(3000)} >/dev/null; echo PASS`
     const rules = Array.from({ length: 5 }, (_, index) => generatableWithShell(`os_big_${index}`, bigShell))
-    const oneRuleScriptBytes = new TextEncoder().encode(generateBashScript([rules[0].plan])).length
+    const oneRuleScriptBytes = new TextEncoder().encode(generateBashScript(plansOfKind([rules[0]], 'shell'))).length
     const cap = oneRuleScriptBytes * 2
 
     const chunks = packChunks(rules, vocabularyIndex, { scriptFor: bashScriptFor, maxScriptBytesPerChunk: cap })
 
     expect(chunks.length).toBeGreaterThan(1)
     for (const chunk of chunks) {
-      expect(new TextEncoder().encode(generateBashScript(chunk.rules.map((rule) => rule.plan))).length).toBeLessThanOrEqual(cap)
+      expect(new TextEncoder().encode(generateBashScript(plansOfKind(chunk.rules, 'shell'))).length).toBeLessThanOrEqual(cap)
     }
   })
 
@@ -344,7 +344,7 @@ describe('classifyRule with several ODVs', () => {
 
     expect(rule.plan.odvValues).toEqual({ length: 8, length_max: 100 })
     expect(rule.title).toBe('Between 8 and 100 characters')
-    expect(rule.plan.branches[0].shell).toBe('test 8 -le 100')
+    expect(plansOfKind([rule], 'shell')[0].branches[0].shell).toBe('test 8 -le 100')
   })
 
   it('blocks on the first ODV whose stored value is invalid, naming it', () => {

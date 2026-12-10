@@ -138,7 +138,7 @@ export function planDownload(input: DownloadPlanInput): DownloadPlan {
     needsValue,
     manual: manualEntries(input, generatableScopedRules),
     includedForAllVersions: [...generatableByRuleId.values()]
-      .filter((rule) => rule.plan.assumesAllVersions)
+      .filter((rule) => rule.plan.kind === 'shell' && rule.plan.assumesAllVersions)
       .map(({ id, title }) => ({ id, title })),
     supportingChecksMarkdown:
       includedEntries.length === 0 ? null : buildSupportingChecksMarkdown(includedEntries, excludedEntries, upstreamRuleId),

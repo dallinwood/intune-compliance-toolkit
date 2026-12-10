@@ -7,6 +7,7 @@ import type { VocabularyIndex } from '../vocabulary'
 import type { BundleFile } from '../zipBundle'
 import { macosComplianceGenerator } from './macosCompliance'
 import type { GenerateOutput, GeneratePlatformId } from './platforms'
+import { windowsComplianceGenerator } from './windowsCompliance'
 
 export interface GeneratorContext {
   platform: PlatformGroup
@@ -26,7 +27,7 @@ export interface Generator {
   buildFiles(rules: GeneratableRule[], context: GeneratorContext): BundleFile[]
 }
 
-export const GENERATORS: readonly Generator[] = [macosComplianceGenerator]
+export const GENERATORS: readonly Generator[] = [macosComplianceGenerator, windowsComplianceGenerator]
 
 // A group gets a generator only for the outputs its platforms file entry lists.
 function generatorForGroup(output: GenerateOutput, group: PlatformGroup): Generator | null {

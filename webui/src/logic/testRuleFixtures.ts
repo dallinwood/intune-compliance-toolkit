@@ -1,7 +1,7 @@
 // Shared by the generator tests only; nothing in the app imports it.
 import type { Applicability, BenchmarkMembership, CheckResult, Odv, Rule, RuleCheck, RuleChecks } from '../types/library'
 import { parseVersionKey } from './applicability'
-import type { GeneratableRule } from './chunking'
+import { plansOfKind, type GeneratableRule } from './chunking'
 import { generateBashScript } from './scriptGen/bash'
 
 export function ruleCheck(shell: string | null, result: CheckResult | null, additionalInfo: string | null = null): RuleCheck {
@@ -83,5 +83,5 @@ export const MACOS_WITHOUT_VERSION: Applicability = [{ target: 'macOS', version:
 
 // The packing option every macOS test needs: the bash writer measures the script-size cap.
 export function bashScriptFor(rules: GeneratableRule[]): string {
-  return generateBashScript(rules.map((rule) => rule.plan))
+  return generateBashScript(plansOfKind(rules, 'shell'))
 }

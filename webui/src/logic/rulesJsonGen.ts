@@ -1,5 +1,5 @@
 import type { Rule } from '../types/library'
-import type { RuleCheckPlan } from './checkPlan'
+import type { GeneratedPlan } from './chunking'
 import { displayWithOdvs } from './odv'
 import type { IntuneDataType, IntuneOperator } from './operatorMap'
 
@@ -25,13 +25,14 @@ function firstParagraph(text: string): string {
 }
 
 // The discovery script reports either the raw value mSCP expects or its own
-// in-script comparison as a boolean, so every entry is a plain equality.
-export function buildRuleEntry(plan: RuleCheckPlan, rule: Rule): IntuneRuleEntry {
+// in-script comparison as a boolean, so every entry is a plain equality. A
+// PowerShell check passes by exit code, which the script reports as true.
+export function buildRuleEntry(plan: GeneratedPlan, rule: Rule): IntuneRuleEntry {
+  const comparison = plan.kind === 'shell' ? { DataType: plan.dataType, Operand: plan.operand } : { DataType: 'Boolean' as const, Operand: true }
   return {
     SettingName: plan.settingName,
     Operator: 'IsEquals',
-    DataType: plan.dataType,
-    Operand: plan.operand,
+    ...comparison,
     MoreInfoUrl: rule.source.upstream_url,
     RemediationStrings: [
       {

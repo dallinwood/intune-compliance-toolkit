@@ -15,11 +15,22 @@ import {
   type ScopeInput,
   type ScopedRule,
 } from './scope'
-import { installCommittedPlatformGroups } from '../testPlatformFixtures'
+import { setPlatformGroups } from '../platformGroups'
+import { committedPlatformGroup, installCommittedPlatformGroups } from '../testPlatformFixtures'
 import { applicabilityOfVersions } from '../testRuleFixtures'
 
 // Several describe blocks resolve a scope while collecting, before any beforeEach runs.
 installCommittedPlatformGroups()
+
+// Windows as a platform whose platforms file entry lists no outputs, so no generator covers it.
+function withWindowsOutputsRemoved<Result>(run: () => Result): Result {
+  setPlatformGroups([committedPlatformGroup('macos'), { ...committedPlatformGroup('windows'), outputs: {} }])
+  try {
+    return run()
+  } finally {
+    installCommittedPlatformGroups()
+  }
+}
 
 type ByRule = Map<string, MappedRule[]>
 
@@ -294,7 +305,7 @@ describe('resolveScope', () => {
   })
 
   it('reports automated seeds no chosen output can generate', () => {
-    const result = resolveScope(scopeInput({ ...frameworkFixture(), platform: 'windows', outputs: ['compliance'] }))
+    const result = withWindowsOutputsRemoved(() => resolveScope(scopeInput({ ...frameworkFixture(), platform: 'windows', outputs: ['compliance'] })))
     expect(result.cannotGenerate).toEqual([
       {
         ruleId: 'lockdown_cis_windows11.windows_check',
@@ -306,7 +317,9 @@ describe('resolveScope', () => {
   })
 
   it('names every chosen output in the cannot-generate reason', () => {
-    const result = resolveScope(scopeInput({ ...frameworkFixture(), platform: 'windows', outputs: ['compliance', 'configuration', 'remediation'] }))
+    const result = withWindowsOutputsRemoved(() =>
+      resolveScope(scopeInput({ ...frameworkFixture(), platform: 'windows', outputs: ['compliance', 'configuration', 'remediation'] })),
+    )
     expect(result.cannotGenerate[0].reason).toBe(
       'No generator for Compliance policies, Configuration profiles or Remediation scripts on Windows yet',
     )

@@ -13,7 +13,8 @@ import {
   type NormalizeContext,
   type WizardChoices,
 } from './wizardState'
-import { installCommittedPlatformGroups } from '../testPlatformFixtures'
+import { setPlatformGroups } from '../platformGroups'
+import { committedPlatformGroup, installCommittedPlatformGroups } from '../testPlatformFixtures'
 
 beforeEach(installCommittedPlatformGroups)
 
@@ -38,6 +39,8 @@ function choices(overrides: Partial<WizardChoices> = {}): WizardChoices {
 
 describe('wizard state', () => {
   it('prunes benchmarks and overrides after a platform change', () => {
+    // Windows with no outputs in the platforms file, so it cannot stay chosen.
+    setPlatformGroups([committedPlatformGroup('macos'), { ...committedPlatformGroup('windows'), outputs: {} }])
     const before = choices({
       outputs: ['compliance'],
       platform: 'windows',

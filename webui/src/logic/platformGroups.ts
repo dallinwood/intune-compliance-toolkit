@@ -147,3 +147,10 @@ export function outputLanguagesOf(group: PlatformGroup, output?: GenerateOutput)
 export function groupsOfApplicability(applicability: Applicability): PlatformGroup[] {
   return installedGroups.filter((group) => isApplicabilityOnGroup(applicability, group))
 }
+
+// Whether an output on the group can script the row: an automated rule on the
+// group with a check in one of the languages the output accepts there.
+export function canScriptRowFor(row: RuleRow, group: PlatformGroup, output: GenerateOutput): boolean {
+  const languages = outputLanguagesOf(group, output)
+  return isRowOnGroup(row, group) && row.assessment.status === 'automated' && row.checkTypes.some((language) => languages.has(language))
+}

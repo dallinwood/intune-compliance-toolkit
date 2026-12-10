@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Rule } from '../types/library'
 import type { RuleCheckPlan } from './checkPlan'
+import type { PowerShellRulePlan } from './powershellPlan'
 import { buildRuleEntry } from './rulesJsonGen'
 
 const RULE = {
@@ -53,6 +54,26 @@ describe('buildRuleEntry', () => {
     expect(buildRuleEntry(plan({ reporting: 'boolean', dataType: 'Boolean', operand: true }), RULE)).toMatchObject({
       DataType: 'Boolean',
       Operand: true,
+    })
+  })
+
+  it('reports a PowerShell plan as a Boolean that must be true', () => {
+    const powershellPlan: PowerShellRulePlan = {
+      kind: 'powershell',
+      id: RULE.id,
+      title: RULE.title,
+      settingName: '1_1_1',
+      checkScript: 'exit 0',
+      fixScript: null,
+      odvValues: { value: 15 },
+      touchesUserSettings: false,
+    }
+    expect(buildRuleEntry(powershellPlan, RULE)).toMatchObject({
+      SettingName: '1_1_1',
+      Operator: 'IsEquals',
+      DataType: 'Boolean',
+      Operand: true,
+      RemediationStrings: [{ Title: 'Require a Minimum Password Length of 15 Characters', Description: 'The macOS _MUST_ be configured to require a minimum of 15 characters.' }],
     })
   })
 
