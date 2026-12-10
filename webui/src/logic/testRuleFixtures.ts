@@ -75,3 +75,6 @@ export function numberOdv(overrides: Partial<Odv> = {}): Odv {
 export function ruleWithOdvs(odvs: Odv[], overrides: Partial<Rule> = {}): Rule {
   return inlineRule({ overrides: { odvs, ...overrides } })
 }
+
+// How the library stores an mSCP rule that no release lists: a macOS entry without a version.
+export const MACOS_WITHOUT_VERSION: Applicability = [{ target: 'macOS', version: null, benchmarks: [] }]

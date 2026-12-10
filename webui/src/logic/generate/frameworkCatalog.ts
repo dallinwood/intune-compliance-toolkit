@@ -1,8 +1,9 @@
 import type { ManifestSource } from '../../types/library'
 import type { RuleRow } from '../../types/rule-row'
+import { NO_TARGET_KEY } from '../applicability'
 import { compareText } from '../catalogIndex'
+import { isRowOnGroup, type PlatformGroup } from '../platformGroups'
 import { termLabel, type VocabularyIndex } from '../vocabulary'
-import type { GeneratePlatform } from './platforms'
 
 export interface FrameworkOption {
   sourceName: string
@@ -11,16 +12,18 @@ export interface FrameworkOption {
   benchmarks: { code: string; label: string }[]
 }
 
-const CONTROL_FRAMEWORK_SOURCES: readonly string[] = ['asd_ism', 'asd_e4eit', 'nist_800_53', 'nist_800_171']
-
 export function frameworkOptions(
   rows: readonly RuleRow[],
   sources: readonly ManifestSource[],
-  platform: GeneratePlatform,
+  platform: PlatformGroup,
   vocabularyIndex: VocabularyIndex,
 ): FrameworkOption[] {
   const benchmarkCodesBySource = new Map<string, Set<string>>()
+  const platformSources = new Set<string>()
+  const sourcesWithUntargetedRules = new Set<string>()
   for (const row of rows) {
+    if (isRowOnGroup(row, platform)) platformSources.add(row.sourceName)
+    if (row.targetKeys.includes(NO_TARGET_KEY)) sourcesWithUntargetedRules.add(row.sourceName)
     const codes = benchmarkCodesBySource.get(row.sourceName) ?? new Set<string>()
     for (const benchmark of row.benchmarks) codes.add(benchmark)
     benchmarkCodesBySource.set(row.sourceName, codes)
@@ -35,8 +38,13 @@ export function frameworkOptions(
       .map((code) => ({ code, label: termLabel(vocabularyIndex, 'benchmarks', code) }))
       .sort((left, right) => compareText(left.label, right.label)),
   })
+  // Sources come in manifest order. A control framework (ISM, NIST) has rules that name no target; custom
+  // content may give a few of its rules a target (an ISM control with a Windows script), which does not
+  // make it a platform baseline.
+  const sourceNames = sources.map((source) => source.name)
+  const controlSources = sourceNames.filter((sourceName) => sourcesWithUntargetedRules.has(sourceName) && !platformSources.has(sourceName))
   return [
-    ...platform.sourceNames.map((sourceName) => optionFor(sourceName, 'platform')),
-    ...CONTROL_FRAMEWORK_SOURCES.map((sourceName) => optionFor(sourceName, 'control')),
+    ...sourceNames.filter((sourceName) => platformSources.has(sourceName)).map((sourceName) => optionFor(sourceName, 'platform')),
+    ...controlSources.map((sourceName) => optionFor(sourceName, 'control')),
   ]
 }

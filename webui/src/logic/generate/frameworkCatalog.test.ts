@@ -1,22 +1,34 @@
-import { describe, expect, it } from 'vitest'
-import type { ManifestSource } from '../../types/library'
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { Applicability, ManifestSource } from '../../types/library'
 import type { RuleRow } from '../../types/rule-row'
 import { EMPTY_VOCABULARY_INDEX } from '../vocabulary'
 import { frameworkOptions } from './frameworkCatalog'
-import { platformById } from './platforms'
+import { platformGroupById } from '../platformGroups'
+import { installCommittedPlatformGroups } from '../testPlatformFixtures'
+import { applicabilityOfVersions } from '../testRuleFixtures'
 
-function row(sourceName: string, benchmarks: string[]): RuleRow {
+const NO_TARGET: Applicability = [{ target: null, version: null, benchmarks: [] }]
+
+const APPLICABILITY_BY_SOURCE: Record<string, Applicability> = {
+  mscp: applicabilityOfVersions({ 'macOS 27.0': [] }),
+  lockdown_cis_windows11: applicabilityOfVersions({ 'Windows 11': [] }),
+  lockdown_cis_windows2022: applicabilityOfVersions({ 'Windows Server-2022': [] }),
+  cac_cis_rhel9: applicabilityOfVersions({ 'Linux RHEL-9': [] }),
+}
+
+function row(sourceName: string, benchmarks: string[], applicability: Applicability = APPLICABILITY_BY_SOURCE[sourceName] ?? NO_TARGET): RuleRow {
+  const targetKeys = [...new Set(applicability.map((entry) => entry.target ?? 'none'))]
   return {
     ref: { id: `${sourceName}.rule`, path: `${sourceName}.rule.json` },
     title: 'rule',
-    targetKeys: [],
+    targetKeys,
     section: 's',
     sectionPath: ['s'],
     sourceName,
     releaseTag: 'r1',
     assessment: { status: 'automated', manual_reason: null },
     architecture: null,
-    applicability: [],
+    applicability,
     scopeKeys: [],
     benchmarks,
     tags: [],
@@ -41,10 +53,13 @@ const SOURCES: ManifestSource[] = [
   source('nist_800_171', 'NIST SP 800-171 Rev. 3'),
 ]
 
+beforeEach(installCommittedPlatformGroups)
+
+const EVERY_SOURCE_ROWS = SOURCES.map((candidate) => row(candidate.name, []))
+
 describe('frameworkOptions', () => {
   it('offers mSCP then the control frameworks for macOS', () => {
-    const rows = [row('mscp', ['cis_lvl1']), row('asd_ism', ['e8_ml1']), row('nist_800_53', ['nist_800_53_moderate'])]
-    const options = frameworkOptions(rows, SOURCES, platformById('macos'), EMPTY_VOCABULARY_INDEX)
+    const options = frameworkOptions(EVERY_SOURCE_ROWS, SOURCES, platformGroupById('macos'), EMPTY_VOCABULARY_INDEX)
     expect(options.map((option) => [option.sourceName, option.kind, option.label])).toEqual([
       ['mscp', 'platform', 'NIST macOS Security Compliance Project'],
       ['asd_ism', 'control', 'ASD Information Security Manual'],
@@ -54,13 +69,43 @@ describe('frameworkOptions', () => {
     ])
   })
 
+  it('control frameworks are the sources with untargeted rules', () => {
+    const rows = [
+      row('acme_controls', [], NO_TARGET),
+      row('controls_with_custom_script', [], NO_TARGET),
+      row('controls_with_custom_script', [], [{ target: 'Windows', version: null, benchmarks: [] }]),
+      row('acme_server', [], applicabilityOfVersions({ 'Windows Server-2022': [] })),
+    ]
+    const sources = [
+      source('acme_controls', 'Acme controls'),
+      source('controls_with_custom_script', 'Controls with a custom script'),
+      source('acme_server', 'Acme Server'),
+      source('empty_source', 'Empty'),
+    ]
+    const options = frameworkOptions(rows, sources, platformGroupById('windows'), EMPTY_VOCABULARY_INDEX)
+    expect(options.map((option) => [option.sourceName, option.kind])).toEqual([
+      ['acme_controls', 'control'],
+      ['controls_with_custom_script', 'control'],
+    ])
+  })
+
+  it('platform frameworks come from rows on the group', () => {
+    const rows = [...EVERY_SOURCE_ROWS, row('acme_windows', [], applicabilityOfVersions({ 'Windows 10': [] }))]
+    const sources = [...SOURCES, source('acme_windows', 'Acme Windows')]
+    const platformSources = frameworkOptions(rows, sources, platformGroupById('windows'), EMPTY_VOCABULARY_INDEX)
+      .filter((option) => option.kind === 'platform')
+      .map((option) => option.sourceName)
+    expect(platformSources).toEqual(['lockdown_cis_windows11', 'acme_windows'])
+  })
+
   it("lists each framework's own benchmarks", () => {
     const rows = [
       row('mscp', ['nist_800_53_moderate', 'cis_lvl1', 'e8_ml1']),
       row('asd_e4eit', ['e8_ml1']),
       row('nist_800_53', ['nist_800_53_moderate']),
+      row('asd_ism', []),
     ]
-    const options = frameworkOptions(rows, SOURCES, platformById('macos'), EMPTY_VOCABULARY_INDEX)
+    const options = frameworkOptions(rows, SOURCES, platformGroupById('macos'), EMPTY_VOCABULARY_INDEX)
     const benchmarkCodes = (sourceName: string) => options.find((option) => option.sourceName === sourceName)?.benchmarks.map((benchmark) => benchmark.code)
     expect(benchmarkCodes('mscp')).toEqual(['cis_lvl1', 'e8_ml1', 'nist_800_53_moderate'])
     expect(benchmarkCodes('asd_e4eit')).toEqual(['e8_ml1'])
@@ -69,12 +114,16 @@ describe('frameworkOptions', () => {
   })
 
   it('never offers Windows Server or Linux sources', () => {
-    const rows = [row('lockdown_cis_windows2022', ['server_only_benchmark']), row('cac_cis_rhel9', ['linux_only_benchmark'])]
-    for (const platformId of ['macos', 'windows'] as const) {
-      const sourceNames = frameworkOptions(rows, SOURCES, platformById(platformId), EMPTY_VOCABULARY_INDEX).map((option) => option.sourceName)
+    const rows = [
+      ...EVERY_SOURCE_ROWS,
+      row('lockdown_cis_windows2022', ['server_only_benchmark']),
+      row('cac_cis_rhel9', ['linux_only_benchmark']),
+    ]
+    for (const platformId of ['macos', 'windows']) {
+      const sourceNames = frameworkOptions(rows, SOURCES, platformGroupById(platformId), EMPTY_VOCABULARY_INDEX).map((option) => option.sourceName)
       expect(sourceNames).not.toContain('lockdown_cis_windows2022')
       expect(sourceNames).not.toContain('cac_cis_rhel9')
     }
-    expect(frameworkOptions(rows, SOURCES, platformById('windows'), EMPTY_VOCABULARY_INDEX)[0].sourceName).toBe('lockdown_cis_windows11')
+    expect(frameworkOptions(rows, SOURCES, platformGroupById('windows'), EMPTY_VOCABULARY_INDEX)[0].sourceName).toBe('lockdown_cis_windows11')
   })
 })

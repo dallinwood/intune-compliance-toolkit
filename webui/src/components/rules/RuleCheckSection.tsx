@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { versionKey, versionsForTarget } from '../../logic/applicability'
-import { GENERATED_TARGET } from '../../logic/checkPlan'
+import { versionKey } from '../../logic/applicability'
+import { isOnPlatformWithoutVersion } from '../../logic/checkPlan'
 import { displayWithOdvs, type CodeOdvValues } from '../../logic/odv'
 import { scriptHighlightLanguage } from '../../logic/codeLanguage'
 import { assessmentLabel } from '../../logic/ruleDisplay'
@@ -155,11 +155,7 @@ export function RuleCheckSection({
 }) {
   const index = useVocabularyIndex()
   const checkItemsByTarget = Object.entries(rule.check ?? {})
-  // An ISM control has no macOS entry at all, so only an mSCP rule that no
-  // release lists is missing a version.
-  const hasNoMacosVersion =
-    rule.applicability.some((entry) => entry.target === GENERATED_TARGET) &&
-    versionsForTarget(rule.applicability, GENERATED_TARGET).length === 0
+  const hasNoMacosVersion = isOnPlatformWithoutVersion(rule)
 
   return (
     <SectionCard title="Check" custom={custom}>

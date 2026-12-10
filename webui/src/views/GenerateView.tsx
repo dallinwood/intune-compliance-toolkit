@@ -9,7 +9,8 @@ import { ValuesStep } from '../components/generateWizard/ValuesStep'
 import { WizardFooter } from '../components/generateWizard/WizardFooter'
 import { WizardProgress, type WizardProgressStep } from '../components/generateWizard/WizardProgress'
 import { frameworkOptions } from '../logic/generate/frameworkCatalog'
-import { GENERATE_OUTPUT_LABELS, platformById } from '../logic/generate/platforms'
+import { GENERATE_OUTPUT_LABELS } from '../logic/generate/platforms'
+import { platformGroupById, platformGroups } from '../logic/platformGroups'
 import { benchmarkRuleCount, coverageBreakdown, frameworkRuleCount, resolveScope, type ScopedRule } from '../logic/generate/scope'
 import { neededEntries, valueRuleEntries } from '../logic/generate/valueStep'
 import { stepStates, type WizardStep } from '../logic/generate/wizardState'
@@ -37,8 +38,10 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     includeAllVersionsRuleIds: useGenerateWizardStore((state) => state.includeAllVersionsRuleIds),
     valuesFilter: useGenerateWizardStore((state) => state.valuesFilter),
   }
-  const { step, outputs, platform, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, ruleOverrides, includeAllVersionsRuleIds, valuesFilter } =
+  const { step, outputs, platform: storedPlatform, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, ruleOverrides, includeAllVersionsRuleIds, valuesFilter } =
     choices
+  // A restored platform the platforms file no longer lists counts as unchosen until normalize clears it.
+  const platform = platformGroups().some((group) => group.id === storedPlatform) ? storedPlatform : null
   const setValuesFilter = useGenerateWizardStore((state) => state.setValuesFilter)
   const setRuleOverride = useGenerateWizardStore((state) => state.setRuleOverride)
   const setIncludeAllVersions = useGenerateWizardStore((state) => state.setIncludeAllVersions)
@@ -59,7 +62,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
   const selectedRuleIds = useMemo(() => new Set(enabledSelections.map((selection) => selection.ref.id)), [enabledSelections])
 
   const options = useMemo(
-    () => (platform === null ? [] : frameworkOptions([...rowsById.values()], sources, platformById(platform), vocabularyIndex)),
+    () => (platform === null ? [] : frameworkOptions([...rowsById.values()], sources, platformGroupById(platform), vocabularyIndex)),
     [platform, rowsById, sources, vocabularyIndex],
   )
   const carryingSourcesByBenchmark = useMemo(() => {
@@ -194,7 +197,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
           includeAllVersionsRuleIds={includeAllVersionsRuleIds}
           benchmarkLabels={benchmarkLabels}
           sources={sources}
-          coveredVersions={coveredVersions}
+          coveredVersions={coveredVersions[platform] ?? []}
           hasValueStep={hasValueStep}
           onSetStep={setStep}
           onSetRuleOverride={setRuleOverride}

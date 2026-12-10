@@ -1,13 +1,16 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { Odv, Rule } from '../types/library'
 import { serializeRulesJson } from './bundleFiles'
 import { classifyRule, packChunks, type ClassificationResult, type GeneratableRule } from './chunking'
 import { generateBashScript } from './scriptGen/bash'
 import { createSelectionEntry, type OrgDefinedValue, type SelectionEntry } from './selectionEntry'
-import { inlineRule, macosCheck, numberOdv, ruleCheck, type InlineRuleOptions } from './testRuleFixtures'
+import { MACOS_WITHOUT_VERSION, inlineRule, macosCheck, numberOdv, ruleCheck, type InlineRuleOptions } from './testRuleFixtures'
 import { currentRulesDirectory } from './testCurrentRelease'
 import { committedVocabularyIndex, vocabularyIndexOf } from './testVocabularyFixtures'
+import { installCommittedPlatformGroups } from './testPlatformFixtures'
+
+beforeEach(installCommittedPlatformGroups)
 
 const COVERED_VERSIONS = ['27.0', '26.0', '15.0']
 const vocabularyIndex = committedVocabularyIndex()
@@ -160,7 +163,7 @@ describe('classifyRule', () => {
   })
 
   it('classifies an automated rule mSCP maps to no macOS version as manual', () => {
-    const rule = inlineRule({ overrides: { applicability: [] } })
+    const rule = inlineRule({ overrides: { applicability: MACOS_WITHOUT_VERSION } })
 
     expect(classify(rule)).toEqual({
       kind: 'manual',
@@ -169,7 +172,7 @@ describe('classifyRule', () => {
   })
 
   it('generates a rule mSCP maps to no macOS version when asked to assume every version', () => {
-    const rule = inlineRule({ overrides: { applicability: [] } })
+    const rule = inlineRule({ overrides: { applicability: MACOS_WITHOUT_VERSION } })
     const result = classifyRule(rule, selectionFor(rule, {}), COVERED_VERSIONS, vocabularyIndex, { assumeAllVersions: true })
 
     expect(expectGeneratable(result).plan).toMatchObject({ branches: [], newerThan: '0', assumesAllVersions: true })

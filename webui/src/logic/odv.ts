@@ -1,5 +1,6 @@
 import type { Odv, RegistrySetting, Rule } from '../types/library'
 import { generatedCheckItem } from './checkPlan'
+import { groupOfApplicability } from './platformGroups'
 import type { OdvValues, OrgDefinedValue } from './selectionEntry'
 import { termLabel, type VocabularyIndex } from './vocabulary'
 
@@ -148,6 +149,9 @@ function odvKey(ruleId: string, odvName: string): string {
 // How this ODV reaches the generated macOS check: text-replaced into the
 // shell, exported as a variable, or not in the shell at all.
 export function odvSubstitutionMode(rule: Rule, odv: Odv): OdvSubstitutionMode {
+  // Only the macOS shell substitution exists so far; rules on other platforms
+  // keep their values out of any generated script until their generator lands.
+  if (groupOfApplicability(rule.applicability)?.intunePlatform !== 'macos') return 'none'
   const checkItem = generatedCheckItem(rule)
   const shellTexts = [checkItem?.default?.shell, ...Object.values(checkItem?.by_version ?? {}).map((check) => check.shell)]
   const shellsWithOdv = shellTexts.filter(

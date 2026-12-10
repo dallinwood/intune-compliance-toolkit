@@ -1,18 +1,22 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { Rule } from '../../types/library'
 import { buildBundleFiles, MANUAL_ATTESTATION_FILE } from '../bundleFiles'
 import { classifyRule, packChunks, type GeneratableRule } from '../chunking'
 import type { MappingHop } from '../indirectMappings'
 import { createSelectionEntry } from '../selectionEntry'
 import { SUPPORTING_CHECKS_FILE } from '../supportingChecksReport'
-import { inlineRule, macosCheck, numberOdv, ruleWithOdvs } from '../testRuleFixtures'
+import { committedPlatformGroup, installCommittedPlatformGroups } from '../testPlatformFixtures'
+import { MACOS_WITHOUT_VERSION, inlineRule, macosCheck, numberOdv, ruleWithOdvs } from '../testRuleFixtures'
 import { committedVocabularyIndex } from '../testVocabularyFixtures'
 import { downloadFiles, planDownload, type DownloadPlanInput } from './downloadPlan'
 import type { GeneratorContext } from './registry'
 import type { ScopedRule, ScopeResult } from './scope'
 
 const vocabularyIndex = committedVocabularyIndex()
-const context: GeneratorContext = { coveredVersions: ['27.0', '26.0', '15.0'], vocabularyIndex, sources: [], allVersionsRuleIds: new Set() }
+const macos = committedPlatformGroup('macos')
+const context: GeneratorContext = { platform: macos, coveredVersions: ['27.0', '26.0', '15.0'], vocabularyIndex, sources: [], allVersionsRuleIds: new Set() }
+
+beforeEach(installCommittedPlatformGroups)
 
 function scopedRule(rule: Rule, overrides: Partial<ScopedRule> = {}): ScopedRule {
   return {
@@ -102,7 +106,7 @@ describe('planDownload', () => {
   })
 
   it('offers to include a rule mSCP maps to no macOS version for all versions, and leaves it out by default', () => {
-    const noVersion = inlineRule({ upstreamId: 'no_version', overrides: { applicability: [] } })
+    const noVersion = inlineRule({ upstreamId: 'no_version', overrides: { applicability: MACOS_WITHOUT_VERSION } })
     const plan = planDownload(planInput([scopedRule(noVersion)], [noVersion]))
 
     expect(plan.byOutput[0].cannotGenerate).toEqual([
@@ -113,7 +117,7 @@ describe('planDownload', () => {
   })
 
   it('generates a no-version rule the user included for all macOS versions, with a note, into the download', () => {
-    const noVersion = inlineRule({ upstreamId: 'no_version', overrides: { applicability: [] } })
+    const noVersion = inlineRule({ upstreamId: 'no_version', overrides: { applicability: MACOS_WITHOUT_VERSION } })
     const listed = inlineRule({ upstreamId: 'listed_rule' })
     const allVersionsContext: GeneratorContext = { ...context, allVersionsRuleIds: new Set([noVersion.id, listed.id]) }
     const plan = planDownload({ ...planInput([scopedRule(noVersion), scopedRule(listed)], [noVersion, listed]), context: allVersionsContext })
@@ -228,6 +232,6 @@ describe('planDownload', () => {
       if (result.kind !== 'generatable') throw new Error('expected generatable')
       return result.rule
     })
-    expect(downloadFiles(plan, context)).toEqual(buildBundleFiles(packChunks(legacyRules, vocabularyIndex), [], [], null))
+    expect(downloadFiles(plan, context)).toEqual(buildBundleFiles(macos, packChunks(legacyRules, vocabularyIndex), [], [], null))
   })
 })

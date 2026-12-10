@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { Odv, Rule, RuleChecks } from '../types/library'
 import {
   canonicalOdvValue,
@@ -22,8 +22,11 @@ import {
   usableOdvValues,
   validateOdvValue,
 } from './odv'
-import { ruleWithOdvs } from './testRuleFixtures'
+import { MACOS_WITHOUT_VERSION, ruleWithOdvs } from './testRuleFixtures'
 import { committedVocabularyIndex, vocabularyIndexOf } from './testVocabularyFixtures'
+import { installCommittedPlatformGroups } from './testPlatformFixtures'
+
+beforeEach(installCommittedPlatformGroups)
 
 const GENERIC_RULE_ID = 'mscp.example_rule'
 const vocabularyIndex = committedVocabularyIndex()
@@ -50,6 +53,7 @@ describe('odvSubstitutionMode', () => {
     const checkOf = (shell: string) => ({ shell, result: null, additional_info: null })
     return {
       id,
+      applicability: MACOS_WITHOUT_VERSION,
       odvs: [valueOdv],
       check: {
         macOS: [
@@ -76,7 +80,7 @@ describe('odvSubstitutionMode', () => {
   })
 
   it('is none when the rule has no check', () => {
-    expect(odvSubstitutionMode({ id: 'mscp.x', check: null } as unknown as Rule, valueOdv)).toBe('none')
+    expect(odvSubstitutionMode({ id: 'mscp.x', applicability: MACOS_WITHOUT_VERSION, check: null } as unknown as Rule, valueOdv)).toBe('none')
     expect(odvSubstitutionMode(ruleWithChecks('mscp.x', null), valueOdv)).toBe('none')
   })
 

@@ -8,7 +8,7 @@
 // failed fetch.
 
 import type { CheckItem, Rule, RuleCheck, ScriptLanguage } from '../types/library'
-import { GENERATED_TARGET, generatedCheckItem } from './checkPlan'
+import { generatedCheckChoice } from './checkPlan'
 
 const REFERENCE_PREFIX = 'baselines/'
 // Every segment after baselines/ is plain: no percent-encoding, query or
@@ -126,16 +126,16 @@ async function resolvedCheckItem(checkItem: CheckItem, loadText: LoadText): Prom
 }
 
 // The rule with the shell_file of each check entry the generator bundles
-// (the check item generatedCheckItem chooses) replaced by the file's text as
+// (the check item generatedCheckChoice chooses) replaced by the file's text as
 // shell, so the bundle holds exactly what an inline script would give. Nothing
 // else is fetched: remediation steps, payloads, other targets' checks and the
 // target's other check items are never bundled, so a missing file there cannot
 // block a bundle. The details fetch what they show themselves.
 export async function resolveGeneratedCheckFiles(rule: Rule, loadText: LoadText): Promise<Rule> {
-  const chosenItem = generatedCheckItem(rule)
-  if (rule.check === null || chosenItem === null) return rule
+  const choice = generatedCheckChoice(rule)
+  if (rule.check === null || choice === null) return rule
   const items = await Promise.all(
-    rule.check[GENERATED_TARGET].map((item) => (item === chosenItem ? resolvedCheckItem(item, loadText) : item)),
+    rule.check[choice.target].map((item) => (item === choice.item ? resolvedCheckItem(item, loadText) : item)),
   )
-  return { ...rule, check: { ...rule.check, [GENERATED_TARGET]: items } }
+  return { ...rule, check: { ...rule.check, [choice.target]: items } }
 }

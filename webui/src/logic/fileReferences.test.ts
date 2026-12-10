@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Rule } from '../types/library'
 import { buildBundleFiles } from './bundleFiles'
 import { classifyRule, packChunks, type GeneratableRule } from './chunking'
@@ -12,8 +12,11 @@ import {
   scriptFileProblem,
 } from './fileReferences'
 import { createSelectionEntry } from './selectionEntry'
+import { committedPlatformGroup, installCommittedPlatformGroups } from './testPlatformFixtures'
 import { inlineRule, macosCheck, ruleCheck } from './testRuleFixtures'
 import { committedVocabularyIndex } from './testVocabularyFixtures'
+
+beforeEach(installCommittedPlatformGroups)
 
 interface FileReferenceCase {
   name: string
@@ -150,7 +153,7 @@ describe('resolveGeneratedCheckFiles', () => {
       const result = classifyRule(rule, { ...createSelectionEntry({ id: rule.id, path: 'mscp/rules/x.json' }), enabled: true }, ['27.0', '26.0', '15.0'], index)
       expect(result.kind).toBe('generatable')
       const chunks = packChunks([(result as { rule: GeneratableRule }).rule], index)
-      return buildBundleFiles(chunks, [], [], null)
+      return buildBundleFiles(committedPlatformGroup('macos'), chunks, [], [], null)
     }
 
     const fromFile = bundleOf(await resolveGeneratedCheckFiles(ruleWithCheckFile(), async () => SCRIPT_TEXT))

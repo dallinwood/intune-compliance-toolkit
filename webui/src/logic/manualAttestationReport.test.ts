@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { ManifestSource, ManualReason } from '../types/library'
 import { additionalInfoFor, buildManualAttestationMarkdown, manualReasonText } from './manualAttestationReport'
 import { inlineRule, macosCheck, ruleCheck } from './testRuleFixtures'
 import { committedVocabularyIndex, vocabularyIndexOf } from './testVocabularyFixtures'
+import { installCommittedPlatformGroups } from './testPlatformFixtures'
+
+beforeEach(installCommittedPlatformGroups)
 
 const vocabularyIndex = committedVocabularyIndex()
 

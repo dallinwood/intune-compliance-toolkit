@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { CheckResult, Odv, Rule, RuleCheck } from '../types/library'
 import { NO_DEFAULT_CHECK_PROBLEM, NO_MACOS_VERSION_PROBLEM, generatedCheckItem, isNoVersionProblem, planRuleCheck, settingNameFor, type RuleCheckPlan } from './checkPlan'
 import { applicabilityOfVersions, macosCheck } from './testRuleFixtures'
+import { installCommittedPlatformGroups } from './testPlatformFixtures'
+
+beforeEach(installCommittedPlatformGroups)
 
 // Pinned on purpose: these tests describe the exact shape of rules as release_27.0 stored them (27.1 changed some).
 const RULES_DIRECTORY = new URL('../../../baselines/mscp/releases/release_27.0/rules/', import.meta.url)

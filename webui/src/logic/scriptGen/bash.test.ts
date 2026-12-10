@@ -2,10 +2,13 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { planRuleCheck, type RuleCheckPlan } from '../checkPlan'
 import { inlineRule, macosCheck, ruleCheck } from '../testRuleFixtures'
 import { generateBashScript } from './bash'
+import { installCommittedPlatformGroups } from '../testPlatformFixtures'
+
+beforeEach(installCommittedPlatformGroups)
 
 // Spawning real bash took over 5000 ms under full-suite load.
 const REAL_SHELL_TIMEOUT_MILLISECONDS = 30_000

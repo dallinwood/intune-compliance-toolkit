@@ -1,21 +1,24 @@
 import { benchmarksAt, parseVersionKey, scopeKeysOf, targetKeysOf } from '../logic/applicability'
-import { GENERATED_TARGET } from '../logic/checkPlan'
 import { linksWithinLibrary, type MappedRule, type MappingFileInfo } from '../logic/mappingIndex'
 import { applyOverlaysToIndexEntry, type OnOverlaySkipped, type Overlay } from '../logic/overlays'
+import { groupMatchesVersionKey, setPlatformGroups, type PlatformGroup } from '../logic/platformGroups'
 import { compareVersionsDescending } from '../logic/versions'
 import type { ManifestRelease, ManifestSource, RuleIndex } from '../types/library'
 import type { RuleRow } from '../types/rule-row'
 import { fetchManifest } from './manifest'
 import { fetchMappingIndex } from './mappings'
 import { fetchOverlayIndex, ruleOverlaySourceFrom, startupOverlays } from './overlays'
+import { fetchPlatforms } from './platforms'
 import { setRuleOverlays } from './ruleDetail'
 import { fetchRuleIndex } from './ruleIndex'
 
 export interface Library {
   rows: RuleRow[]
   sources: ManifestSource[]
-  coveredVersions: string[]
+  // The versions the library lists on each Generate platform, by platform group id, newest first.
+  coveredVersions: Record<string, string[]>
   overlayWarnings: string[]
+  platformWarnings: string[]
   // Each rule's mapped rules, only where both rules are in this library.
   mappingsByRule: ReadonlyMap<string, MappedRule[]>
   mappingFiles: ReadonlyMap<string, MappingFileInfo>
@@ -66,15 +69,19 @@ export function buildRuleRows(
   })
 }
 
-export function coveredVersionsOf(rows: RuleRow[], target: string): string[] {
+export function coveredVersionsOf(rows: RuleRow[], group: PlatformGroup): string[] {
   const versions = new Set<string>()
   for (const row of rows) {
     for (const key of row.scopeKeys) {
       const parsedKey = parseVersionKey(key)
-      if (parsedKey.target === target) versions.add(parsedKey.version)
+      if (groupMatchesVersionKey(group, parsedKey.target, parsedKey.version)) versions.add(parsedKey.version)
     }
   }
   return Array.from(versions).sort(compareVersionsDescending)
+}
+
+export function coveredVersionsByGroup(rows: RuleRow[], groups: readonly PlatformGroup[]): Record<string, string[]> {
+  return Object.fromEntries(groups.map((group) => [group.id, coveredVersionsOf(rows, group)]))
 }
 
 // Startup reads the overlay index only, never an overlay file or a targeted
@@ -82,9 +89,15 @@ export function coveredVersionsOf(rows: RuleRow[], target: string): string[] {
 // that does not fit an entry is skipped for that rule with a warning. The
 // full overlay is fetched and merged when the rule itself is opened.
 export async function loadLibrary(): Promise<Library> {
-  const [manifest, overlayIndex, mappingIndex] = await Promise.all([fetchManifest(), fetchOverlayIndex(), fetchMappingIndex()])
+  const [manifest, overlayIndex, mappingIndex, platforms] = await Promise.all([
+    fetchManifest(),
+    fetchOverlayIndex(),
+    fetchMappingIndex(),
+    fetchPlatforms(),
+  ])
   const indexes = await Promise.all(manifest.sources.map((source) => fetchRuleIndex(source.index_path)))
   setRuleOverlays(ruleOverlaySourceFrom(overlayIndex))
+  setPlatformGroups(platforms.groups)
 
   const warnings = [...overlayIndex.warnings]
   const onSkipped: OnOverlaySkipped = (skipped) => warnings.push(`Overlay ${skipped.overlayId}: ${skipped.message}. It was skipped.`)
@@ -94,8 +107,9 @@ export async function loadLibrary(): Promise<Library> {
   return {
     rows,
     sources: manifest.sources,
-    coveredVersions: coveredVersionsOf(rows, GENERATED_TARGET),
+    coveredVersions: coveredVersionsByGroup(rows, platforms.groups),
     overlayWarnings: warnings,
+    platformWarnings: platforms.warning === null ? [] : [platforms.warning],
     mappingsByRule: linksWithinLibrary(mappingIndex.byRule, new Set(rows.map((row) => row.ref.id))),
     mappingFiles: mappingIndex.mappingFiles,
     mappingWarnings: mappingIndex.warnings,

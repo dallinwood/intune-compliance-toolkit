@@ -1,6 +1,7 @@
 import type { ManifestSource, Rule } from '../../types/library'
 import type { RuleRow } from '../../types/rule-row'
 import type { ClassificationResult, GeneratableRule } from '../chunking'
+import { platformGroupById, platformGroups, type IntunePlatform, type PlatformGroup } from '../platformGroups'
 import type { SelectionEntry } from '../selectionEntry'
 import type { VocabularyIndex } from '../vocabulary'
 import type { BundleFile } from '../zipBundle'
@@ -8,6 +9,8 @@ import { macosComplianceGenerator } from './macosCompliance'
 import type { GenerateOutput, GeneratePlatformId } from './platforms'
 
 export interface GeneratorContext {
+  platform: PlatformGroup
+  // The versions the library lists on the platform, newest first.
   coveredVersions: string[]
   vocabularyIndex: VocabularyIndex
   sources: ManifestSource[]
@@ -17,20 +20,26 @@ export interface GeneratorContext {
 
 export interface Generator {
   output: GenerateOutput
-  platform: GeneratePlatformId
-  canGenerateRow(row: RuleRow): boolean
+  intunePlatform: IntunePlatform
+  canGenerateRow(row: RuleRow, platform: PlatformGroup): boolean
   classify(rule: Rule, selection: SelectionEntry, context: GeneratorContext): ClassificationResult
   buildFiles(rules: GeneratableRule[], context: GeneratorContext): BundleFile[]
 }
 
 export const GENERATORS: readonly Generator[] = [macosComplianceGenerator]
 
-export function generatorFor(output: GenerateOutput, platform: GeneratePlatformId): Generator | null {
-  return GENERATORS.find((generator) => generator.output === output && generator.platform === platform) ?? null
+// A group gets a generator only for the outputs its platforms file entry lists.
+function generatorForGroup(output: GenerateOutput, group: PlatformGroup): Generator | null {
+  if (group.outputs[output] === undefined) return null
+  return GENERATORS.find((generator) => generator.output === output && generator.intunePlatform === group.intunePlatform) ?? null
+}
+
+export function generatorFor(output: GenerateOutput, platformId: GeneratePlatformId): Generator | null {
+  return generatorForGroup(output, platformGroupById(platformId))
 }
 
 export function isOutputSupported(output: GenerateOutput): boolean {
-  return GENERATORS.some((generator) => generator.output === output)
+  return platformGroups().some((group) => generatorForGroup(output, group) !== null)
 }
 
 export function isOutputSupportedOn(output: GenerateOutput, platform: GeneratePlatformId): boolean {

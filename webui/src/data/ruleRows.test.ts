@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { ManifestSource, RuleIndex } from '../types/library'
 import { NO_TARGET_KEY, NO_VERSION_KEY } from '../logic/applicability'
 import { applicabilityOfVersions } from '../logic/testRuleFixtures'
-import { buildRuleRows, coveredVersionsOf } from './ruleRows'
+import { committedPlatformGroup, committedPlatformGroups } from '../logic/testPlatformFixtures'
+import { buildRuleRows, coveredVersionsByGroup, coveredVersionsOf } from './ruleRows'
 
 const SOURCE: ManifestSource = {
   name: 'mscp',
@@ -143,23 +144,35 @@ describe('buildRuleRows for entries without a target or version', () => {
   })
 
   it('does not count the "none" scope as a covered macOS version', () => {
-    expect(coveredVersionsOf(unversionedRows, 'macOS')).toEqual([])
+    expect(coveredVersionsOf(unversionedRows, committedPlatformGroup('macos'))).toEqual([])
   })
 })
 
 describe('coveredVersionsOf', () => {
-  it('is the union of the bare versions of one target, sorted descending', () => {
-    expect(coveredVersionsOf(buildRuleRows(SOURCE, INDEX), 'macOS')).toEqual(['27.0', '26.0', '15.0', '9.0'])
+  it('is the union of the bare versions on one platform group, sorted descending', () => {
+    expect(coveredVersionsOf(buildRuleRows(SOURCE, INDEX), committedPlatformGroup('macos'))).toEqual(['27.0', '26.0', '15.0', '9.0'])
   })
 
-  it('ignores versions of other targets', () => {
+  it('ignores versions the group does not list', () => {
     const windowsIndex: RuleIndex = {
       ...INDEX,
-      rules: [{ ...INDEX.rules[1], applicability: applicabilityOfVersions({ 'macOS 27.0': [], 'Windows 99.0': [] }) }],
+      rules: [
+        {
+          ...INDEX.rules[1],
+          applicability: applicabilityOfVersions({ 'macOS 27.0': [], 'Windows 11': [], 'Windows 99.0': [], 'Windows Server-2022': [] }),
+        },
+      ],
     }
     const windowsRows = buildRuleRows(SOURCE, windowsIndex)
-    expect(coveredVersionsOf(windowsRows, 'macOS')).toEqual(['27.0'])
-    expect(coveredVersionsOf(windowsRows, 'Windows')).toEqual(['99.0'])
+    expect(coveredVersionsOf(windowsRows, committedPlatformGroup('macos'))).toEqual(['27.0'])
+    expect(coveredVersionsOf(windowsRows, committedPlatformGroup('windows'))).toEqual(['11'])
+  })
+
+  it('is keyed by platform group id', () => {
+    expect(coveredVersionsByGroup(buildRuleRows(SOURCE, INDEX), committedPlatformGroups())).toEqual({
+      macos: ['27.0', '26.0', '15.0', '9.0'],
+      windows: [],
+    })
   })
 })
 

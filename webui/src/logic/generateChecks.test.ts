@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { HistoryIndex } from './historyIndex'
 import type { KindFingerprints } from './ruleChanges'
 import {
@@ -6,6 +6,9 @@ import {
   newestReleaseChange,
   type GenerateCheckInput,
 } from './generateChecks'
+import { installCommittedPlatformGroups } from './testPlatformFixtures'
+
+beforeEach(installCommittedPlatformGroups)
 
 const EMPTY_INPUT: GenerateCheckInput = {
   needsValue: [],

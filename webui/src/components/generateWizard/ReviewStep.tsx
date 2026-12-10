@@ -3,7 +3,8 @@ import { ArrowLeft } from 'lucide-react'
 import { useFetchedRules } from '../../hooks/useFetchedRules'
 import { pluralize } from '../../lib/format'
 import { downloadFiles, planDownload, type CannotGenerateNote } from '../../logic/generate/downloadPlan'
-import { GENERATE_OUTPUT_LABELS, platformById, type GenerateOutput, type GeneratePlatformId } from '../../logic/generate/platforms'
+import { GENERATE_OUTPUT_LABELS, type GenerateOutput, type GeneratePlatformId } from '../../logic/generate/platforms'
+import { platformGroupById } from '../../logic/platformGroups'
 import {
   loadReleaseChecks,
   releaseCheckInputOf,
@@ -96,7 +97,8 @@ export function ReviewStep(props: ReviewStepProps) {
   const { rowsById } = useRuleMappings()
   const vocabularyIndex = useVocabularyIndex()
   const selections = useSelectionStore((store) => store.selections)
-  const platformLabel = platformById(platform).label
+  const platformGroup = platformGroupById(platform)
+  const platformLabel = platformGroup.label
 
   const scopedRules = useMemo(() => [...scope.primary, ...scope.linked], [scope])
   // Every listed rule is loaded, switched on or not, so ticking one never fetches again.
@@ -107,8 +109,8 @@ export function ReviewStep(props: ReviewStepProps) {
   const fetched = useFetchedRules(refs, true)
   const fetchedRules = useMemo(() => (fetched.status === 'ready' ? [...fetched.rulesById.values()] : null), [fetched])
   const context = useMemo(
-    () => ({ coveredVersions, vocabularyIndex, sources, allVersionsRuleIds: new Set(includeAllVersionsRuleIds) }),
-    [coveredVersions, vocabularyIndex, sources, includeAllVersionsRuleIds],
+    () => ({ platform: platformGroup, coveredVersions, vocabularyIndex, sources, allVersionsRuleIds: new Set(includeAllVersionsRuleIds) }),
+    [platformGroup, coveredVersions, vocabularyIndex, sources, includeAllVersionsRuleIds],
   )
 
   const plan = useMemo(() => {

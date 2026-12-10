@@ -1,5 +1,6 @@
 import type { FrameworkOption } from '../../logic/generate/frameworkCatalog'
-import { GENERATE_PLATFORMS, platformById, type GenerateOutput, type GeneratePlatformId } from '../../logic/generate/platforms'
+import type { GenerateOutput, GeneratePlatformId } from '../../logic/generate/platforms'
+import { platformGroupById, platformGroups } from '../../logic/platformGroups'
 import { isPlatformSupported } from '../../logic/generate/registry'
 import { SELECTED_RULES_GROUP, type CoverageBreakdown } from '../../logic/generate/scope'
 import type { WizardChoices } from '../../logic/generate/wizardState'
@@ -60,7 +61,7 @@ function SegmentButton({ isActive, disabled, onClick, children }: SegmentButtonP
 
 export function CoverStep(props: CoverStepProps) {
   const { outputs, platform, mode, frameworks, benchmarks, followRelated, selectedCount, options, total, breakdown } = props
-  const platformLabel = platform === null ? '' : platformById(platform).label
+  const platformLabel = platform === null ? '' : platformGroupById(platform).label
 
   const optionBySource = new Map(options.map((option) => [option.sourceName, option]))
   const benchmarkLabelByCode = new Map(options.flatMap((option) => option.benchmarks.map((benchmark) => [benchmark.code, benchmark.label] as const)))
@@ -97,7 +98,7 @@ export function CoverStep(props: CoverStepProps) {
         <h3 className="text-base font-semibold text-foreground">Platform</h3>
         <p className="text-sm text-muted-foreground">Only rules that can be checked automatically on this platform are included.</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          {GENERATE_PLATFORMS.map((candidate) => {
+          {platformGroups().map((candidate) => {
             const isSupported = isPlatformSupported(candidate.id, outputs)
             const isChosen = platform === candidate.id
             return (

@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { Manifest, Rule, RuleIndex } from '../types/library'
 import { odvSubstitutionMode, validateOdvValue, type OdvSubstitutionMode } from './odv'
 import { committedVocabularyIndex } from './testVocabularyFixtures'
+import { installCommittedPlatformGroups } from './testPlatformFixtures'
+
+beforeEach(installCommittedPlatformGroups)
 
 const BASELINES_DIRECTORY = new URL('../../../baselines/', import.meta.url)
 

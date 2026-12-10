@@ -174,3 +174,4 @@
 
 - 2026-12-10: Design approved and committed (`56028e95b docs: design Windows generators and configurable platform groups`); this plan written.
 - 2026-12-10: Task 1 done: added the hand-edited `baselines/_platforms.json`, its schema and validator checks (`feat: describe Generate platforms in a hand-edited platforms file`).
+- 2026-12-10: Task 2 done: the web UI loads platform groups from `_platforms.json` and every Generate source-name and macOS-target constant is gone; control frameworks are sources with untargeted rules (custom content gives some ISM rules a Windows target), listed in manifest order (`refactor: read Generate platforms from the platforms file instead of source names`).

@@ -1,3 +1,4 @@
+import { platformGroups } from '../platformGroups'
 import { isOutputSupported, isPlatformSupported } from './registry'
 import type { GenerateOutput, GeneratePlatformId } from './platforms'
 import type { RuleOverride } from './scope'
@@ -92,8 +93,10 @@ function sameItems(left: readonly string[], right: readonly string[]): boolean {
 // the result does not trigger another render.
 export function normalizeChoices(choices: WizardChoices, context: NormalizeContext): WizardChoices {
   const outputs = choices.outputs.filter(isOutputSupported)
-  // With no output chosen yet there is nothing to contradict the platform.
-  const keepsPlatform = outputs.length === 0 || (choices.platform !== null && isPlatformSupported(choices.platform, outputs))
+  // A saved platform the platforms file no longer lists is dropped. With no output chosen yet there is
+  // nothing else to contradict the platform.
+  const isListedPlatform = platformGroups().some((group) => group.id === choices.platform)
+  const keepsPlatform = isListedPlatform && (outputs.length === 0 || isPlatformSupported(choices.platform as string, outputs))
   const platform = keepsPlatform ? choices.platform : null
   // A round-1 state chose benchmarks only; each stands for every framework carrying it.
   const claimedFrameworks =

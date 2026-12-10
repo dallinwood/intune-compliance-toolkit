@@ -9,14 +9,8 @@ import { cachedSupporterPaths } from '../indirectMappings'
 import type { MappedRule } from '../mappingIndex'
 import { upstreamRuleId } from '../ruleDisplay'
 import { hopVerb, reversedSupportPath, type SupportedControlPath } from '../supportingChecks'
-import {
-  GENERATE_OUTPUT_LABELS,
-  isRowOnPlatform,
-  platformById,
-  type GenerateOutput,
-  type GeneratePlatform,
-  type GeneratePlatformId,
-} from './platforms'
+import { isRowOnGroup, platformGroupById, type PlatformGroup } from '../platformGroups'
+import { GENERATE_OUTPUT_LABELS, type GenerateOutput, type GeneratePlatformId } from './platforms'
 import { generatorFor } from './registry'
 
 export const SELECTED_RULES_GROUP = 'selected-rules'
@@ -106,15 +100,15 @@ function joinedAsList(items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`
 }
 
-function cannotGenerateReason(outputs: readonly GenerateOutput[], platform: GeneratePlatform): string {
+function cannotGenerateReason(outputs: readonly GenerateOutput[], platform: PlatformGroup): string {
   const outputLabels = outputs.map((output) => GENERATE_OUTPUT_LABELS[output])
   return `No generator for ${joinedAsList(outputLabels)} on ${platform.label} yet`
 }
 
 // Framework controls (ISM, Essential Eight, NIST) have no target; a manual rule written for another
 // operating system cannot be met by this platform's checks.
-function isAnchorOnPlatform(row: RuleRow, platform: GeneratePlatform): boolean {
-  return row.targetKeys.every((targetKey) => targetKey === NO_TARGET_KEY) || isRowOnPlatform(row, platform)
+function isAnchorOnPlatform(row: RuleRow, platform: PlatformGroup): boolean {
+  return row.targetKeys.every((targetKey) => targetKey === NO_TARGET_KEY) || isRowOnGroup(row, platform)
 }
 
 const GROUP_KEY_SEPARATOR = '|'
@@ -256,11 +250,11 @@ function linkedGroupsOf(linked: readonly ScopedRule[], input: ScopeInput): Linke
 }
 
 export function resolveScope(input: ScopeInput): ScopeResult {
-  const platform = platformById(input.platform)
+  const platform = platformGroupById(input.platform)
   const generatableOutputs = (row: RuleRow): GenerateOutput[] =>
-    input.outputs.filter((output) => generatorFor(output, platform.id)?.canGenerateRow(row) ?? false)
+    input.outputs.filter((output) => generatorFor(output, platform.id)?.canGenerateRow(row, platform) ?? false)
   const isGeneratableSupporter = (row: RuleRow): boolean =>
-    isRowOnPlatform(row, platform) && row.assessment.status === 'automated' && generatableOutputs(row).length > 0
+    isRowOnGroup(row, platform) && row.assessment.status === 'automated' && generatableOutputs(row).length > 0
 
   const placementsByRule = new Map<string, { row: RuleRow; placements: Placement[] }>()
   const offerPlacement = (row: RuleRow, placement: Placement) => {
@@ -277,7 +271,7 @@ export function resolveScope(input: ScopeInput): ScopeResult {
       if (isAnchorOnPlatform(row, platform)) anchors.push({ ruleId, groupKeys })
       continue
     }
-    if (!isRowOnPlatform(row, platform)) continue
+    if (!isRowOnGroup(row, platform)) continue
     if (generatableOutputs(row).length === 0) {
       const groupKey = [...groupKeys].sort((left, right) => compareGroupKeys(left, right, input))[0]
       cannotGenerate.push({ ruleId, reason: cannotGenerateReason(input.outputs, platform), groupKey })

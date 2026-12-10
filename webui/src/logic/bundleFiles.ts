@@ -1,7 +1,7 @@
-import { GENERATED_TARGET } from './checkPlan'
 import type { Chunk, ManualAttestationEntry } from './chunking'
 import { buildManualAttestationMarkdown } from './manualAttestationReport'
 import type { ManifestSource } from '../types/library'
+import type { PlatformGroup } from './platformGroups'
 import type { IntuneRuleEntry } from './rulesJsonGen'
 import { generateBashScript } from './scriptGen/bash'
 import { SUPPORTING_CHECKS_FILE } from './supportingChecksReport'
@@ -15,14 +15,14 @@ export function serializeRulesJson(entries: IntuneRuleEntry[]): string {
   return JSON.stringify({ Rules: entries }, null, 2) + '\n'
 }
 
-export function bundleBaseName(chunk: Chunk): string {
+export function bundleBaseName(chunk: Chunk, platform: PlatformGroup): string {
   const part = chunk.partNumber === null ? '' : `-part${chunk.partNumber}`
-  return `${GENERATED_TARGET}-${chunk.sourceName}-${chunk.releaseTag}-${chunk.section}${part}`
+  return `${platform.label}-${chunk.sourceName}-${chunk.releaseTag}-${chunk.section}${part}`
 }
 
-export function complianceChunkFiles(chunks: Chunk[]): BundleFile[] {
+export function complianceChunkFiles(chunks: Chunk[], platform: PlatformGroup): BundleFile[] {
   return chunks.flatMap((chunk) => {
-    const baseName = bundleBaseName(chunk)
+    const baseName = bundleBaseName(chunk, platform)
     return [
       { path: `${baseName}-discovery.sh`, content: generateBashScript(chunk.rules.map((rule) => rule.plan)) },
       { path: `${baseName}-rules.json`, content: serializeRulesJson(chunk.ruleEntries) },
@@ -48,13 +48,14 @@ export function sharedReportFiles(
 
 // Every file the downloadable zip needs: the chunk files followed by the shared reports.
 export function buildBundleFiles(
+  platform: PlatformGroup,
   chunks: Chunk[],
   manualEntries: ManualAttestationEntry[],
   sources: ManifestSource[],
   supportingChecksMarkdown: string | null,
 ): BundleFile[] {
   const files = [
-    ...complianceChunkFiles(chunks),
+    ...complianceChunkFiles(chunks, platform),
     ...sharedReportFiles(manualEntries, sources, supportingChecksMarkdown),
   ]
 

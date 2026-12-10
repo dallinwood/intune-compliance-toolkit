@@ -1,7 +1,7 @@
 import type { ManifestSource, ManualReason, Rule } from '../types/library'
-import { GENERATED_TARGET } from './checkPlan'
 import type { ManualAttestationEntry } from './chunking'
 import { displayWithOdvs } from './odv'
+import { groupOfApplicability, groupTargets } from './platformGroups'
 import { upstreamRuleId } from './ruleDisplay'
 import { licenceLeadIn } from './licenceWording'
 import type { OdvValues } from './selectionEntry'
@@ -17,7 +17,10 @@ export function manualReasonText(manualReason: ManualReason | null, index: Vocab
 const PARAGRAPH_SEPARATOR = '\n\n'
 
 export function additionalInfoFor(rule: Rule, odvValues: OdvValues): string | null {
-  const additionalInfos = (rule.check?.[GENERATED_TARGET] ?? [])
+  const group = groupOfApplicability(rule.applicability)
+  const targets = group === null ? [] : groupTargets(group)
+  const additionalInfos = targets
+    .flatMap((target) => rule.check?.[target] ?? [])
     .map((item) => item.default?.additional_info?.trim())
     .filter((text): text is string => !!text)
   return additionalInfos.length > 0 ? displayWithOdvs(additionalInfos.join(PARAGRAPH_SEPARATOR), odvValues) : null

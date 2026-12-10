@@ -81,7 +81,7 @@ test.describe('step 2', () => {
     await expect(directLine).toBeVisible()
     expect(Number(await directLine.locator('xpath=following-sibling::span').innerText())).toBeGreaterThan(0)
 
-    const windowsCard = page.getByRole('button', { name: /Windows 11/ })
+    const windowsCard = page.getByRole('button', { name: /^Windows( Unsupported)?$/ })
     await expect(windowsCard).toHaveAttribute('aria-disabled', 'true')
     await expect(windowsCard.getByText('Unsupported')).toBeVisible()
   })

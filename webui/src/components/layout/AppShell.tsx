@@ -55,16 +55,18 @@ export function AppShell({
   mappingsByRule,
   mappingFiles,
   mappingWarnings,
+  platformWarnings,
 }: {
   rows: RuleRow[]
   sources: ManifestSource[]
-  coveredVersions: string[]
+  coveredVersions: Record<string, string[]>
   vocabularyIndex: VocabularyIndex
   vocabularyWarnings: string[]
   overlayWarnings: string[]
   mappingsByRule: ReadonlyMap<string, MappedRule[]>
   mappingFiles: ReadonlyMap<string, MappingFileInfo>
   mappingWarnings: string[]
+  platformWarnings: string[]
 }) {
   const viewId = useFilterStore((state) => state.view)
   const activeView = resolveView(viewId)
@@ -184,6 +186,7 @@ export function AppShell({
             <WarningsNotice label="Display name problems" summary="Some display names could not be used:" warnings={vocabularyWarnings} />
             <WarningsNotice label="Custom content problems" summary="Some custom content could not be used:" warnings={overlayWarnings} />
             <WarningsNotice label="Mapping problems" summary="Some rule mappings could not be used:" warnings={mappingWarnings} />
+            <WarningsNotice label="Generate platform problems" summary="The Generate platforms could not be used:" warnings={platformWarnings} />
             <StaleSelectionsNotice unknownIds={unknownIds} />
             {activeView.render({
               rows,

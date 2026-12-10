@@ -1,5 +1,6 @@
 import { Check, ShieldCheck, SlidersHorizontal, Wrench, type LucideIcon } from 'lucide-react'
-import { GENERATE_OUTPUT_LABELS, GENERATE_OUTPUTS, GENERATE_PLATFORMS, type GenerateOutput } from '../../logic/generate/platforms'
+import { GENERATE_OUTPUT_LABELS, GENERATE_OUTPUTS, type GenerateOutput } from '../../logic/generate/platforms'
+import { platformGroups } from '../../logic/platformGroups'
 import { isOutputSupported, isOutputSupportedOn } from '../../logic/generate/registry'
 import { cn } from '@/lib/utils'
 
@@ -76,7 +77,7 @@ export function OutputsStep({ chosen, onToggle }: { chosen: readonly GenerateOut
                 Imports into <span className="font-semibold text-foreground">{importsInto}</span>
               </span>
               <span className="mt-auto flex flex-wrap gap-2">
-                {GENERATE_PLATFORMS.map((platform) =>
+                {platformGroups().map((platform) =>
                   isOutputSupportedOn(output, platform.id) ? (
                     <span key={platform.id} className={cn(PILL_BASE, 'bg-success text-success-foreground')}>
                       {platform.label}

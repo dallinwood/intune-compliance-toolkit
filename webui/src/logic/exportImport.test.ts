@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { Odv, Rule } from '../types/library'
 import type { RuleRow } from '../types/rule-row'
 import {
@@ -12,7 +12,8 @@ import {
 import { ODV_VARIABLE_ALLOWLIST } from './odv'
 import { createSelectionEntry, refKey, type RuleRef, type SelectionEntry, type SelectionMap } from './selectionEntry'
 import type { SupportingCheckChoices } from './supportingChecks'
-import { macosCheck, numberOdv as numberOdvFixture } from './testRuleFixtures'
+import { installCommittedPlatformGroups } from './testPlatformFixtures'
+import { MACOS_WITHOUT_VERSION, macosCheck, numberOdv as numberOdvFixture } from './testRuleFixtures'
 
 const REF_A: RuleRef = { id: 'mscp.os_gatekeeper_enable', path: 'mscp/rules/os_gatekeeper_enable.json' }
 const REF_B: RuleRef = { id: 'mscp.os_firewall_enable', path: 'mscp/rules/os_firewall_enable.json' }
@@ -298,6 +299,8 @@ describe('sanitizeImportedSelections', () => {
     path: 'mscp/rules/os_policy_banner_ssh_configure.json',
   }
 
+  beforeEach(installCommittedPlatformGroups)
+
   function rowFor(ref: RuleRef): RuleRow {
     return { ref } as RuleRow
   }
@@ -305,6 +308,7 @@ describe('sanitizeImportedSelections', () => {
   function ruleWith(id: string, odvs: Odv[], checkShell: string): Rule {
     return {
       id,
+      applicability: MACOS_WITHOUT_VERSION,
       odvs,
       check: macosCheck({ shell: checkShell, result: null, additional_info: null }),
     } as unknown as Rule

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import {
   DEFAULT_WIZARD_CHOICES,
   chooseMode,
@@ -13,6 +13,9 @@ import {
   type NormalizeContext,
   type WizardChoices,
 } from './wizardState'
+import { installCommittedPlatformGroups } from '../testPlatformFixtures'
+
+beforeEach(installCommittedPlatformGroups)
 
 function context(overrides: Partial<NormalizeContext> = {}): NormalizeContext {
   return {

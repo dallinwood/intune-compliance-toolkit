@@ -1,6 +1,7 @@
 import type { Architecture, CheckItem, CheckResult, Rule, RuleCheck } from '../types/library'
 import { versionsForTarget } from './applicability'
 import type { IntuneDataType } from './operatorMap'
+import { groupMatchesVersionKey, groupOfApplicability, groupTargets, scriptLanguagesOf } from './platformGroups'
 import {
   canonicalOdvValue,
   effectiveOdvValue,
@@ -65,20 +66,44 @@ export function isNoVersionProblem(problem: string): boolean {
 // No macOS release has major version 0, so a newer branch above it runs on every version.
 const OLDER_THAN_EVERY_MACOS_MAJOR = '0'
 
-// The one target the generator writes scripts for; applicability entries for
-// any other target are ignored here.
-export const GENERATED_TARGET = 'macOS'
+export interface GeneratedCheckChoice {
+  target: string
+  item: CheckItem
+}
 
-// The shell languages the generator can write a script in for GENERATED_TARGET.
-export const GENERATED_LANGUAGES: ReadonlySet<string> = new Set(['bash', 'zsh'])
+// The only check item a generator reads: the first, in list order, under one
+// of the targets of the platform group the rule is on, whose language that
+// group scripts in. Items for other targets, in other languages, and
+// instructions (plain-English guidance, never a script) are shown in the
+// details but never scripted.
+export function generatedCheckChoice(rule: Pick<Rule, 'check' | 'applicability'>): GeneratedCheckChoice | null {
+  const group = groupOfApplicability(rule.applicability)
+  if (group === null) return null
+  const languages = scriptLanguagesOf(group)
+  for (const target of groupTargets(group)) {
+    const item = (rule.check?.[target] ?? []).find((candidate) => languages.has(candidate.language))
+    if (item !== undefined) return { target, item }
+  }
+  return null
+}
 
-// The only check item the generator reads: the first, in list order, whose
-// language it supports on the generated target. Items for other targets, in
-// other languages, and instructions (plain-English guidance, never a script)
-// are shown in the details but never scripted.
-export function generatedCheckItem(rule: Pick<Rule, 'check'>): CheckItem | null {
-  const items = rule.check?.[GENERATED_TARGET] ?? []
-  return items.find((item) => GENERATED_LANGUAGES.has(item.language)) ?? null
+export function generatedCheckItem(rule: Pick<Rule, 'check' | 'applicability'>): CheckItem | null {
+  return generatedCheckChoice(rule)?.item ?? null
+}
+
+// The versions the rule lists on the platform group it is on, e.g. its macOS versions.
+function listedGroupVersions(rule: Pick<Rule, 'applicability'>): string[] {
+  const group = groupOfApplicability(rule.applicability)
+  if (group === null) return []
+  return groupTargets(group).flatMap((target) =>
+    versionsForTarget(rule.applicability, target).filter((version) => groupMatchesVersionKey(group, target, version)),
+  )
+}
+
+// Only a bare-target term (macOS) matches an entry without a version, so only
+// such a rule (an mSCP rule no release lists) can be on a group with no version.
+export function isOnPlatformWithoutVersion(rule: Pick<Rule, 'applicability'>): boolean {
+  return groupOfApplicability(rule.applicability) !== null && listedGroupVersions(rule).length === 0
 }
 
 export type RuleCheckPlanResult = RuleCheckPlan | { problem: string }
@@ -259,7 +284,7 @@ export function planRuleCheck(
 ): RuleCheckPlanResult {
   if (rule.assessment.status !== 'automated') return { problem: 'This rule is assessed manually.' }
 
-  const listedVersions = versionsForTarget(rule.applicability, GENERATED_TARGET).sort(byMajorAscending)
+  const listedVersions = listedGroupVersions(rule).sort(byMajorAscending)
   if (listedVersions.length === 0 && !options.assumeAllVersions) {
     return { problem: hasRunnableDefaultCheck(rule) ? NO_MACOS_VERSION_PROBLEM : NO_DEFAULT_CHECK_PROBLEM }
   }

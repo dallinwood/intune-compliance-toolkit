@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { Applicability } from '../../types/library'
 import type { RuleRow } from '../../types/rule-row'
-import { NO_TARGET_KEY } from '../applicability'
+import { NO_TARGET_KEY, targetKeysOf } from '../applicability'
 import type { MappedRule } from '../mappingIndex'
 import {
   SELECTED_RULES_GROUP,
@@ -14,6 +15,11 @@ import {
   type ScopeInput,
   type ScopedRule,
 } from './scope'
+import { installCommittedPlatformGroups } from '../testPlatformFixtures'
+import { applicabilityOfVersions } from '../testRuleFixtures'
+
+// Several describe blocks resolve a scope while collecting, before any beforeEach runs.
+installCommittedPlatformGroups()
 
 type ByRule = Map<string, MappedRule[]>
 
@@ -47,18 +53,27 @@ interface RowOptions {
   targetKeys?: string[]
 }
 
+const APPLICABILITY_BY_SOURCE: Record<string, Applicability> = {
+  mscp: applicabilityOfVersions({ 'macOS 27.0': [] }),
+  lockdown_cis_windows11: applicabilityOfVersions({ 'Windows 11': [] }),
+  cac_cis_rhel9: applicabilityOfVersions({ 'Linux RHEL-9': [] }),
+}
+const NO_TARGET: Applicability = [{ target: null, version: null, benchmarks: [] }]
+
 function row(ruleId: string, options: RowOptions): RuleRow {
+  const sourceName = ruleId.slice(0, ruleId.indexOf('.'))
+  const applicability = APPLICABILITY_BY_SOURCE[sourceName] ?? NO_TARGET
   return {
     ref: { id: ruleId, path: `${ruleId}.json` },
     title: ruleId,
-    targetKeys: options.targetKeys ?? [],
+    targetKeys: options.targetKeys ?? targetKeysOf(applicability),
     section: 's',
     sectionPath: ['s'],
-    sourceName: ruleId.slice(0, ruleId.indexOf('.')),
+    sourceName,
     releaseTag: 'r1',
     assessment: options.status === 'automated' ? { status: 'automated', manual_reason: null } : { status: 'manual', manual_reason: 'no_check' },
     architecture: null,
-    applicability: [],
+    applicability,
     scopeKeys: [],
     benchmarks: options.benchmarks ?? [],
     tags: [],
@@ -283,7 +298,7 @@ describe('resolveScope', () => {
     expect(result.cannotGenerate).toEqual([
       {
         ruleId: 'lockdown_cis_windows11.windows_check',
-        reason: 'No generator for Compliance policies on Windows 11 yet',
+        reason: 'No generator for Compliance policies on Windows yet',
         groupKey: 'lockdown_cis_windows11|e8_ml1',
       },
     ])
@@ -293,7 +308,7 @@ describe('resolveScope', () => {
   it('names every chosen output in the cannot-generate reason', () => {
     const result = resolveScope(scopeInput({ ...frameworkFixture(), platform: 'windows', outputs: ['compliance', 'configuration', 'remediation'] }))
     expect(result.cannotGenerate[0].reason).toBe(
-      'No generator for Compliance policies, Configuration profiles or Remediation scripts on Windows 11 yet',
+      'No generator for Compliance policies, Configuration profiles or Remediation scripts on Windows yet',
     )
   })
 

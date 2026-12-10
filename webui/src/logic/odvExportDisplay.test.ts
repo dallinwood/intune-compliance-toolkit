@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { Rule } from '../types/library'
 import { codeOdvValues, odvSubstitutionMode } from './odv'
 import { expandsOdvOnlyAsQuotedVariable, shellWithExportedOdv } from './odvExportDisplay'
 import { bashSingleQuote } from './scriptGen/bash'
 import { currentRulesDirectory } from './testCurrentRelease'
+import { installCommittedPlatformGroups } from './testPlatformFixtures'
+
+beforeEach(installCommittedPlatformGroups)
 
 const bannerRule = JSON.parse(readFileSync(new URL('os_policy_banner_ssh_configure.json', currentRulesDirectory('mscp')), 'utf8')) as Rule
 const bannerCheckShell = bannerRule.check!.macOS[0].default!.shell!

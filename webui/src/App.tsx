@@ -55,6 +55,7 @@ function App() {
       mappingsByRule={state.library.mappingsByRule}
       mappingFiles={state.library.mappingFiles}
       mappingWarnings={state.library.mappingWarnings}
+      platformWarnings={state.library.platformWarnings}
     />
   )
 }

@@ -16,7 +16,8 @@ export interface ViewContext {
   // The older release the Rules sub-tab browses instead of the current one;
   // null for the current release. filteredRows then come from its rows.
   olderRelease: OlderReleaseRows | null
-  coveredVersions: string[]
+  // By Generate platform group id.
+  coveredVersions: Record<string, string[]>
   filtersOpen: boolean
   enabledSelections: SelectionEntry[]
 }
