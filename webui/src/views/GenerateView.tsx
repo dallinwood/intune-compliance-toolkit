@@ -37,8 +37,9 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     ruleOverrides: useGenerateWizardStore((state) => state.ruleOverrides),
     includeAllVersionsRuleIds: useGenerateWizardStore((state) => state.includeAllVersionsRuleIds),
     valuesFilter: useGenerateWizardStore((state) => state.valuesFilter),
+    remediationPackaging: useGenerateWizardStore((state) => state.remediationPackaging),
   }
-  const { step, outputs, platform: storedPlatform, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, ruleOverrides, includeAllVersionsRuleIds, valuesFilter } =
+  const { step, outputs, platform: storedPlatform, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, ruleOverrides, includeAllVersionsRuleIds, valuesFilter, remediationPackaging } =
     choices
   // A restored platform the platforms file no longer lists counts as unchosen until normalize clears it.
   const platform = platformGroups().some((group) => group.id === storedPlatform) ? storedPlatform : null
@@ -195,6 +196,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
           disabledLinkedGroups={disabledLinkedGroups}
           ruleOverrides={ruleOverrides}
           includeAllVersionsRuleIds={includeAllVersionsRuleIds}
+          remediationPackaging={remediationPackaging}
           benchmarkLabels={benchmarkLabels}
           sources={sources}
           coveredVersions={coveredVersions[platform] ?? []}

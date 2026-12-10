@@ -63,6 +63,7 @@ export interface ReviewStepProps {
   disabledLinkedGroups: readonly string[]
   ruleOverrides: Readonly<Record<string, RuleOverride>>
   includeAllVersionsRuleIds: readonly string[]
+  remediationPackaging: WizardChoices['remediationPackaging']
   benchmarkLabels: ReadonlyMap<string, string>
   sources: ManifestSource[]
   coveredVersions: string[]
@@ -93,7 +94,7 @@ function SectionHeading({ children }: { children: string }) {
 const NOTHING_TO_DOWNLOAD_REASON = 'Nothing to download: every rule is unticked, still needs a value, or has a warning.'
 
 export function ReviewStep(props: ReviewStepProps) {
-  const { scope, outputs, platform, mode, benchmarks, ruleOverrides, includeAllVersionsRuleIds, benchmarkLabels, sources, coveredVersions, hasValueStep } = props
+  const { scope, outputs, platform, mode, benchmarks, ruleOverrides, includeAllVersionsRuleIds, remediationPackaging, benchmarkLabels, sources, coveredVersions, hasValueStep } = props
   const { rowsById } = useRuleMappings()
   const vocabularyIndex = useVocabularyIndex()
   const selections = useSelectionStore((store) => store.selections)
@@ -109,8 +110,8 @@ export function ReviewStep(props: ReviewStepProps) {
   const fetched = useFetchedRules(refs, true)
   const fetchedRules = useMemo(() => (fetched.status === 'ready' ? [...fetched.rulesById.values()] : null), [fetched])
   const context = useMemo(
-    () => ({ platform: platformGroup, coveredVersions, vocabularyIndex, sources, allVersionsRuleIds: new Set(includeAllVersionsRuleIds) }),
-    [platformGroup, coveredVersions, vocabularyIndex, sources, includeAllVersionsRuleIds],
+    () => ({ platform: platformGroup, coveredVersions, vocabularyIndex, sources, allVersionsRuleIds: new Set(includeAllVersionsRuleIds), remediationPackaging }),
+    [platformGroup, coveredVersions, vocabularyIndex, sources, includeAllVersionsRuleIds, remediationPackaging],
   )
 
   const plan = useMemo(() => {

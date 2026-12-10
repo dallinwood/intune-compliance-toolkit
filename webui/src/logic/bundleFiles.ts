@@ -16,7 +16,7 @@ export function serializeRulesJson(entries: IntuneRuleEntry[]): string {
   return JSON.stringify({ Rules: entries }, null, 2) + '\n'
 }
 
-function fileSafe(text: string, replacement: string): string {
+export function fileSafe(text: string, replacement: string): string {
   return text.replace(/[^A-Za-z0-9._-]/g, replacement)
 }
 
@@ -43,7 +43,7 @@ export function complianceChunkFiles(chunks: Chunk[], platform: PlatformGroup): 
 
 export const WINDOWS_COMPLIANCE_FOLDER = 'compliance'
 
-function policyDescription(chunk: Chunk): string {
+export function policyDescription(chunk: Chunk): string {
   const range = partDescription(chunk) ?? `Section ${chunk.section}: rules ${chunk.firstRuleId} to ${chunk.lastRuleId}`
   const ruleCount = chunk.rules.length === 1 ? '1 rule' : `${chunk.rules.length} rules`
   return `${range}. ${ruleCount} from ${chunk.sourceName} ${chunk.releaseTag}.`

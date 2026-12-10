@@ -66,3 +66,9 @@ export const CREATE_WORK_FOLDER_LINE =
   "$workFolder = Join-Path ([System.IO.Path]::GetTempPath()) ('intune-compliance-toolkit-' + [System.Guid]::NewGuid().ToString())"
 
 export const REMOVE_WORK_FOLDER_LINE = 'Remove-Item -LiteralPath $workFolder -Recurse -Force -ErrorAction SilentlyContinue'
+
+// Text for a single-quoted PowerShell string: a single quote is written twice
+// and anything outside printable ASCII becomes ?, since the file has no byte order mark.
+export function powershellSingleQuoted(text: string): string {
+  return `'${text.replace(/[\r\n]+/g, ' ').replace(/[^\x20-\x7e]/g, '?').replaceAll("'", "''")}'`
+}

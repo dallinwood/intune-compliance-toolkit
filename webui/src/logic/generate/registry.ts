@@ -7,7 +7,9 @@ import type { VocabularyIndex } from '../vocabulary'
 import type { BundleFile } from '../zipBundle'
 import { macosComplianceGenerator } from './macosCompliance'
 import type { GenerateOutput, GeneratePlatformId } from './platforms'
+import type { RemediationPackaging } from './remediationPackages'
 import { windowsComplianceGenerator } from './windowsCompliance'
+import { windowsRemediationGenerator } from './windowsRemediation'
 
 export interface GeneratorContext {
   platform: PlatformGroup
@@ -17,6 +19,8 @@ export interface GeneratorContext {
   sources: ManifestSource[]
   // Rules mSCP maps to no macOS version that the user chose to include for every version.
   allVersionsRuleIds: ReadonlySet<string>
+  // Whether Windows Remediations come as one package per section or per rule.
+  remediationPackaging: RemediationPackaging
 }
 
 export interface Generator {
@@ -27,7 +31,7 @@ export interface Generator {
   buildFiles(rules: GeneratableRule[], context: GeneratorContext): BundleFile[]
 }
 
-export const GENERATORS: readonly Generator[] = [macosComplianceGenerator, windowsComplianceGenerator]
+export const GENERATORS: readonly Generator[] = [macosComplianceGenerator, windowsComplianceGenerator, windowsRemediationGenerator]
 
 // A group gets a generator only for the outputs its platforms file entry lists.
 function generatorForGroup(output: GenerateOutput, group: PlatformGroup): Generator | null {

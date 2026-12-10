@@ -91,12 +91,12 @@ describe('wizard state', () => {
   })
 
   it('drops outputs that have no generator', () => {
-    const after = normalizeChoices(choices({ outputs: ['remediation', 'compliance'] }), context())
+    const after = normalizeChoices(choices({ outputs: ['configuration', 'compliance'] }), context())
     expect(after.outputs).toEqual(['compliance'])
   })
 
   it('is idempotent and keeps the same reference when nothing changes', () => {
-    const messy = choices({ outputs: ['remediation', 'compliance'], platform: 'windows', frameworks: ['gone_framework'], benchmarks: ['gone'] })
+    const messy = choices({ outputs: ['configuration', 'compliance'], platform: 'windows', frameworks: ['gone_framework'], benchmarks: ['gone'] })
     const once = normalizeChoices(messy, context())
     const twice = normalizeChoices(once, context())
     expect(twice).toBe(once)

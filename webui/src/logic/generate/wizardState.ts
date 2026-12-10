@@ -1,6 +1,7 @@
 import { platformGroups } from '../platformGroups'
 import { isOutputSupported, isPlatformSupported } from './registry'
 import type { GenerateOutput, GeneratePlatformId } from './platforms'
+import type { RemediationPackaging } from './remediationPackages'
 import type { RuleOverride } from './scope'
 
 export type WizardStep = 'outputs' | 'cover' | 'values' | 'review'
@@ -19,6 +20,7 @@ export interface WizardChoices {
   // Rules mSCP maps to no macOS version that the user chose to include for every version anyway.
   includeAllVersionsRuleIds: string[]
   valuesFilter: 'needed' | 'all' | null
+  remediationPackaging: RemediationPackaging
 }
 
 export const DEFAULT_WIZARD_CHOICES: WizardChoices = {
@@ -33,6 +35,7 @@ export const DEFAULT_WIZARD_CHOICES: WizardChoices = {
   ruleOverrides: {},
   includeAllVersionsRuleIds: [],
   valuesFilter: null,
+  remediationPackaging: 'section',
 }
 
 export interface NormalizeContext {

@@ -14,7 +14,7 @@ import type { ScopedRule, ScopeResult } from './scope'
 
 const vocabularyIndex = committedVocabularyIndex()
 const macos = committedPlatformGroup('macos')
-const context: GeneratorContext = { platform: macos, coveredVersions: ['27.0', '26.0', '15.0'], vocabularyIndex, sources: [], allVersionsRuleIds: new Set() }
+const context: GeneratorContext = { platform: macos, coveredVersions: ['27.0', '26.0', '15.0'], vocabularyIndex, sources: [], allVersionsRuleIds: new Set(), remediationPackaging: 'section' }
 
 beforeEach(installCommittedPlatformGroups)
 

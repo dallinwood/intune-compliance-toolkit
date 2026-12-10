@@ -6,6 +6,7 @@ import { committedPlatformGroup, committedPlatformGroups, installCommittedPlatfo
 import { applicabilityOfVersions } from '../testRuleFixtures'
 import { macosComplianceGenerator } from './macosCompliance'
 import { windowsComplianceGenerator } from './windowsCompliance'
+import { windowsRemediationGenerator } from './windowsRemediation'
 import { generatorFor, isOutputSupported, isOutputSupportedOn, isPlatformSupported } from './registry'
 
 function row(overrides: { applicability: Applicability; status: string; checkTypes: string[] }): RuleRow {
@@ -25,18 +26,22 @@ describe('generator registry', () => {
     expect(generatorFor('compliance', 'macos')).toBe(macosComplianceGenerator)
     expect(generatorFor('compliance', 'windows')).toBe(windowsComplianceGenerator)
     expect(generatorFor('remediation', 'macos')).toBeNull()
-    expect(generatorFor('remediation', 'windows')).toBeNull()
+    expect(generatorFor('remediation', 'windows')).toBe(windowsRemediationGenerator)
     expect(generatorFor('configuration', 'macos')).toBeNull()
     expect(generatorFor('configuration', 'windows')).toBeNull()
   })
 
   it('derives support', () => {
     expect(isOutputSupported('compliance')).toBe(true)
-    expect(isOutputSupported('remediation')).toBe(false)
+    expect(isOutputSupported('remediation')).toBe(true)
+    expect(isOutputSupported('configuration')).toBe(false)
+    expect(isOutputSupportedOn('remediation', 'macos')).toBe(false)
+    expect(isOutputSupportedOn('remediation', 'windows')).toBe(true)
     expect(isOutputSupportedOn('compliance', 'macos')).toBe(true)
     expect(isOutputSupportedOn('compliance', 'windows')).toBe(true)
     expect(isPlatformSupported('windows', ['compliance'])).toBe(true)
-    expect(isPlatformSupported('windows', ['remediation'])).toBe(false)
+    expect(isPlatformSupported('windows', ['remediation'])).toBe(true)
+    expect(isPlatformSupported('macos', ['remediation'])).toBe(false)
     expect(isPlatformSupported('macos', ['compliance'])).toBe(true)
     expect(isPlatformSupported('macos', [])).toBe(false)
   })
