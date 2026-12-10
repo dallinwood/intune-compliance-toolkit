@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Generate platforms (v1)",
+  "description": "Hand-edited groups of rule applicability terms that the Generate step offers as platforms. Never written by the importer.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "platforms"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "platforms": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/platform" }
+    }
+  },
+  "$defs": {
+    "nonEmptyText": {
+      "type": "string",
+      "pattern": "^[^\\n]+(?![\\s\\S])"
+    },
+    "scriptList": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/nonEmptyText" }
+    },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "terms", "intune_platform", "outputs", "system_context_markers"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9_]+(?![\\s\\S])" },
+        "label": { "$ref": "#/$defs/nonEmptyText" },
+        "terms": {
+          "description": "A version key as the web UI writes it (\"Windows 11\"), or a bare target (\"macOS\") matching every version of it.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/nonEmptyText" }
+        },
+        "intune_platform": { "enum": ["macos", "windows"] },
+        "outputs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "compliance": { "$ref": "#/$defs/scriptList" },
+            "configuration": { "$ref": "#/$defs/scriptList" },
+            "remediation": { "$ref": "#/$defs/scriptList" }
+          }
+        },
+        "system_context_markers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/nonEmptyText" }
+        }
+      }
+    }
+  }
+}

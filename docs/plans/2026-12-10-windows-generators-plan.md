@@ -173,3 +173,4 @@
 ## Progress log
 
 - 2026-12-10: Design approved and committed (`56028e95b docs: design Windows generators and configurable platform groups`); this plan written.
+- 2026-12-10: Task 1 done: added the hand-edited `baselines/_platforms.json`, its schema and validator checks (`feat: describe Generate platforms in a hand-edited platforms file`).

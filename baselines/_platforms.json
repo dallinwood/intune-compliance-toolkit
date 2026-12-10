@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "platforms": [
+    {
+      "id": "macos",
+      "label": "macOS",
+      "terms": ["macOS"],
+      "intune_platform": "macos",
+      "outputs": { "compliance": ["bash", "zsh"] },
+      "system_context_markers": []
+    },
+    {
+      "id": "windows",
+      "label": "Windows",
+      "terms": ["Windows 11", "Windows 10"],
+      "intune_platform": "windows",
+      "outputs": { "compliance": ["powershell"], "remediation": ["powershell"] },
+      "system_context_markers": ["HKCU:", "HKEY_CURRENT_USER"]
+    }
+  ]
+}

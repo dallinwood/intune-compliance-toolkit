@@ -5,7 +5,13 @@ from pathlib import Path
 import pytest
 
 from tools.script_types import check_types, remediation_types
-from tools.validate_library import applicability_errors, duplicate_term_errors, schema_errors, validate_library
+from tools.validate_library import (
+    applicability_errors,
+    duplicate_term_errors,
+    platform_consistency_errors,
+    schema_errors,
+    validate_library,
+)
 
 BACKSLASH = chr(92)
 
@@ -1318,3 +1324,52 @@ def test_display_languages_reject_shell_file(language):
 def test_display_languages_reject_a_registry_body(language):
     rule = display_language_rule(language, registry=[registry_setting()])
     assert schema_errors(rule) != []
+
+
+COMMITTED_PLATFORMS = REPOSITORY_ROOT / "baselines" / "_platforms.json"
+
+
+def make_platform(platform_id: str, terms: list[str], **overrides) -> dict:
+    platform = {
+        "id": platform_id,
+        "label": platform_id.title(),
+        "terms": terms,
+        "intune_platform": "windows",
+        "outputs": {"compliance": ["powershell"]},
+        "system_context_markers": [],
+    }
+    platform.update(overrides)
+    return platform
+
+
+def make_platforms_file(*platforms: dict) -> dict:
+    return {"schema_version": 1, "platforms": list(platforms)}
+
+
+def test_committed_platforms_file_is_valid():
+    platforms_file = json.loads(COMMITTED_PLATFORMS.read_text(encoding="utf-8"))
+    assert schema_errors(platforms_file, "platforms") == []
+    assert platform_consistency_errors(platforms_file) == []
+
+
+def test_platforms_schema_rejects_unknown_output():
+    platform = make_platform("windows", ["Windows 11"], outputs={"profiles": ["json"]})
+    assert schema_errors(make_platforms_file(platform), "platforms")
+
+
+def test_platform_consistency_reports_duplicate_ids():
+    platforms_file = make_platforms_file(
+        make_platform("windows", ["Windows 11"]), make_platform("windows", ["Windows 10"])
+    )
+    errors = platform_consistency_errors(platforms_file)
+    assert len(errors) == 1
+    assert "'windows'" in errors[0]
+
+
+def test_platform_consistency_reports_a_term_in_two_groups():
+    platforms_file = make_platforms_file(
+        make_platform("windows", ["Windows 11"]), make_platform("win", ["Windows 11"])
+    )
+    errors = platform_consistency_errors(platforms_file)
+    assert len(errors) == 1
+    assert "term 'Windows 11' is listed under both 'windows' and 'win'" in errors[0]

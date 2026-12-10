@@ -1,5 +1,5 @@
 """Validate the normalized rule library under baselines/ against the schemas,
-plus the hand-edited display-name vocabulary when one is present."""
+plus the hand-edited display-name vocabulary and platforms file when present."""
 
 import datetime
 import functools
@@ -18,6 +18,7 @@ from tools.odv_placeholders import placeholder_errors
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BASELINES_DIR = REPOSITORY_ROOT / "baselines"
 VOCABULARY_FILE_NAME = "_vocabulary.json"
+PLATFORMS_FILE_NAME = "_platforms.json"
 
 
 def load_schema(name: str) -> dict:
@@ -180,9 +181,38 @@ def _validate_vocabulary(baselines_dir: Path, errors: list[str]) -> None:
         errors.extend(f"{vocabulary_path}: {problem}" for problem in duplicate_term_errors(vocabulary_file))
 
 
+def platform_consistency_errors(platforms_file: dict) -> list[str]:
+    errors: list[str] = []
+    seen_ids: set[str] = set()
+    platform_id_by_term: dict[str, str] = {}
+    for platform in platforms_file["platforms"]:
+        platform_id = platform["id"]
+        if platform_id in seen_ids:
+            errors.append(f"platform id {platform_id!r} is listed more than once")
+        seen_ids.add(platform_id)
+        for term in platform["terms"]:
+            if term in platform_id_by_term and platform_id_by_term[term] != platform_id:
+                errors.append(
+                    f"term {term!r} is listed under both {platform_id_by_term[term]!r} and {platform_id!r}"
+                )
+            else:
+                platform_id_by_term[term] = platform_id
+    return errors
+
+
+def _validate_platforms(baselines_dir: Path, errors: list[str]) -> None:
+    platforms_path = baselines_dir / PLATFORMS_FILE_NAME
+    if not platforms_path.exists():
+        return
+    platforms_file = _validate_document(platforms_path, "platforms", errors)
+    if platforms_file is not None:
+        errors.extend(f"{platforms_path}: {problem}" for problem in platform_consistency_errors(platforms_file))
+
+
 def validate_library(baselines_dir: Path) -> list[str]:
     errors: list[str] = []
     _validate_vocabulary(baselines_dir, errors)
+    _validate_platforms(baselines_dir, errors)
     manifest = _validate_document(baselines_dir / "_manifest.json", "manifest", errors)
     if manifest is None:
         return errors
