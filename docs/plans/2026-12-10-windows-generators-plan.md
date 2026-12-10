@@ -170,6 +170,23 @@
 - [ ] **Step 2:** Implement -> e2e pass (`bun run test:e2e -- generate-wizard`), screenshots at 375px and 1280px of Outputs step with remediation ticked and the review side panel, read them.
 - [ ] **Step 3:** Commit `feat: choose remediation packaging and show the package count in Generate`.
 
+### Task 8: Rule details pane on the review step (user request, 2026-12-10)
+
+**Files:**
+- Create: `components/generateWizard/ReviewRuleSheet.tsx`
+- Modify: `components/generateWizard/ReviewStep.tsx` (and the rule row component it renders)
+- Test: `e2e/generate-wizard.spec.ts`
+
+**Interfaces:**
+- On every review rule row the title becomes a button (keyboard focusable, same text styling plus underline on hover) that opens a right-side sheet, built like `CoverageSummarySheet`.
+- Sheet content, top to bottom: the rule title and upstream id; a "Review notes" block listing the same notes and warnings the row's note popover shows (with the same icons and any action link), plus which outputs the rule goes into (C / R markers) or why it is not in the download; then the existing `RuleDetailPanel` (`nested`) so check and fix scripts, values and references come from the existing view. No new rule renderer.
+- Ruling: reuse `RuleDetailPanel` rather than a review-only view, so the pane never drifts from the Frameworks tab, and the review-specific part is only the notes block.
+- Closing: Escape, the close button, or clicking outside; focus returns to the title button. Opening another rule's title replaces the sheet content.
+
+- [ ] **Step 1:** e2e `pressing a review rule title opens its details pane` (macOS mSCP run: click a title, sheet shows the title, the "Review notes" heading and the check script section; Escape closes and focus returns) and `a HKCU warning rule's pane shows the SYSTEM warning` (Windows CIS run, exact warning copy visible in the sheet).
+- [ ] **Step 2:** Implement -> e2e pass; screenshots at ~375px and ~1280px, read them.
+- [ ] **Step 3:** Commit `feat: open a rule details pane from the Generate review step`.
+
 ## Progress log
 
 - 2026-12-10: Design approved and committed (`56028e95b docs: design Windows generators and configurable platform groups`); this plan written.
