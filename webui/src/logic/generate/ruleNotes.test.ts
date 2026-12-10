@@ -84,9 +84,15 @@ describe('matchesRuleFilter', () => {
 
 describe('notInDownloadReasons', () => {
   it('lists only the reasons present, with their counts', () => {
-    expect(notInDownloadReasons({ needsValue: 30, noMacosVersion: 2, cannotGenerate: 2, couldNotLoad: 0 })).toBe(
+    expect(notInDownloadReasons({ needsValue: 30, noMacosVersion: 2, runAsSystem: 0, cannotGenerate: 2, couldNotLoad: 0 })).toBe(
       "30 still need a value · 2 have no macOS version listed · 2 can't be generated",
     )
-    expect(notInDownloadReasons({ needsValue: 1, noMacosVersion: 0, cannotGenerate: 0, couldNotLoad: 1 })).toBe('1 still needs a value · 1 could not be loaded')
+    expect(notInDownloadReasons({ needsValue: 0, noMacosVersion: 0, runAsSystem: 13, cannotGenerate: 0, couldNotLoad: 0 })).toBe(
+      "13 run as SYSTEM and can't read the signed-in user's settings",
+    )
+    expect(notInDownloadReasons({ needsValue: 0, noMacosVersion: 0, runAsSystem: 1, cannotGenerate: 0, couldNotLoad: 0 })).toBe(
+      "1 runs as SYSTEM and can't read the signed-in user's settings",
+    )
+    expect(notInDownloadReasons({ needsValue: 1, noMacosVersion: 0, runAsSystem: 0, cannotGenerate: 0, couldNotLoad: 1 })).toBe('1 still needs a value · 1 could not be loaded')
   })
 })

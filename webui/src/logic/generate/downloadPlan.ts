@@ -7,6 +7,7 @@ import { sharedReportFiles } from '../bundleFiles'
 import { compareText } from '../catalogIndex'
 import type { GeneratableRule, ManualAttestationEntry } from '../chunking'
 import { isNoVersionProblem } from '../checkPlan'
+import { SYSTEM_USER_SETTINGS_REASON } from '../powershellPlan'
 import { displayWithOdvs } from '../odv'
 import { upstreamRuleId } from '../ruleDisplay'
 import { createSelectionEntry, type SelectionMap } from '../selectionEntry'
@@ -33,8 +34,16 @@ export interface DownloadPlanRuleNote {
 }
 
 export interface CannotGenerateNote extends DownloadPlanRuleNote {
-  // True when the only obstacle is that mSCP lists no macOS version, so the user may include it for all versions.
-  canIncludeAllVersions: boolean
+  // What the user may do to include it anyway: when the only obstacle is that mSCP lists no macOS version, include it
+  // for all versions; when it runs as SYSTEM on the signed-in user's settings, include it as is. Null when nothing helps.
+  includeChoice: IncludeChoice | null
+}
+
+export type IncludeChoice = 'all-versions' | 'user-settings'
+
+function includeChoiceFor(reason: string): IncludeChoice | null {
+  if (isNoVersionProblem(reason)) return 'all-versions'
+  return reason === SYSTEM_USER_SETTINGS_REASON ? 'user-settings' : null
 }
 
 export interface DownloadPlanOutput {
@@ -50,6 +59,8 @@ export interface DownloadPlan {
   manual: ManualAttestationEntry[]
   // Generated rules that run their default check on every macOS version because the user included them.
   includedForAllVersions: { id: string; title: string }[]
+  // Generated Windows rules on the signed-in user's settings, which the user included although they run as SYSTEM.
+  includedAsSystem: { id: string; title: string }[]
   supportingChecksMarkdown: string | null
   // Distinct rules that at least one output generates.
   ruleCount: number
@@ -110,7 +121,7 @@ export function planDownload(input: DownloadPlanInput): DownloadPlan {
         generatableByRuleId.set(scopedRule.ruleId, classification.rule)
       } else if (classification.kind === 'manual') {
         const { id, title, reason } = classification.entry
-        outputPlan.cannotGenerate.push({ id, title, reason, canIncludeAllVersions: isNoVersionProblem(reason) })
+        outputPlan.cannotGenerate.push({ id, title, reason, includeChoice: includeChoiceFor(reason) })
       } else {
         const { id, title, reason } = classification.entry
         needsValue.push({ id, title, reason })
@@ -139,6 +150,9 @@ export function planDownload(input: DownloadPlanInput): DownloadPlan {
     manual: manualEntries(input, generatableScopedRules),
     includedForAllVersions: [...generatableByRuleId.values()]
       .filter((rule) => rule.plan.kind === 'shell' && rule.plan.assumesAllVersions)
+      .map(({ id, title }) => ({ id, title })),
+    includedAsSystem: [...generatableByRuleId.values()]
+      .filter((rule) => rule.plan.kind === 'powershell' && rule.plan.touchesUserSettings)
       .map(({ id, title }) => ({ id, title })),
     supportingChecksMarkdown:
       includedEntries.length === 0 ? null : buildSupportingChecksMarkdown(includedEntries, excludedEntries, upstreamRuleId),

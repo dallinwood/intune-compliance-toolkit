@@ -6,6 +6,7 @@ import type { CustomChangeStatus } from './customChangeNotice'
 import type { HistoryIndex } from './historyIndex'
 import type { SkippedOverlay } from './overlays'
 import { CHANGE_KINDS, type ChangeKind } from './ruleChanges'
+import { SYSTEM_USER_SETTINGS_NOTE, SYSTEM_USER_SETTINGS_REASON } from './powershellPlan'
 import { upstreamRuleId } from './ruleDisplay'
 
 export type CheckSeverity = 'error' | 'warning' | 'info'
@@ -15,6 +16,8 @@ export const GENERATE_CHECK_IDS = [
   'cannot-generate',
   'no-macos-version',
   'included-for-all-versions',
+  'runs-as-system',
+  'included-as-system',
   'custom-changes-not-applied',
   'custom-changes-outdated',
   'custom-changes-older-release',
@@ -54,6 +57,10 @@ export interface GenerateCheckInput {
   noMacosVersion: readonly { id: string; title: string }[]
   // Rules mSCP maps to no macOS version that the user included for every version.
   includedForAllVersions: readonly { id: string; title: string }[]
+  // Windows rules on the signed-in user's settings, left out of the download because everything runs as SYSTEM.
+  leftOutAsSystem: readonly { id: string; title: string }[]
+  // The same rules when the user included them anyway.
+  includedAsSystem: readonly { id: string; title: string }[]
   skippedCustomChanges: readonly { ruleId: string; title: string; skipped: readonly SkippedOverlay[] }[]
   customChanges: readonly { ruleId: string; title: string; result: CustomChangeResult }[]
   newestReleaseChanges: readonly { ruleId: string; title: string; change: NewestReleaseChange }[]
@@ -65,6 +72,8 @@ const SEVERITY_BY_CHECK_ID: Record<GenerateCheckId, CheckSeverity> = {
   'cannot-generate': 'warning',
   'no-macos-version': 'warning',
   'included-for-all-versions': 'warning',
+  'runs-as-system': 'warning',
+  'included-as-system': 'warning',
   'custom-changes-not-applied': 'warning',
   'custom-changes-outdated': 'warning',
   'custom-changes-older-release': 'info',
@@ -80,6 +89,8 @@ const STATIC_MESSAGES: Record<Exclude<GenerateCheckId, 'history-unavailable'>, s
   'cannot-generate': "Can't be generated, so it is left out of the download.",
   'no-macos-version': "mSCP doesn't list which macOS versions this rule applies to, so it's left out of the download.",
   'included-for-all-versions': 'Included for all macOS versions. It may not behave correctly on every version.',
+  'runs-as-system': SYSTEM_USER_SETTINGS_REASON,
+  'included-as-system': SYSTEM_USER_SETTINGS_NOTE,
   'custom-changes-not-applied':
     'Custom changes could not be applied to these rules; they are shown and generated as imported.',
   'custom-changes-outdated':
@@ -140,6 +151,8 @@ export function buildGenerateChecks(input: GenerateCheckInput): GenerateCheck[] 
     'cannot-generate': input.cannotGenerate.map(({ id, title, reason }) => ({ ruleId: id, title, detail: reason })),
     'no-macos-version': input.noMacosVersion.map(({ id, title }) => ({ ruleId: id, title, detail: null })),
     'included-for-all-versions': input.includedForAllVersions.map(({ id, title }) => ({ ruleId: id, title, detail: null })),
+    'runs-as-system': input.leftOutAsSystem.map(({ id, title }) => ({ ruleId: id, title, detail: null })),
+    'included-as-system': input.includedAsSystem.map(({ id, title }) => ({ ruleId: id, title, detail: null })),
     'custom-changes-not-applied': input.skippedCustomChanges.flatMap(({ ruleId, title, skipped }) =>
       skipped.map(({ overlayId, message }) => ({ ruleId, title, detail: `${overlayId}: ${message}` })),
     ),

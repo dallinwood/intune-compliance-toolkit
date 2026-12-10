@@ -5,6 +5,7 @@ import {
   choosePlatform,
   normalizeChoices,
   setIncludeAllVersions,
+  setIncludeUserSettings,
   setRuleOverride,
   stepStates,
   toggleBenchmark,
@@ -61,6 +62,14 @@ describe('wizard state', () => {
     expect(normalizeChoices(before, context()).includeAllVersionsRuleIds).toEqual(['mscp.a'])
 
     const withoutOutput = choices({ outputs: [], platform: 'macos', includeAllVersionsRuleIds: ['mscp.gone'] })
+    expect(normalizeChoices(withoutOutput, context({ scopeRuleIds: new Set() }))).toBe(withoutOutput)
+  })
+
+  it('prunes user-setting rules included anyway that left the scope, but not while no output is chosen', () => {
+    const before = choices({ outputs: ['compliance'], platform: 'windows', includeUserSettingRuleIds: ['lockdown.a', 'lockdown.gone'] })
+    expect(normalizeChoices(before, context({ scopeRuleIds: new Set(['lockdown.a']) })).includeUserSettingRuleIds).toEqual(['lockdown.a'])
+
+    const withoutOutput = choices({ outputs: [], platform: 'windows', includeUserSettingRuleIds: ['lockdown.gone'] })
     expect(normalizeChoices(withoutOutput, context({ scopeRuleIds: new Set() }))).toBe(withoutOutput)
   })
 
@@ -138,6 +147,13 @@ describe('wizard state', () => {
     const included = setIncludeAllVersions(setIncludeAllVersions(choices(), 'mscp.a', true), 'mscp.a', true)
     expect(included.includeAllVersionsRuleIds).toEqual(['mscp.a'])
     expect(setIncludeAllVersions(included, 'mscp.a', false).includeAllVersionsRuleIds).toEqual([])
+  })
+
+  it('includes a user-setting rule anyway once and leaves it out again', () => {
+    expect(DEFAULT_WIZARD_CHOICES.includeUserSettingRuleIds).toEqual([])
+    const included = setIncludeUserSettings(setIncludeUserSettings(choices(), 'lockdown.a', true), 'lockdown.a', true)
+    expect(included.includeUserSettingRuleIds).toEqual(['lockdown.a'])
+    expect(setIncludeUserSettings(included, 'lockdown.a', false).includeUserSettingRuleIds).toEqual([])
   })
 
   it('setRuleOverride(null) removes the override', () => {

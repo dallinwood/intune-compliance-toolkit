@@ -1,20 +1,21 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { Rule } from '../../types/library'
+import type { CheckItem, Rule } from '../../types/library'
 import { buildBundleFiles, MANUAL_ATTESTATION_FILE } from '../bundleFiles'
 import { classifyRule, packChunks, type GeneratableRule } from '../chunking'
 import type { MappingHop } from '../indirectMappings'
 import { createSelectionEntry } from '../selectionEntry'
 import { SUPPORTING_CHECKS_FILE } from '../supportingChecksReport'
 import { committedPlatformGroup, installCommittedPlatformGroups } from '../testPlatformFixtures'
-import { MACOS_WITHOUT_VERSION, bashScriptFor, inlineRule, macosCheck, numberOdv, ruleWithOdvs } from '../testRuleFixtures'
+import { MACOS_WITHOUT_VERSION, applicabilityOfVersions, bashScriptFor, inlineRule, macosCheck, numberOdv, ruleWithOdvs } from '../testRuleFixtures'
 import { committedVocabularyIndex } from '../testVocabularyFixtures'
+import { SYSTEM_USER_SETTINGS_NOTE, SYSTEM_USER_SETTINGS_REASON } from '../powershellPlan'
 import { downloadFiles, planDownload, type DownloadPlanInput } from './downloadPlan'
 import type { GeneratorContext } from './registry'
 import type { ScopedRule, ScopeResult } from './scope'
 
 const vocabularyIndex = committedVocabularyIndex()
 const macos = committedPlatformGroup('macos')
-const context: GeneratorContext = { platform: macos, coveredVersions: ['27.0', '26.0', '15.0'], vocabularyIndex, sources: [], allVersionsRuleIds: new Set(), remediationPackaging: 'section' }
+const context: GeneratorContext = { platform: macos, coveredVersions: ['27.0', '26.0', '15.0'], vocabularyIndex, sources: [], allVersionsRuleIds: new Set(), includeUserSettingRuleIds: new Set(), remediationPackaging: 'section' }
 
 beforeEach(installCommittedPlatformGroups)
 
@@ -100,7 +101,7 @@ describe('planDownload', () => {
 
     expect(plan.byOutput[0].generatable).toEqual([])
     expect(plan.byOutput[0].cannotGenerate).toEqual([
-      { id: 'mscp.no_check', title: 'Rule no_check', reason: 'mSCP has no check for macOS 15.0.', canIncludeAllVersions: false },
+      { id: 'mscp.no_check', title: 'Rule no_check', reason: 'mSCP has no check for macOS 15.0.', includeChoice: null },
     ])
     expect(plan.needsValue).toEqual([])
   })
@@ -110,7 +111,7 @@ describe('planDownload', () => {
     const plan = planDownload(planInput([scopedRule(noVersion)], [noVersion]))
 
     expect(plan.byOutput[0].cannotGenerate).toEqual([
-      { id: 'mscp.no_version', title: 'Rule no_version', reason: 'mSCP does not map this rule to any macOS version.', canIncludeAllVersions: true },
+      { id: 'mscp.no_version', title: 'Rule no_version', reason: 'mSCP does not map this rule to any macOS version.', includeChoice: 'all-versions' },
     ])
     expect(plan.includedForAllVersions).toEqual([])
     expect(plan.ruleCount).toBe(0)
@@ -233,5 +234,54 @@ describe('planDownload', () => {
       return result.rule
     })
     expect(downloadFiles(plan, context)).toEqual(buildBundleFiles(macos, packChunks(legacyRules, vocabularyIndex, { scriptFor: bashScriptFor }), [], [], null))
+  })
+})
+
+describe('planDownload with rules that read the signed-in user settings', () => {
+  const windows = committedPlatformGroup('windows')
+  const windowsContext: GeneratorContext = { ...context, platform: windows, coveredVersions: ['11'], includeUserSettingRuleIds: new Set() }
+
+  function userSettingRule(): Rule {
+    const base = inlineRule({ upstreamId: '19.1.1', section: '19', releaseTag: '3.0.3' })
+    const check = {
+      name: null,
+      language: 'powershell',
+      default: { shell: "if ((Get-ItemProperty 'HKCU:\\Software\\Fake').Value -ne 1) { exit 1 }", result: null, additional_info: null },
+      by_version: {},
+    } as CheckItem
+    return {
+      ...base,
+      id: 'lockdown_cis_windows11.19.1.1',
+      source: { ...base.source, name: 'lockdown_cis_windows11' },
+      applicability: applicabilityOfVersions({ 'Windows 11': [] }),
+      check: { Windows: [check] },
+    }
+  }
+
+  function windowsInput(rule: Rule, includedContext: GeneratorContext): DownloadPlanInput {
+    return { ...planInput([scopedRule(rule)], [rule]), platform: 'windows', context: includedContext }
+  }
+
+  it('leaves the rule out by default and offers to include it anyway', () => {
+    const rule = userSettingRule()
+    const plan = planDownload(windowsInput(rule, windowsContext))
+
+    expect(plan.byOutput[0].generatable).toEqual([])
+    expect(plan.byOutput[0].cannotGenerate).toEqual([
+      { id: rule.id, title: rule.title, reason: SYSTEM_USER_SETTINGS_REASON, includeChoice: 'user-settings' },
+    ])
+    expect(plan.ruleCount).toBe(0)
+  })
+
+  it('generates an included rule with its rules JSON description starting with the SYSTEM note', () => {
+    const rule = userSettingRule()
+    const includedContext: GeneratorContext = { ...windowsContext, includeUserSettingRuleIds: new Set([rule.id]) }
+    const plan = planDownload(windowsInput(rule, includedContext))
+
+    expect(plan.byOutput[0].cannotGenerate).toEqual([])
+    expect(plan.byOutput[0].generatable.map((generated) => generated.id)).toEqual([rule.id])
+    const rulesJson = downloadFiles(plan, includedContext).find((file) => file.path.endsWith('-rules.json'))
+    const description = JSON.parse(rulesJson?.content as string).Rules[0].RemediationStrings[0].Description as string
+    expect(description.startsWith(SYSTEM_USER_SETTINGS_NOTE)).toBe(true)
   })
 })

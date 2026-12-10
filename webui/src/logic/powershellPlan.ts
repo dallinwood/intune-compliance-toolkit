@@ -59,6 +59,9 @@ function substitutePowerShellValues(script: string, odvValues: OdvValues): strin
   return substituteOdvs(script, valueTexts)
 }
 
+export const SYSTEM_USER_SETTINGS_REASON = "Runs as SYSTEM, so it can't check or change the signed-in user's setting."
+export const SYSTEM_USER_SETTINGS_NOTE = "Evaluated as SYSTEM: reads and changes the SYSTEM account's own user settings, not the signed-in user's."
+
 function touchesUserSettings(scripts: string[], group: PlatformGroup): boolean {
   const markers = group.systemContextMarkers.map((marker) => marker.toLowerCase())
   return scripts.some((script) => markers.some((marker) => script.toLowerCase().includes(marker)))
@@ -93,4 +96,14 @@ export function planPowerShellRule(
     odvValues,
     touchesUserSettings: touchesUserSettings(scripts, group),
   }
+}
+
+// Everything runs as SYSTEM, so a rule on the signed-in user's settings is left out unless the user chose to include it.
+export function withholdUserSettingRule(
+  plan: PowerShellRulePlanResult,
+  ruleId: string,
+  includeUserSettingRuleIds: ReadonlySet<string>,
+): PowerShellRulePlanResult {
+  if ('problem' in plan || !plan.touchesUserSettings || includeUserSettingRuleIds.has(ruleId)) return plan
+  return { problem: SYSTEM_USER_SETTINGS_REASON }
 }

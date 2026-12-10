@@ -20,6 +20,7 @@ function context(): GeneratorContext {
     vocabularyIndex,
     sources: [],
     allVersionsRuleIds: new Set(),
+    includeUserSettingRuleIds: new Set(),
     remediationPackaging: 'section',
   }
 }

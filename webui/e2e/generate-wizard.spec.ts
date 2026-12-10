@@ -21,11 +21,9 @@ test.describe('step 1', () => {
 
     const complianceCard = page.getByRole('button', { name: /Compliance policies/ })
     await expect(complianceCard).not.toHaveAttribute('aria-disabled', 'true')
-    for (const unsupportedTitle of ['Configuration profiles', 'Remediation scripts']) {
-      const card = page.getByRole('button', { name: new RegExp(unsupportedTitle) })
-      await expect(card).toHaveAttribute('aria-disabled', 'true')
-      await expect(card.getByText('Unsupported').first()).toBeVisible()
-    }
+    const configurationCard = page.getByRole('button', { name: /Configuration profiles/ })
+    await expect(configurationCard).toHaveAttribute('aria-disabled', 'true')
+    await expect(configurationCard.getByText('Unsupported').first()).toBeVisible()
 
     const continueButton = page.getByRole('button', { name: 'Continue' })
     await expect(continueButton).toBeDisabled()
@@ -389,6 +387,28 @@ async function reviewMscpOnMacos(page: Page) {
   await continueToReview(page)
 }
 
+// This rule reads HKCU, which SYSTEM cannot see for the signed-in user, so it is only generated when included anyway.
+const USER_SETTING_UPSTREAM_ID = '19.5.1.1'
+const USER_SETTING_RULE_ID = `lockdown_cis_windows11.${USER_SETTING_UPSTREAM_ID}`
+const RUNS_AS_SYSTEM_REASON = "Runs as SYSTEM, so it can't check or change the signed-in user's setting."
+const EVALUATED_AS_SYSTEM_NOTE = "Evaluated as SYSTEM: reads and changes the SYSTEM account's own user settings, not the signed-in user's."
+
+async function reviewCisWindows11(page: Page) {
+  await openCoverStep(page)
+  await page.getByRole('button', { name: 'Windows', exact: true }).click()
+  await chooseFramework(page, /CIS Windows 11/)
+  await waitForRulesToLoad(page)
+  await continueToReview(page)
+}
+
+async function userSettingRuleRow(page: Page) {
+  const row = page.locator(`[data-testid="review-rule"][data-rule-id="${USER_SETTING_RULE_ID}"]`)
+  for (const toggle of await page.locator('button[aria-expanded="false"][aria-controls]').all()) await toggle.click()
+  for (const showAll of await page.getByRole('button', { name: /^Show all/ }).all()) await showAll.click()
+  await expect(row).toBeVisible()
+  return row
+}
+
 // Closes any open popover and moves the pointer off first, so the click opens rather than toggles it.
 async function openNotePopover(page: Page, row: Locator) {
   if (await page.getByTestId('rule-note-popover').isVisible()) await page.keyboard.press('Escape')
@@ -709,6 +729,42 @@ test.describe('step 4', () => {
     await page.keyboard.press('Escape')
     await expect(popover).toHaveCount(0)
     await checkbox.click()
+    await expect(checkbox).not.toBeChecked()
+    await expect(reviewTotal(page)).toHaveText(String(totalBefore))
+  })
+
+  test('HKCU rule shows a warning and Include anyway adds it', async ({ page }) => {
+    await reviewCisWindows11(page)
+    const totalBefore = await settledReviewTotal(page)
+    await page.getByRole('radiogroup', { name: 'Which rules to show' }).getByRole('radio', { name: 'With warnings' }).click()
+    const row = await userSettingRuleRow(page)
+    const checkbox = row.getByRole('checkbox', { name: `Include ${USER_SETTING_UPSTREAM_ID}` })
+    const popover = page.getByTestId('rule-note-popover')
+
+    await expect(row.getByTestId('left-out-reason')).toHaveText(`Left out: ${RUNS_AS_SYSTEM_REASON}`)
+    await expect(checkbox).not.toBeChecked()
+    await openNotePopover(page, row)
+    await expect(popover).toContainText(RUNS_AS_SYSTEM_REASON)
+    await expect(popover).not.toContainText("can't be generated")
+    await popover.getByRole('checkbox', { name: 'Include anyway' }).click()
+
+    await expect(checkbox).toBeChecked()
+    await expect(reviewTotal(page)).toHaveText(String(totalBefore + 1))
+    await expect(row.getByTestId('left-out-reason')).toHaveCount(0)
+    await openNotePopover(page, row)
+    await expect(popover).toContainText(EVALUATED_AS_SYSTEM_NOTE)
+
+    const downloadEvent = page.waitForEvent('download')
+    await downloadButton(page).click()
+    const files = unzipSync(new Uint8Array(await readFile(await (await downloadEvent).path())))
+    const rulesJsonText = Object.entries(files)
+      .filter(([fileName]) => fileName.endsWith('-rules.json'))
+      .map(([, bytes]) => new TextDecoder().decode(bytes))
+      .join('\n')
+    expect(rulesJsonText).toContain(EVALUATED_AS_SYSTEM_NOTE)
+
+    await openNotePopover(page, row)
+    await popover.getByRole('button', { name: 'Leave out again' }).click()
     await expect(checkbox).not.toBeChecked()
     await expect(reviewTotal(page)).toHaveText(String(totalBefore))
   })

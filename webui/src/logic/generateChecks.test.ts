@@ -15,6 +15,8 @@ const EMPTY_INPUT: GenerateCheckInput = {
   cannotGenerate: [],
   noMacosVersion: [],
   includedForAllVersions: [],
+  leftOutAsSystem: [],
+  includedAsSystem: [],
   skippedCustomChanges: [],
   customChanges: [],
   newestReleaseChanges: [],
@@ -98,6 +100,29 @@ describe('buildGenerateChecks', () => {
         severity: 'warning',
         message: 'Included for all macOS versions. It may not behave correctly on every version.',
         occurrences: [{ ruleId: 'mscp.os_firewall_log_enable', title: 'Firewall log', detail: null }],
+      },
+    ])
+  })
+
+  it('user-setting rules left out, and ones included anyway, become warnings with the SYSTEM wording', () => {
+    const checks = buildGenerateChecks(
+      inputWith({
+        leftOutAsSystem: [{ id: 'lockdown.19.1.1', title: 'Screen saver' }],
+        includedAsSystem: [{ id: 'lockdown.19.1.2', title: 'Lock screen' }],
+      }),
+    )
+    expect(checks).toEqual([
+      {
+        id: 'runs-as-system',
+        severity: 'warning',
+        message: "Runs as SYSTEM, so it can't check or change the signed-in user's setting.",
+        occurrences: [{ ruleId: 'lockdown.19.1.1', title: 'Screen saver', detail: null }],
+      },
+      {
+        id: 'included-as-system',
+        severity: 'warning',
+        message: "Evaluated as SYSTEM: reads and changes the SYSTEM account's own user settings, not the signed-in user's.",
+        occurrences: [{ ruleId: 'lockdown.19.1.2', title: 'Lock screen', detail: null }],
       },
     ])
   })
@@ -217,6 +242,8 @@ describe('buildGenerateChecks', () => {
       cannotGenerate: [{ id: 'mscp.y', title: 'Y', reason: 'r' }],
       noMacosVersion: [{ id: 'mscp.w', title: 'W' }],
       includedForAllVersions: [{ id: 'mscp.z', title: 'Z' }],
+      leftOutAsSystem: [{ id: 'mscp.s', title: 'S' }],
+      includedAsSystem: [{ id: 'mscp.t', title: 'T' }],
       skippedCustomChanges: [{ ruleId: 'mscp.x', title: 'X', skipped: [{ overlayId: 'o', message: 'm' }] }],
       customChanges: [
         { ruleId: 'asd_ism.b.1', title: 'B', result: { kind: 'unknown', release: 'v1' } },
@@ -231,6 +258,8 @@ describe('buildGenerateChecks', () => {
       'cannot-generate',
       'no-macos-version',
       'included-for-all-versions',
+      'runs-as-system',
+      'included-as-system',
       'custom-changes-not-applied',
       'custom-changes-outdated',
       'custom-changes-older-release',

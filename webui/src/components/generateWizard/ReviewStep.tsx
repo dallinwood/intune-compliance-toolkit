@@ -43,6 +43,7 @@ import { LinkedFrameworkPanel } from './LinkedFrameworkPanel'
 import { CoverageSummarySheet } from './CoverageSummarySheet'
 import { CoveringChips } from './CoveringChips'
 import { ReviewSidePanel } from './ReviewSidePanel'
+import type { RuleIncludeChoice } from './RuleNoteIcon'
 import { ScopeGroupPanel, type ReviewRuleView } from './ScopeGroupPanel'
 import { WizardFooter } from './WizardFooter'
 
@@ -63,6 +64,7 @@ export interface ReviewStepProps {
   disabledLinkedGroups: readonly string[]
   ruleOverrides: Readonly<Record<string, RuleOverride>>
   includeAllVersionsRuleIds: readonly string[]
+  includeUserSettingRuleIds: readonly string[]
   remediationPackaging: WizardChoices['remediationPackaging']
   benchmarkLabels: ReadonlyMap<string, string>
   sources: ManifestSource[]
@@ -71,6 +73,7 @@ export interface ReviewStepProps {
   onSetStep: (step: WizardStep) => void
   onSetRuleOverride: (ruleId: string, override: RuleOverride | null) => void
   onSetIncludeAllVersions: (ruleId: string, include: boolean) => void
+  onSetIncludeUserSettings: (ruleId: string, include: boolean) => void
   onSetLinkedGroupEnabled: (groupKey: string, enabled: boolean) => void
 }
 
@@ -94,7 +97,7 @@ function SectionHeading({ children }: { children: string }) {
 const NOTHING_TO_DOWNLOAD_REASON = 'Nothing to download: every rule is unticked, still needs a value, or has a warning.'
 
 export function ReviewStep(props: ReviewStepProps) {
-  const { scope, outputs, platform, mode, benchmarks, ruleOverrides, includeAllVersionsRuleIds, remediationPackaging, benchmarkLabels, sources, coveredVersions, hasValueStep } = props
+  const { scope, outputs, platform, mode, benchmarks, ruleOverrides, includeAllVersionsRuleIds, includeUserSettingRuleIds, remediationPackaging, benchmarkLabels, sources, coveredVersions, hasValueStep } = props
   const { rowsById } = useRuleMappings()
   const vocabularyIndex = useVocabularyIndex()
   const selections = useSelectionStore((store) => store.selections)
@@ -110,8 +113,11 @@ export function ReviewStep(props: ReviewStepProps) {
   const fetched = useFetchedRules(refs, true)
   const fetchedRules = useMemo(() => (fetched.status === 'ready' ? [...fetched.rulesById.values()] : null), [fetched])
   const context = useMemo(
-    () => ({ platform: platformGroup, coveredVersions, vocabularyIndex, sources, allVersionsRuleIds: new Set(includeAllVersionsRuleIds), remediationPackaging }),
-    [platformGroup, coveredVersions, vocabularyIndex, sources, includeAllVersionsRuleIds, remediationPackaging],
+    () => ({ platform: platformGroup, coveredVersions, vocabularyIndex, sources, allVersionsRuleIds: new Set(includeAllVersionsRuleIds),
+      includeUserSettingRuleIds: new Set(includeUserSettingRuleIds),
+      remediationPackaging,
+    }),
+    [platformGroup, coveredVersions, vocabularyIndex, sources, includeAllVersionsRuleIds, includeUserSettingRuleIds, remediationPackaging],
   )
 
   const plan = useMemo(() => {
@@ -145,10 +151,11 @@ export function ReviewStep(props: ReviewStepProps) {
     return rejected
   }, [plan])
   const rejectedNotes = [...rejectedById.values()]
-  const noMacosVersion = rejectedNotes.filter((note) => note.canIncludeAllVersions)
+  const noMacosVersion = rejectedNotes.filter((note) => note.includeChoice === 'all-versions')
+  const leftOutAsSystem = rejectedNotes.filter((note) => note.includeChoice === 'user-settings')
   const cannotGenerate = [
     ...scope.cannotGenerate.map(({ ruleId, reason }) => ({ id: ruleId, title: rowsById.get(ruleId)?.title ?? ruleId, reason })),
-    ...rejectedNotes.filter((note) => !note.canIncludeAllVersions),
+    ...rejectedNotes.filter((note) => note.includeChoice === null),
   ]
 
   // Only rules listed as rows: an anchor control is never a row, so notes on it would have nowhere to show.
@@ -162,6 +169,8 @@ export function ReviewStep(props: ReviewStepProps) {
     cannotGenerate,
     noMacosVersion,
     includedForAllVersions: plan?.includedForAllVersions ?? [],
+    leftOutAsSystem,
+    includedAsSystem: plan?.includedAsSystem ?? [],
     skippedCustomChanges,
     ...releaseChecksFor(releaseChecks ?? NO_RELEASE_CHECKS, checkedRuleIds),
   })
@@ -176,10 +185,23 @@ export function ReviewStep(props: ReviewStepProps) {
 
   const needsValueIds = new Set(plan?.needsValue.map((note) => note.id) ?? [])
   const includedForAllVersionsIds = new Set(plan?.includedForAllVersions.map((rule) => rule.id) ?? [])
-  const allVersionsChoice = (ruleId: string) => ({
+  const includedAsSystemIds = new Set(plan?.includedAsSystem.map((rule) => rule.id) ?? [])
+  const allVersionsChoice = (ruleId: string): RuleIncludeChoice => ({
+    kind: 'all-versions',
     included: includeAllVersionsRuleIds.includes(ruleId),
     onSetIncluded: (include: boolean) => props.onSetIncludeAllVersions(ruleId, include),
   })
+  const userSettingsChoice = (ruleId: string): RuleIncludeChoice => ({
+    kind: 'user-settings',
+    included: includeUserSettingRuleIds.includes(ruleId),
+    onSetIncluded: (include: boolean) => props.onSetIncludeUserSettings(ruleId, include),
+  })
+  const includeChoiceOf = (ruleId: string): RuleIncludeChoice | undefined => {
+    const choice = rejectedById.get(ruleId)?.includeChoice
+    if (includedForAllVersionsIds.has(ruleId) || choice === 'all-versions') return allVersionsChoice(ruleId)
+    if (includedAsSystemIds.has(ruleId) || choice === 'user-settings') return userSettingsChoice(ruleId)
+    return undefined
+  }
   // Seeds no chosen output can generate have no scope entry; they are listed, left out, in the panel that seeds them.
   const unsupportedScopedRules: ScopedRule[] = scope.cannotGenerate.map(({ ruleId, groupKey }) => ({
     ruleId,
@@ -196,7 +218,8 @@ export function ReviewStep(props: ReviewStepProps) {
   // "Can't be generated" is kept for rules nothing can bring into the download.
   const leftOutReasonOf = (ruleId: string): string | null => {
     const rejected = rejectedById.get(ruleId)
-    if (rejected?.canIncludeAllVersions) return "Left out: mSCP doesn't list which macOS versions this rule applies to."
+    if (rejected?.includeChoice === 'all-versions') return "Left out: mSCP doesn't list which macOS versions this rule applies to."
+    if (rejected?.includeChoice === 'user-settings') return `Left out: ${rejected.reason}`
     const reason = rejected?.reason ?? unsupportedReasons.get(ruleId)
     return reason === undefined ? null : `Can't be generated: ${reason}`
   }
@@ -211,7 +234,6 @@ export function ReviewStep(props: ReviewStepProps) {
     const rule = fetchedRule?.rule
     const usableValues = rule === undefined ? {} : usableOdvValues(rule, selections[scopedRule.ruleId]?.odvValues ?? {})
     const valueText = Object.values(usableValues).map(String).join(', ')
-    const rejected = rejectedById.get(scopedRule.ruleId)
     return {
       scopedRule,
       title: displayWithOdvs(rule?.title ?? rowsById.get(scopedRule.ruleId)?.title ?? scopedRule.ruleId, usableValues),
@@ -230,8 +252,7 @@ export function ReviewStep(props: ReviewStepProps) {
       notes: notesByRule.get(scopedRule.ruleId) ?? [],
       leftOutReason: leftOutReasonOf(scopedRule.ruleId),
       notInDownload: isNotInDownload(scopedRule),
-      allVersions:
-        includedForAllVersionsIds.has(scopedRule.ruleId) || rejected?.canIncludeAllVersions === true ? allVersionsChoice(scopedRule.ruleId) : undefined,
+      includeChoice: includeChoiceOf(scopedRule.ruleId),
     }
   }
   const viewsIn = (rules: readonly ScopedRule[], groupKey: string) => rules.filter((scopedRule) => scopedRule.groupKey === groupKey).map(viewOf)
@@ -251,7 +272,7 @@ export function ReviewStep(props: ReviewStepProps) {
   useEffect(() => {
     if (plan === null || justTickedRuleIds.size === 0) return
     justTickedRuleIds.forEach((ruleId) => {
-      if (rejectedById.get(ruleId)?.canIncludeAllVersions === true) onSetIncludeAllVersions(ruleId, true)
+      if (rejectedById.get(ruleId)?.includeChoice === 'all-versions') onSetIncludeAllVersions(ruleId, true)
     })
     setJustTickedRuleIds(new Set())
   }, [plan, rejectedById, justTickedRuleIds, onSetIncludeAllVersions])
@@ -269,13 +290,15 @@ export function ReviewStep(props: ReviewStepProps) {
 
   const notInDownloadRules = [...scopedRules, ...unsupportedScopedRules].filter(isNotInDownload)
   const needsValueCount = notInDownloadRules.filter((scopedRule) => needsValueIds.has(scopedRule.ruleId)).length
-  const noMacosVersionCount = notInDownloadRules.filter((scopedRule) => rejectedById.get(scopedRule.ruleId)?.canIncludeAllVersions === true).length
+  const noMacosVersionCount = notInDownloadRules.filter((scopedRule) => rejectedById.get(scopedRule.ruleId)?.includeChoice === 'all-versions').length
+  const runAsSystemCount = notInDownloadRules.filter((scopedRule) => rejectedById.get(scopedRule.ruleId)?.includeChoice === 'user-settings').length
   const cannotGenerateCount = notInDownloadRules.filter((scopedRule) => cannotGenerateIds.has(scopedRule.ruleId)).length
   const notInDownloadText = notInDownloadReasons({
     needsValue: needsValueCount,
     noMacosVersion: noMacosVersionCount,
+    runAsSystem: runAsSystemCount,
     cannotGenerate: cannotGenerateCount,
-    couldNotLoad: notInDownloadRules.length - needsValueCount - noMacosVersionCount - cannotGenerateCount,
+    couldNotLoad: notInDownloadRules.length - needsValueCount - noMacosVersionCount - runAsSystemCount - cannotGenerateCount,
   })
   const countsTowardsTotal = (scopedRule: ScopedRule) => scopedRule.included && (plan === null || generatedIds.has(scopedRule.ruleId))
   const countedRules = scopedRules.filter(countsTowardsTotal)

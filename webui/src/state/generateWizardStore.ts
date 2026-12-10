@@ -8,6 +8,7 @@ import {
   choosePlatform,
   normalizeChoices,
   setIncludeAllVersions,
+  setIncludeUserSettings,
   setLinkedGroupEnabled,
   setRuleOverride,
   toggleBenchmark,
@@ -29,6 +30,7 @@ export interface GenerateWizardState extends WizardChoices {
   setLinkedGroupEnabled: (groupKey: string, enabled: boolean) => void
   setRuleOverride: (ruleId: string, override: RuleOverride | null) => void
   setIncludeAllVersions: (ruleId: string, include: boolean) => void
+  setIncludeUserSettings: (ruleId: string, include: boolean) => void
   setValuesFilter: (valuesFilter: WizardChoices['valuesFilter']) => void
   normalize: (context: NormalizeContext) => void
 }
@@ -47,6 +49,7 @@ export const useGenerateWizardStore = create<GenerateWizardState>()(
       setLinkedGroupEnabled: (groupKey, enabled) => set((state) => setLinkedGroupEnabled(state, groupKey, enabled)),
       setRuleOverride: (ruleId, override) => set((state) => setRuleOverride(state, ruleId, override)),
       setIncludeAllVersions: (ruleId, include) => set((state) => setIncludeAllVersions(state, ruleId, include)),
+      setIncludeUserSettings: (ruleId, include) => set((state) => setIncludeUserSettings(state, ruleId, include)),
       setValuesFilter: (valuesFilter) => set({ valuesFilter }),
       // normalizeChoices returns the same object when nothing changed, which
       // zustand treats as no update.

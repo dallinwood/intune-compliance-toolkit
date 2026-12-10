@@ -52,14 +52,16 @@ export function matchesRuleFilter(rule: { notes: readonly RuleNote[]; notInDownl
 export interface NotInDownloadCounts {
   needsValue: number
   noMacosVersion: number
+  runAsSystem: number
   cannotGenerate: number
   couldNotLoad: number
 }
 
-export function notInDownloadReasons({ needsValue, noMacosVersion, cannotGenerate, couldNotLoad }: NotInDownloadCounts): string {
+export function notInDownloadReasons({ needsValue, noMacosVersion, runAsSystem, cannotGenerate, couldNotLoad }: NotInDownloadCounts): string {
   return [
     needsValue > 0 ? `${needsValue} ${needsValue === 1 ? 'still needs' : 'still need'} a value` : null,
     noMacosVersion > 0 ? `${noMacosVersion} ${noMacosVersion === 1 ? 'has' : 'have'} no macOS version listed` : null,
+    runAsSystem > 0 ? `${runAsSystem} ${runAsSystem === 1 ? 'runs' : 'run'} as SYSTEM and can't read the signed-in user's settings` : null,
     cannotGenerate > 0 ? `${cannotGenerate} can't be generated` : null,
     couldNotLoad > 0 ? `${couldNotLoad} could not be loaded` : null,
   ]

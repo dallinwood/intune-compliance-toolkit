@@ -13,7 +13,7 @@ import type { RuleRef } from '../../logic/selectionEntry'
 import type { ValueLabel } from '../../logic/generate/valueStep'
 import type { Rule } from '../../types/library'
 import { ReviewValuePopover } from './ReviewValuePopover'
-import { RuleNoteIcon, type AllVersionsChoice } from './RuleNoteIcon'
+import { RuleNoteIcon, type RuleIncludeChoice } from './RuleNoteIcon'
 import { LABEL_KIND_CLASS } from './valueLabelStyles'
 
 const COLLAPSED_ROW_COUNT = 10
@@ -51,8 +51,9 @@ export interface ReviewRuleView {
   leftOutReason: string | null
   // Listed, but the download will not contain it: it needs a value, can't be generated, or lists no macOS version.
   notInDownload: boolean
-  // Set for a rule mSCP maps to no macOS version, whether or not the user included it for all versions.
-  allVersions?: AllVersionsChoice
+  // Set for a rule left out by default that the user may include (no macOS version, runs as SYSTEM on user settings),
+  // whether or not they did.
+  includeChoice?: RuleIncludeChoice
 }
 
 // A rule the generator rejects is never in the download, whatever its scope choice says.
@@ -103,9 +104,9 @@ function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues, highlight
   const explanation = [upstreamId, rule.relation, rule.removedByYou ? 'removed by you' : null].filter((part) => part !== null).join(' · ')
   const isBlocked = rule.leftOutReason !== null
   const isIncluded = isInDownload(rule)
-  // Ticking a rejected rule can only mean including it for all macOS versions; any other rejection cannot be undone here.
+  // Ticking a rejected rule can only mean taking its include choice; any other rejection cannot be undone here.
   const setIncluded = (checked: boolean) => {
-    if (rule.allVersions !== undefined && (isBlocked || rule.allVersions.included)) rule.allVersions.onSetIncluded(checked)
+    if (rule.includeChoice !== undefined && (isBlocked || rule.includeChoice.included)) rule.includeChoice.onSetIncluded(checked)
     else onSetIncluded(scopedRule, checked)
   }
   return (
@@ -116,7 +117,7 @@ function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues, highlight
     >
       <Checkbox
         checked={isIncluded}
-        disabled={isBlocked && rule.allVersions === undefined}
+        disabled={isBlocked && rule.includeChoice === undefined}
         onCheckedChange={setIncluded}
         aria-label={`Include ${upstreamId}`}
         aria-describedby={isBlocked ? reasonId : undefined}
@@ -175,7 +176,7 @@ function ReviewRuleRow({ rule, outputs, onSetIncluded, onChangeValues, highlight
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        {rule.notes.length > 0 && <RuleNoteIcon notes={rule.notes} onSetValues={onChangeValues} allVersions={rule.allVersions} />}
+        {rule.notes.length > 0 && <RuleNoteIcon notes={rule.notes} onSetValues={onChangeValues} includeChoice={rule.includeChoice} />}
         {!isBlocked && <OutputMarkers outputs={outputs} ruleOutputs={scopedRule.outputs} />}
       </div>
     </li>

@@ -36,16 +36,18 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     disabledLinkedGroups: useGenerateWizardStore((state) => state.disabledLinkedGroups),
     ruleOverrides: useGenerateWizardStore((state) => state.ruleOverrides),
     includeAllVersionsRuleIds: useGenerateWizardStore((state) => state.includeAllVersionsRuleIds),
+    includeUserSettingRuleIds: useGenerateWizardStore((state) => state.includeUserSettingRuleIds),
     valuesFilter: useGenerateWizardStore((state) => state.valuesFilter),
     remediationPackaging: useGenerateWizardStore((state) => state.remediationPackaging),
   }
-  const { step, outputs, platform: storedPlatform, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, ruleOverrides, includeAllVersionsRuleIds, valuesFilter, remediationPackaging } =
+  const { step, outputs, platform: storedPlatform, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, ruleOverrides, includeAllVersionsRuleIds, includeUserSettingRuleIds, valuesFilter, remediationPackaging } =
     choices
   // A restored platform the platforms file no longer lists counts as unchosen until normalize clears it.
   const platform = platformGroups().some((group) => group.id === storedPlatform) ? storedPlatform : null
   const setValuesFilter = useGenerateWizardStore((state) => state.setValuesFilter)
   const setRuleOverride = useGenerateWizardStore((state) => state.setRuleOverride)
   const setIncludeAllVersions = useGenerateWizardStore((state) => state.setIncludeAllVersions)
+  const setIncludeUserSettings = useGenerateWizardStore((state) => state.setIncludeUserSettings)
   const selections = useSelectionStore((state) => state.selections)
   const setOdvValue = useSelectionStore((state) => state.setOdvValue)
   const toggleOutput = useGenerateWizardStore((state) => state.toggleOutput)
@@ -196,6 +198,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
           disabledLinkedGroups={disabledLinkedGroups}
           ruleOverrides={ruleOverrides}
           includeAllVersionsRuleIds={includeAllVersionsRuleIds}
+          includeUserSettingRuleIds={includeUserSettingRuleIds}
           remediationPackaging={remediationPackaging}
           benchmarkLabels={benchmarkLabels}
           sources={sources}
@@ -204,6 +207,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
           onSetStep={setStep}
           onSetRuleOverride={setRuleOverride}
           onSetIncludeAllVersions={setIncludeAllVersions}
+          onSetIncludeUserSettings={setIncludeUserSettings}
           onSetLinkedGroupEnabled={setLinkedGroupEnabled}
         />
       </div>

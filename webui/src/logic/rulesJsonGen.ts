@@ -1,6 +1,7 @@
 import type { Rule } from '../types/library'
 import type { GeneratedPlan } from './chunking'
 import { displayWithOdvs } from './odv'
+import { SYSTEM_USER_SETTINGS_NOTE } from './powershellPlan'
 import type { IntuneDataType, IntuneOperator } from './operatorMap'
 
 export interface RemediationString {
@@ -38,7 +39,9 @@ export function buildRuleEntry(plan: GeneratedPlan, rule: Rule): IntuneRuleEntry
       {
         Language: 'en_US',
         Title: displayWithOdvs(rule.title, plan.odvValues),
-        Description: displayWithOdvs(firstParagraph(rule.discussion), plan.odvValues),
+        Description: [plan.kind === 'powershell' && plan.touchesUserSettings ? SYSTEM_USER_SETTINGS_NOTE : null, displayWithOdvs(firstParagraph(rule.discussion), plan.odvValues)]
+          .filter((part) => part !== null && part !== '')
+          .join(' '),
       },
     ],
   }

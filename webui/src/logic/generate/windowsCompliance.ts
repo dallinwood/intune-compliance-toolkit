@@ -6,7 +6,7 @@ import type { RuleRow } from '../../types/rule-row'
 import { windowsComplianceFiles } from '../bundleFiles'
 import { classifyRuleWithPlanner, packChunks, plansOfKind, type ClassificationResult, type GeneratableRule } from '../chunking'
 import { canScriptRowFor, type PlatformGroup } from '../platformGroups'
-import { planPowerShellRule } from '../powershellPlan'
+import { planPowerShellRule, withholdUserSettingRule } from '../powershellPlan'
 import { generateWindowsDiscoveryScript } from '../scriptGen/windowsDiscovery'
 import type { SelectionEntry } from '../selectionEntry'
 import type { BundleFile } from '../zipBundle'
@@ -20,7 +20,7 @@ export const windowsComplianceGenerator: Generator = {
   },
   classify(rule: Rule, selection: SelectionEntry, context: GeneratorContext): ClassificationResult {
     return classifyRuleWithPlanner(rule, selection, context.vocabularyIndex, context.platform, (odvValues) =>
-      planPowerShellRule(rule, context.platform, 'compliance', odvValues),
+      withholdUserSettingRule(planPowerShellRule(rule, context.platform, 'compliance', odvValues), rule.id, context.includeUserSettingRuleIds),
     )
   },
   buildFiles(rules: GeneratableRule[], context: GeneratorContext): BundleFile[] {

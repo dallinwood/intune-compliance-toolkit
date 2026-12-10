@@ -13,7 +13,7 @@ beforeEach(installCommittedPlatformGroups)
 const windows = committedPlatformGroup('windows')
 
 function context(remediationPackaging: GeneratorContext['remediationPackaging'] = 'section'): GeneratorContext {
-  return { platform: windows, coveredVersions: ['11'], vocabularyIndex: committedVocabularyIndex(), sources: [], allVersionsRuleIds: new Set(), remediationPackaging }
+  return { platform: windows, coveredVersions: ['11'], vocabularyIndex: committedVocabularyIndex(), sources: [], allVersionsRuleIds: new Set(), includeUserSettingRuleIds: new Set(), remediationPackaging }
 }
 
 function powershellCheck(shell: string): CheckItem {

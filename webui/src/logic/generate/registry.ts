@@ -19,6 +19,8 @@ export interface GeneratorContext {
   sources: ManifestSource[]
   // Rules mSCP maps to no macOS version that the user chose to include for every version.
   allVersionsRuleIds: ReadonlySet<string>
+  // Windows rules on the signed-in user's settings that the user chose to include although they run as SYSTEM.
+  includeUserSettingRuleIds: ReadonlySet<string>
   // Whether Windows Remediations come as one package per section or per rule.
   remediationPackaging: RemediationPackaging
 }

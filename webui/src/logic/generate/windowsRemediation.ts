@@ -5,7 +5,7 @@ import type { Rule } from '../../types/library'
 import type { RuleRow } from '../../types/rule-row'
 import { classifyRuleWithPlanner, type ClassificationResult, type GeneratableRule } from '../chunking'
 import { canScriptRowFor, outputLanguagesOf, type PlatformGroup } from '../platformGroups'
-import { planPowerShellRule } from '../powershellPlan'
+import { planPowerShellRule, SYSTEM_USER_SETTINGS_NOTE, withholdUserSettingRule } from '../powershellPlan'
 import { generateDetectionScript, generateRemediationScript } from '../scriptGen/windowsRemediation'
 import type { SelectionEntry } from '../selectionEntry'
 import type { BundleFile } from '../zipBundle'
@@ -15,7 +15,6 @@ import type { Generator, GeneratorContext } from './registry'
 export const WINDOWS_REMEDIATION_FOLDER = 'remediations'
 
 export const PACKAGE_LIMIT_WARNING = 'Intune allows 200 remediation script packages per tenant, including ones already there.'
-export const SYSTEM_USER_SETTINGS_NOTE = "Evaluated as SYSTEM: reads and changes the SYSTEM account's own user settings, not the signed-in user's."
 
 // Everything runs as SYSTEM (design decision), so the logged-on credentials setting is always No.
 function remediationReadme(packages: RemediationPackage[], platform: PlatformGroup): string {
@@ -70,7 +69,7 @@ export const windowsRemediationGenerator: Generator = {
   },
   classify(rule: Rule, selection: SelectionEntry, context: GeneratorContext): ClassificationResult {
     return classifyRuleWithPlanner(rule, selection, context.vocabularyIndex, context.platform, (odvValues) =>
-      planPowerShellRule(rule, context.platform, 'remediation', odvValues),
+      withholdUserSettingRule(planPowerShellRule(rule, context.platform, 'remediation', odvValues), rule.id, context.includeUserSettingRuleIds),
     )
   },
   buildFiles(rules: GeneratableRule[], context: GeneratorContext): BundleFile[] {

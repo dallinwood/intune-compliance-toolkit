@@ -19,6 +19,8 @@ export interface WizardChoices {
   ruleOverrides: Record<string, RuleOverride>
   // Rules mSCP maps to no macOS version that the user chose to include for every version anyway.
   includeAllVersionsRuleIds: string[]
+  // Windows rules on the signed-in user's settings that the user chose to include although they run as SYSTEM.
+  includeUserSettingRuleIds: string[]
   valuesFilter: 'needed' | 'all' | null
   remediationPackaging: RemediationPackaging
 }
@@ -34,6 +36,7 @@ export const DEFAULT_WIZARD_CHOICES: WizardChoices = {
   disabledLinkedGroups: [],
   ruleOverrides: {},
   includeAllVersionsRuleIds: [],
+  includeUserSettingRuleIds: [],
   valuesFilter: null,
   remediationPackaging: 'section',
 }
@@ -88,6 +91,11 @@ export function setIncludeAllVersions(choices: WizardChoices, ruleId: string, in
   return { ...choices, includeAllVersionsRuleIds: include ? [...remaining, ruleId] : remaining }
 }
 
+export function setIncludeUserSettings(choices: WizardChoices, ruleId: string, include: boolean): WizardChoices {
+  const remaining = choices.includeUserSettingRuleIds.filter((existing) => existing !== ruleId)
+  return { ...choices, includeUserSettingRuleIds: include ? [...remaining, ruleId] : remaining }
+}
+
 function sameItems(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((item, position) => item === right[position])
 }
@@ -123,6 +131,9 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
   const includeAllVersionsRuleIds = canPruneAgainstScope
     ? choices.includeAllVersionsRuleIds.filter((ruleId) => context.scopeRuleIds.has(ruleId))
     : choices.includeAllVersionsRuleIds
+  const includeUserSettingRuleIds = canPruneAgainstScope
+    ? choices.includeUserSettingRuleIds.filter((ruleId) => context.scopeRuleIds.has(ruleId))
+    : choices.includeUserSettingRuleIds
   const mode = choices.mode === 'selected' && context.selectedCount === 0 ? 'frameworks' : choices.mode
 
   const unchanged =
@@ -133,6 +144,7 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
     sameItems(disabledLinkedGroups, choices.disabledLinkedGroups) &&
     keptOverrideEntries.length === overrideEntries.length &&
     sameItems(includeAllVersionsRuleIds, choices.includeAllVersionsRuleIds) &&
+    sameItems(includeUserSettingRuleIds, choices.includeUserSettingRuleIds) &&
     mode === choices.mode
   if (unchanged) return choices
 
@@ -145,6 +157,7 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
     disabledLinkedGroups,
     ruleOverrides: Object.fromEntries(keptOverrideEntries),
     includeAllVersionsRuleIds,
+    includeUserSettingRuleIds,
     mode,
   }
 }

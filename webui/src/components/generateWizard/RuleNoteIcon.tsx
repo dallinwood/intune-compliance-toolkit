@@ -1,4 +1,5 @@
 import { StickyNote, TriangleAlert } from 'lucide-react'
+import type { IncludeChoice } from '../../logic/generate/downloadPlan'
 import type { GenerateCheckId } from '../../logic/generateChecks'
 import { NOTE_ICON_LABELS, topSeverity, type RuleNote } from '../../logic/generate/ruleNotes'
 import { Button } from '@/components/ui/button'
@@ -7,8 +8,9 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 
-// For a rule mSCP maps to no macOS version: whether the user included it for every version anyway.
-export interface AllVersionsChoice {
+// For a rule left out for a reason the user may override: whether they included it anyway.
+export interface RuleIncludeChoice {
+  kind: IncludeChoice
   included: boolean
   onSetIncluded: (include: boolean) => void
 }
@@ -17,13 +19,13 @@ export interface RuleNoteIconProps {
   notes: readonly RuleNote[]
   // Undefined when the run has no values step to go back to.
   onSetValues: (() => void) | undefined
-  // Undefined when the rule cannot be included for all macOS versions.
-  allVersions?: AllVersionsChoice
+  // Undefined when nothing the user can do includes the rule.
+  includeChoice?: RuleIncludeChoice
 }
 
 const ACTION_LABELS: Partial<Record<GenerateCheckId, string>> = { 'organization-value': 'Set values' }
 
-export function RuleNoteIcon({ notes, onSetValues, allVersions }: RuleNoteIconProps) {
+export function RuleNoteIcon({ notes, onSetValues, includeChoice }: RuleNoteIconProps) {
   const severity = topSeverity(notes)
   const Icon = severity === 'warning' ? TriangleAlert : StickyNote
   const label = `${NOTE_ICON_LABELS[severity]}: ${notes.length === 1 ? '1 note' : `${notes.length} notes`} on this rule`
@@ -56,14 +58,20 @@ export function RuleNoteIcon({ notes, onSetValues, allVersions }: RuleNoteIconPr
                   {actionLabel}
                 </Button>
               )}
-              {note.checkId === 'no-macos-version' && allVersions !== undefined && (
+              {note.checkId === 'no-macos-version' && includeChoice?.kind === 'all-versions' && (
                 <Label className="flex cursor-pointer items-center gap-2 pt-1 text-sm font-normal text-foreground">
-                  <Checkbox checked={allVersions.included} onCheckedChange={(checked) => allVersions.onSetIncluded(checked)} />
+                  <Checkbox checked={includeChoice.included} onCheckedChange={(checked) => includeChoice.onSetIncluded(checked)} />
                   Include for all macOS versions
                 </Label>
               )}
-              {note.checkId === 'included-for-all-versions' && allVersions !== undefined && (
-                <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => allVersions.onSetIncluded(false)}>
+              {note.checkId === 'runs-as-system' && includeChoice?.kind === 'user-settings' && (
+                <Label className="flex cursor-pointer items-center gap-2 pt-1 text-sm font-normal text-foreground">
+                  <Checkbox checked={includeChoice.included} onCheckedChange={(checked) => includeChoice.onSetIncluded(checked)} />
+                  Include anyway
+                </Label>
+              )}
+              {(note.checkId === 'included-for-all-versions' || note.checkId === 'included-as-system') && includeChoice !== undefined && (
+                <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={() => includeChoice.onSetIncluded(false)}>
                   Leave out again
                 </Button>
               )}
