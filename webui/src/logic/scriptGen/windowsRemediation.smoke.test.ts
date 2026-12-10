@@ -9,8 +9,10 @@ import { generateDetectionScript } from './windowsRemediation'
 // Starting Windows PowerShell is slow under full-suite load.
 const REAL_POWERSHELL_TIMEOUT_MILLISECONDS = 60_000
 
+const FAKE_LICENSE_NOTICE = 'Fake Source: Fake Holder, licensed under Fake Licence (https://example.test/licence), modified by intune-compliance-toolkit.'
+
 function fakePlan(settingName: string, checkScript: string): PowerShellRulePlan {
-  return { kind: 'powershell', id: settingName, title: settingName, settingName, checkScript, fixScript: null, odvValues: {}, touchesUserSettings: false }
+  return { kind: 'powershell', id: settingName, title: settingName, settingName, checkScript, fixScript: null, odvValues: {}, touchesUserSettings: false, upstreamId: settingName, licenseNotice: FAKE_LICENSE_NOTICE }
 }
 
 function runDetection(plans: PowerShellRulePlan[]): { exitCode: number | null; lines: string[] } {
@@ -62,10 +64,10 @@ describe.skipIf(process.platform !== 'win32')('generated Windows detection scrip
   )
 
   it(
-    'passes a single rule exit code and output straight through',
+    'passes a single rule output through and exits 1 for any failing exit code',
     () => {
-      const { exitCode, lines } = runDetection([fakePlan('only_rule', "Write-Output 'own detail'\nexit 3")])
-      expect(exitCode).toBe(3)
+      const { exitCode, lines } = runDetection([fakePlan('only_rule', "Write-Output 'own detail'\nexit 2")])
+      expect(exitCode).toBe(1)
       expect(lines).toEqual(['own detail'])
     },
     REAL_POWERSHELL_TIMEOUT_MILLISECONDS,

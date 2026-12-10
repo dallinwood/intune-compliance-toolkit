@@ -133,6 +133,7 @@ function ReviewRuleRow({
           <button
             type="button"
             data-testid="review-rule-title"
+            aria-haspopup="dialog"
             className={cn(titleClassName, 'cursor-pointer rounded-sm text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-focus-ring')}
             onClick={() => onOpenDetails(scopedRule.ruleId)}
           >

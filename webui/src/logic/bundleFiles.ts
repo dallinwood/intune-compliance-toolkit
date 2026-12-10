@@ -1,4 +1,5 @@
 import { plansOfKind, type Chunk, type ManualAttestationEntry } from './chunking'
+import { licenseReadmeLines } from './licenseNotice'
 import { buildManualAttestationMarkdown } from './manualAttestationReport'
 import type { ManifestSource } from '../types/library'
 import type { PlatformGroup } from './platformGroups'
@@ -72,6 +73,7 @@ function windowsComplianceReadme(chunks: Chunk[], platform: PlatformGroup): stri
       '  - Run this script using the logged on credentials: No',
       '  - Enforce script signature check: No',
       '  - Run script in 64 bit PowerShell Host: Yes',
+      ...licenseReadmeLines(plansOfKind(chunk.rules, 'powershell')),
       '',
     )
   }

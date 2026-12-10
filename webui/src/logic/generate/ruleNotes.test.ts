@@ -40,12 +40,13 @@ describe('ruleNotes', () => {
     expect(byRule.has('mscp.gatekeeper')).toBe(true)
   })
 
-  it('filters rules to all, those with any note, or those with a warning', () => {
+  it('filters rules to all, those with an info note, or those with a warning', () => {
     const { byRule } = ruleNotes([releaseCheck, valueCheck])
     const warned = byRule.get('mscp.pwpolicy') ?? []
     const noted = byRule.get('mscp.gatekeeper') ?? []
     expect([[], noted, warned].map((notes) => matchesNotesFilter(notes, 'all'))).toEqual([true, true, true])
     expect([[], noted, warned].map((notes) => matchesNotesFilter(notes, 'notes'))).toEqual([false, true, true])
+    expect(matchesNotesFilter(warned.filter((note) => note.severity === 'warning'), 'notes')).toBe(false)
     expect([[], noted, warned].map((notes) => matchesNotesFilter(notes, 'warnings'))).toEqual([false, false, true])
   })
 

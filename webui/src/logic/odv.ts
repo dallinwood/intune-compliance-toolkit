@@ -4,8 +4,8 @@ import { groupOfApplicability, groupTargets, outputLanguagesOf, type PlatformGro
 import type { OdvValues, OrgDefinedValue } from './selectionEntry'
 import { termLabel, type VocabularyIndex } from './vocabulary'
 
-// 'powershell': text-replaced into a PowerShell script, a number bare and a
-// string inside its single quotes with any single quote doubled.
+// 'powershell': text-replaced into a PowerShell script, escaped for the
+// quoting the ODV declares.
 export type OdvSubstitutionMode = 'none' | 'variable' | 'text' | 'powershell'
 
 export const POWERSHELL_ASCII_PROBLEM = 'Windows scripts need plain ASCII text in organisation values.'
@@ -253,6 +253,18 @@ function validateAgainstDatatype(odv: Odv, text: string): string | null {
   return null
 }
 
+export const POWERSHELL_UNQUOTED_PROBLEM = 'Value must be a whole number, because the script uses it without quotes.'
+
+// The text that goes where the script has the placeholder, escaped so the
+// value stays plain data inside the quoting the ODV declares.
+export function powershellValueText(odv: Odv, value: OrgDefinedValue): { text: string } | { problem: string } {
+  const text = String(value)
+  if (!isPlainAscii(text)) return { problem: POWERSHELL_ASCII_PROBLEM }
+  if (odv.quoting === 'single') return { text: text.replaceAll("'", "''") }
+  if (odv.quoting === 'double') return { text: text.replaceAll(/[`"$]/g, (character) => `\`${character}`) }
+  return INTEGER_PATTERN.test(text) ? { text } : { problem: POWERSHELL_UNQUOTED_PROBLEM }
+}
+
 // Returns null when the value is acceptable, otherwise a human-readable
 // reason. Datatype rules run first, then any rule-specific pattern, then the
 // extra rules for values that are text-replaced into the shell.
@@ -274,7 +286,10 @@ export function validateOdvValue(
   for (const { sequence, description } of ALWAYS_DENIED) {
     if (text.includes(sequence)) return `Value must not contain ${description}.`
   }
-  if (mode === 'powershell') return isPlainAscii(text) ? null : POWERSHELL_ASCII_PROBLEM
+  if (mode === 'powershell') {
+    const powershellText = powershellValueText(odv, value)
+    return 'problem' in powershellText ? powershellText.problem : null
+  }
   if (mode !== 'text') return null
 
   for (const { sequence, description } of TEXT_MODE_DENIED) {

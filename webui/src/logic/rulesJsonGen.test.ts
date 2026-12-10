@@ -61,12 +61,14 @@ describe('buildRuleEntry', () => {
     const powershellPlan: PowerShellRulePlan = {
       kind: 'powershell',
       id: RULE.id,
+      upstreamId: '1.1.1',
       title: RULE.title,
       settingName: '1_1_1',
       checkScript: 'exit 0',
       fixScript: null,
       odvValues: { value: 15 },
       touchesUserSettings: false,
+      licenseNotice: 'Fake Source: notice.',
     }
     expect(buildRuleEntry(powershellPlan, RULE)).toMatchObject({
       SettingName: '1_1_1',

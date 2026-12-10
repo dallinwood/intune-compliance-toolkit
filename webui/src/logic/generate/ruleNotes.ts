@@ -32,11 +32,12 @@ export function ruleNotes(checks: readonly GenerateCheck[]): RuleNotes {
   return { byRule, general }
 }
 
+// "With notes" means informational notes; rules with warnings have their own filter.
 export type NotesFilter = 'all' | 'notes' | 'warnings' | 'not-in-download'
 
 export function matchesNotesFilter(notes: readonly RuleNote[], filter: Exclude<NotesFilter, 'not-in-download'>): boolean {
   if (filter === 'all') return true
-  if (filter === 'notes') return notes.length > 0
+  if (filter === 'notes') return notes.some((note) => note.severity === 'info')
   return notes.some((note) => note.severity === 'warning')
 }
 

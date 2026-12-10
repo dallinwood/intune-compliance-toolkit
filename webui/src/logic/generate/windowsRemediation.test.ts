@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { CheckItem, Rule } from '../../types/library'
+import type { CheckItem, ManifestSource, Rule } from '../../types/library'
 import type { GeneratableRule } from '../chunking'
 import { createSelectionEntry } from '../selectionEntry'
 import { committedPlatformGroup, installCommittedPlatformGroups } from '../testPlatformFixtures'
@@ -12,8 +12,15 @@ beforeEach(installCommittedPlatformGroups)
 
 const windows = committedPlatformGroup('windows')
 
+const manifestSource = {
+  name: 'lockdown_cis_windows11',
+  display_name: 'Example Windows Benchmark',
+  license: { name: 'Example Licence 1.0', url: 'https://example.test/licence', rights_holder: 'Example Holder', modified: true },
+} as ManifestSource
+const LICENSE_NOTICE = 'Example Windows Benchmark: Example Holder, licensed under Example Licence 1.0 (https://example.test/licence), modified by intune-compliance-toolkit.'
+
 function context(remediationPackaging: GeneratorContext['remediationPackaging'] = 'section'): GeneratorContext {
-  return { platform: windows, coveredVersions: ['11'], vocabularyIndex: committedVocabularyIndex(), sources: [], allVersionsRuleIds: new Set(), includeUserSettingRuleIds: new Set(), remediationPackaging }
+  return { platform: windows, coveredVersions: ['11'], vocabularyIndex: committedVocabularyIndex(), sources: [manifestSource], allVersionsRuleIds: new Set(), includeUserSettingRuleIds: new Set(), remediationPackaging }
 }
 
 function powershellCheck(shell: string): CheckItem {
@@ -63,6 +70,13 @@ describe('windowsRemediationGenerator', () => {
     expect(readme).toContain('Run script in 64-bit PowerShell: Yes')
     expect(readme).toContain('This creates 1 package.')
     expect(readme).toContain('lockdown_cis_windows11.1.1.1')
+  })
+
+  it('credits the source in both scripts and the README', () => {
+    const rule = (classified(windowsRule('1.1.1')) as { rule: GeneratableRule }).rule
+    const files = windowsRemediationGenerator.buildFiles([rule], context())
+    for (const file of files.slice(0, 2)) expect(file.content).toContain(`# Source licence: ${LICENSE_NOTICE}`)
+    expect(files[2].content).toContain(`- Source licence: ${LICENSE_NOTICE}`)
   })
 
   it('writes one package per rule when asked', () => {

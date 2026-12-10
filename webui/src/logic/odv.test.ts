@@ -190,14 +190,24 @@ describe('validateOdvValue modes', () => {
   })
 
   describe('powershell', () => {
-    it('allows apostrophes, backslashes and a Windows path, which the generator quotes', () => {
-      expect(validateOdvValue(stringOdv, "O'Brien", 'powershell', GENERIC_RULE_ID)).toBeNull()
-      expect(validateOdvValue(stringOdv, '%SystemRoot%\\System32\\logfiles\\firewall\\domainfw.log', 'powershell', GENERIC_RULE_ID)).toBeNull()
+    const singleQuotedOdv = { ...stringOdv, quoting: 'single' as const }
+
+    it('allows apostrophes, backslashes and a Windows path in a quoted value, which the generator escapes', () => {
+      expect(validateOdvValue(singleQuotedOdv, "O'Brien", 'powershell', GENERIC_RULE_ID)).toBeNull()
+      expect(validateOdvValue({ ...stringOdv, quoting: 'double' }, 'C:\\$Recycle `x`', 'powershell', GENERIC_RULE_ID)).toBeNull()
+      expect(validateOdvValue(singleQuotedOdv, '%SystemRoot%\\System32\\logfiles\\firewall\\domainfw.log', 'powershell', GENERIC_RULE_ID)).toBeNull()
+    })
+
+    it('allows only a whole number where the script uses the value without quotes', () => {
+      expect(validateOdvValue(stringOdv, '15', 'powershell', GENERIC_RULE_ID)).toBeNull()
+      expect(validateOdvValue(stringOdv, 'two words', 'powershell', GENERIC_RULE_ID)).toBe(
+        'Value must be a whole number, because the script uses it without quotes.',
+      )
     })
 
     it('rejects non-ASCII text', () => {
-      expect(validateOdvValue(stringOdv, 'Café', 'powershell', GENERIC_RULE_ID)).toBe('Windows scripts need plain ASCII text in organisation values.')
-      expect(validateOdvValue(stringOdv, '‘quoted’', 'powershell', GENERIC_RULE_ID)).toBe('Windows scripts need plain ASCII text in organisation values.')
+      expect(validateOdvValue(singleQuotedOdv, 'Café', 'powershell', GENERIC_RULE_ID)).toBe('Windows scripts need plain ASCII text in organisation values.')
+      expect(validateOdvValue(singleQuotedOdv, '‘quoted’', 'powershell', GENERIC_RULE_ID)).toBe('Windows scripts need plain ASCII text in organisation values.')
     })
   })
 

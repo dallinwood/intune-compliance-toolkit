@@ -20,7 +20,7 @@ export const windowsComplianceGenerator: Generator = {
   },
   classify(rule: Rule, selection: SelectionEntry, context: GeneratorContext): ClassificationResult {
     return classifyRuleWithPlanner(rule, selection, context.vocabularyIndex, context.platform, (odvValues) =>
-      withholdUserSettingRule(planPowerShellRule(rule, context.platform, 'compliance', odvValues), rule.id, context.includeUserSettingRuleIds),
+      withholdUserSettingRule(planPowerShellRule(rule, context.platform, 'compliance', odvValues, context.sources), rule.id, context.includeUserSettingRuleIds),
     )
   },
   buildFiles(rules: GeneratableRule[], context: GeneratorContext): BundleFile[] {

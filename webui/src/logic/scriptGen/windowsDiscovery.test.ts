@@ -13,6 +13,8 @@ function fakePowerShellPlan(settingName: string, checkScript: string): PowerShel
     fixScript: null,
     odvValues: {},
     touchesUserSettings: false,
+    upstreamId: settingName,
+    licenseNotice: 'Fake Source: Fake Holder, licensed under Fake Licence (https://example.test/licence), modified by intune-compliance-toolkit.',
   }
 }
 
@@ -36,6 +38,12 @@ describe('generateWindowsDiscoveryScript', () => {
     expect(script).toContain('finally')
     expect(script).toContain('$hash = [ordered]@{}')
     expect(lines.filter((line) => line !== '').at(-1)).toBe('return $hash | ConvertTo-Json -Compress')
+  })
+
+  it('credits each source in the header comment', () => {
+    expect(generateWindowsDiscoveryScript([fakePowerShellPlan('first_rule', 'exit 0')])).toContain(
+      '# Source licence: Fake Source: Fake Holder, licensed under Fake Licence (https://example.test/licence), modified by intune-compliance-toolkit.',
+    )
   })
 
   it('is plain ASCII', () => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { CheckItem, Rule } from '../../types/library'
+import type { CheckItem, ManifestSource, Rule } from '../../types/library'
 import type { GeneratableRule } from '../chunking'
 import { createSelectionEntry } from '../selectionEntry'
 import { committedPlatformGroup, installCommittedPlatformGroups } from '../testPlatformFixtures'
@@ -13,12 +13,19 @@ beforeEach(installCommittedPlatformGroups)
 const vocabularyIndex = committedVocabularyIndex()
 const windows = committedPlatformGroup('windows')
 
+const manifestSource = {
+  name: 'lockdown_cis_windows11',
+  display_name: 'Example Windows Benchmark',
+  license: { name: 'Example Licence 1.0', url: 'https://example.test/licence', rights_holder: 'Example Holder', modified: true },
+} as ManifestSource
+const LICENSE_NOTICE = 'Example Windows Benchmark: Example Holder, licensed under Example Licence 1.0 (https://example.test/licence), modified by intune-compliance-toolkit.'
+
 function context(): GeneratorContext {
   return {
     platform: windows,
     coveredVersions: ['11'],
     vocabularyIndex,
-    sources: [],
+    sources: [manifestSource],
     allVersionsRuleIds: new Set(),
     includeUserSettingRuleIds: new Set(),
     remediationPackaging: 'section',
@@ -94,6 +101,12 @@ describe('windowsComplianceGenerator', () => {
     expect(readme).toContain('Run this script using the logged on credentials: No')
     expect(readme).toContain('Enforce script signature check: No')
     expect(readme).toContain('Run script in 64 bit PowerShell Host: Yes')
+  })
+
+  it('credits the source in the discovery script header and the README', () => {
+    const files = windowsComplianceGenerator.buildFiles([generatable(windowsRule('1.1.1', ['1', '1.1']))], context())
+    expect(files[0].content).toContain(`# Source licence: ${LICENSE_NOTICE}`)
+    expect(files[2].content).toContain(`- Source licence: ${LICENSE_NOTICE}`)
   })
 
   it('names the range of a split policy in its README description', () => {

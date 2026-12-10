@@ -37,7 +37,7 @@ import { Button } from '@/components/ui/button'
 import { groupCoverageControls } from '../../logic/generate/coverageSummary'
 import { coveringChips } from '../../logic/generate/coveringChips'
 import type { FrameworkOption } from '../../logic/generate/frameworkCatalog'
-import { notInDownloadReasons, ruleNotes, rulesWithWarningIds, type NotesFilter } from '../../logic/generate/ruleNotes'
+import { matchesNotesFilter, notInDownloadReasons, ruleNotes, rulesWithWarningIds, type NotesFilter } from '../../logic/generate/ruleNotes'
 import { ChecksStatusLine } from './ChecksStatusLine'
 import { LoadingIndicator } from './LoadingIndicator'
 import { LinkedFrameworkPanel } from './LinkedFrameworkPanel'
@@ -435,7 +435,7 @@ export function ReviewStep(props: ReviewStepProps) {
                   <ChecksStatusLine
                     pending={releaseChecks === null}
                     rulesNeedingValueCount={needsValueIds.size}
-                    rulesWithNotesCount={notesByRule.size}
+                    rulesWithNotesCount={[...notesByRule.values()].filter((notes) => matchesNotesFilter(notes, 'notes')).length}
                     warningRuleCount={actionableWarningRuleCount}
                     cannotGenerateCount={cannotGenerateIds.size}
                     generalChecks={generalChecks}

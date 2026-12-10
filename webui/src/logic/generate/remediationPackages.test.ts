@@ -15,12 +15,14 @@ function fakeRule(upstreamId: string, sectionPath: string[]): GeneratableRule {
   const plan: PowerShellRulePlan = {
     kind: 'powershell',
     id: `lockdown_cis_windows11.${upstreamId}`,
+    upstreamId,
     title: `Rule ${upstreamId}`,
     settingName,
     checkScript: 'exit 0',
     fixScript: 'exit 0',
     odvValues: {},
     touchesUserSettings: false,
+    licenseNotice: 'Fake Source: Fake Holder, licensed under Fake Licence (https://example.test/licence), modified by intune-compliance-toolkit.',
   }
   return {
     id: plan.id,

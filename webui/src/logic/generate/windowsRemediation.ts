@@ -5,6 +5,7 @@ import type { Rule } from '../../types/library'
 import type { RuleRow } from '../../types/rule-row'
 import { classifyRuleWithPlanner, type ClassificationResult, type GeneratableRule } from '../chunking'
 import { canScriptRowFor, outputLanguagesOf, type PlatformGroup } from '../platformGroups'
+import { licenseReadmeLines } from '../licenseNotice'
 import { planPowerShellRule, SYSTEM_USER_SETTINGS_NOTE, withholdUserSettingRule } from '../powershellPlan'
 import { generateDetectionScript, generateRemediationScript } from '../scriptGen/windowsRemediation'
 import type { SelectionEntry } from '../selectionEntry'
@@ -42,6 +43,7 @@ function remediationReadme(packages: RemediationPackage[], platform: PlatformGro
       '  - Run script in 64-bit PowerShell: Yes',
       '- Rules:',
       ...remediationPackage.plans.map((plan) => `  - ${plan.id}: ${plan.title}${plan.touchesUserSettings ? `. ${SYSTEM_USER_SETTINGS_NOTE}` : ''}`),
+      ...licenseReadmeLines(remediationPackage.plans),
       '',
     )
   }
@@ -69,7 +71,7 @@ export const windowsRemediationGenerator: Generator = {
   },
   classify(rule: Rule, selection: SelectionEntry, context: GeneratorContext): ClassificationResult {
     return classifyRuleWithPlanner(rule, selection, context.vocabularyIndex, context.platform, (odvValues) =>
-      withholdUserSettingRule(planPowerShellRule(rule, context.platform, 'remediation', odvValues), rule.id, context.includeUserSettingRuleIds),
+      withholdUserSettingRule(planPowerShellRule(rule, context.platform, 'remediation', odvValues, context.sources), rule.id, context.includeUserSettingRuleIds),
     )
   },
   buildFiles(rules: GeneratableRule[], context: GeneratorContext): BundleFile[] {

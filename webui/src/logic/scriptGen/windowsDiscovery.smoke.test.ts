@@ -9,8 +9,10 @@ import { generateWindowsDiscoveryScript } from './windowsDiscovery'
 // Starting Windows PowerShell is slow under full-suite load.
 const REAL_POWERSHELL_TIMEOUT_MILLISECONDS = 60_000
 
+const FAKE_LICENSE_NOTICE = 'Fake Source: Fake Holder, licensed under Fake Licence (https://example.test/licence), modified by intune-compliance-toolkit.'
+
 function fakePlan(settingName: string, checkScript: string): PowerShellRulePlan {
-  return { kind: 'powershell', id: `fake.${settingName}`, title: settingName, settingName, checkScript, fixScript: null, odvValues: {}, touchesUserSettings: false }
+  return { kind: 'powershell', id: `fake.${settingName}`, title: settingName, settingName, checkScript, fixScript: null, odvValues: {}, touchesUserSettings: false, upstreamId: settingName, licenseNotice: FAKE_LICENSE_NOTICE }
 }
 
 // Runs only fake discovery checks; generated fix scripts are never run on this machine.

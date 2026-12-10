@@ -872,7 +872,7 @@ test.describe('step 4', () => {
     const pane = page.getByRole('dialog')
     await expect(pane.getByRole('heading', { name: 'Review notes' })).toBeVisible()
     await expect(pane).toContainText(RUNS_AS_SYSTEM_REASON)
-    await expect(pane).toContainText(`Left out: ${RUNS_AS_SYSTEM_REASON}`)
+    await expect(pane).toContainText('Left out of the download.')
   })
 
   test('unticking a rule strikes it through and lowers the total', async ({ page }) => {

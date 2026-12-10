@@ -15,7 +15,8 @@ export interface ReviewRuleWindowProps {
 }
 
 function outputsSummary(rule: ReviewRuleView, outputs: readonly GenerateOutput[]): string {
-  if (rule.leftOutReason !== null) return rule.leftOutReason
+  // The note above already gives the reason a rule with an include choice is left out.
+  if (rule.leftOutReason !== null) return rule.includeChoice === undefined ? rule.leftOutReason : 'Left out of the download.'
   if (!isInDownload(rule)) return 'Left out of the download.'
   const names = outputs.filter((output) => rule.scopedRule.outputs.includes(output)).map((output) => OUTPUT_MARKERS[output].label)
   return `Goes into: ${names.join(', ')}.`
