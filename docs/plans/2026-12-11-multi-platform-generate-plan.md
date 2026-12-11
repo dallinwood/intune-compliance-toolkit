@@ -122,23 +122,26 @@
 - [ ] **Step 4: Run** tests, `tsc -b`, lint.
 - [ ] **Step 5: Commit** `feat: plan downloads per platform and combine them into one zip`, push, log.
 
-### Task 4: Choose several platforms on the What to cover step
+### Task 4: Choose several platforms on step 1, next to the outputs
+
+User decision 2026-12-11: platforms move from "What to cover" to step 1 ("What to create"), so the unsupported-output warning sits next to both choices.
 
 **Files:**
-- Modify: `webui/src/components/generateWizard/CoverStep.tsx`, `webui/src/views/GenerateView.tsx`, `webui/src/components/generateWizard/ValuesStep.tsx`
-- Test: `webui/e2e/` generate spec (Playwright)
+- Modify: `webui/src/components/generateWizard/OutputsStep.tsx`, `webui/src/components/generateWizard/CoverStep.tsx` (remove the platform cards), `webui/src/views/GenerateView.tsx`, `webui/src/components/generateWizard/ValuesStep.tsx`, `webui/src/logic/generate/wizardState.ts` (`StepCompletion`)
+- Test: `wizardState.test.ts`, `webui/e2e/` generate spec (Playwright)
 
 **Interfaces:**
 - Consumes: Task 1 `togglePlatform`, `unsupportedOutputs`, `useChosenPlatformGroups`; Task 2 inputs.
-- Produces: `CoverStepProps.platforms: GeneratePlatformId[]`, `onTogglePlatform(platformId)`.
+- Produces: `OutputsStepProps.platforms: GeneratePlatformId[]`, `onTogglePlatform(platformId)`; `StepCompletion.outputsChosen` now means "at least one platform, at least one output, and `unsupportedOutputs(outputs, platforms)` is empty".
 
-- [ ] **Step 1: Update the e2e spec first** to tick macOS then Windows (both shown as pressed/checked, `aria-pressed` or checkbox semantics matching the existing cards), choose ISM, and see the rule count cover both; and that with only Remediation scripts chosen on step 1, the macOS card stays Unsupported as today.
+- [ ] **Step 1: Update tests first.** Vitest: `stepStates` keeps step 2 locked when no platform is chosen, or when an output is unsupported by every chosen platform. E2E: on step 1 tick macOS and Windows (multi-select, keyboard reachable, checked state exposed with the same semantics as the output cards), tick Compliance policies, continue, choose ISM, and see a rule count covering both; with macOS alone and Remediation scripts ticked, the warning shows and Next is disabled; step 2 no longer shows platform cards.
 - [ ] **Step 2: Implement.**
-  - Platform cards become multi-select; the helper text reads `Rules that can be checked automatically on any chosen platform are included.`
-  - The step's gate: `coverageHasRules && unsupportedOutputs(outputs, platforms).length === 0`. When outputs are unsupported, a line under the cards reads `<Output label> can't be built for <chosen platform labels joined with " or ">. Choose a platform that supports it, or untick it on step 1.` (e.g. `Remediation scripts can't be built for macOS. ...`).
+  - Step 1 shows a `Platform` group (multi-select cards, every listed platform selectable) above the outputs. Output cards keep their per-platform pills; pills of platforms not chosen are dimmed once any platform is chosen.
+  - When `unsupportedOutputs` is non-empty, a line under the outputs reads `<Output label> can't be built for <chosen platform labels joined with " or ">. Choose a platform that supports it, or untick it.` (e.g. `Remediation scripts can't be built for macOS. Choose a platform that supports it, or untick it.`), and Next is disabled.
+  - Step 2 loses the platform cards; its helper text that referred to choosing a platform now reads `Rules that can be checked automatically on any chosen platform are included.`
   - `GenerateView` builds frameworks, counts, scope and values from all chosen platforms; the values step uses `firstChosenGroupOfRow`; `coveredVersions` is passed on as the full per-platform map.
-- [ ] **Step 3: Run** Vitest, `tsc -b`, lint, then `bun run test:e2e` against the shared server, and screenshots of step 2 at 375px and 1280px with both platforms ticked; read them.
-- [ ] **Step 4: Commit** `feat: choose several platforms in the Generate wizard`, push, log.
+- [ ] **Step 3: Run** Vitest, `tsc -b`, lint, then `bun run test:e2e` against the shared server, and screenshots of step 1 and step 2 at 375px and 1280px with both platforms ticked and with the warning showing; read them.
+- [ ] **Step 4: Commit** `feat: choose several platforms on the first Generate step`, push, log.
 
 ### Task 5: One combined review list with per-platform choices
 

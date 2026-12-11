@@ -14,7 +14,9 @@ download.
 
 ## Goals
 
-1. **Platforms are multi-select on step 1, joined by OR.** Picking macOS and
+1. **Platforms are multi-select on step 1, joined by OR.** (They move from
+   step 2 to step 1, beside the outputs, so a mismatch warning sits next to
+   both choices; user decision 2026-12-11.) Picking macOS and
    Windows includes every rule that is on macOS **or** on Windows (or
    both). A rule never has to be on all the chosen platforms.
 2. **Outputs follow the chosen platforms.** An output can be ticked when at
