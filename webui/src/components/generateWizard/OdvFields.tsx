@@ -3,7 +3,7 @@ import { RotateCcw } from 'lucide-react'
 import { odvSubstitutionMode } from '../../logic/odv'
 import type { OdvValues, RuleRef } from '../../logic/selectionEntry'
 import { useSelectionStore } from '../../state/selectionStore'
-import { useChosenPlatformGroup } from '../../state/useChosenPlatformGroup'
+import { useChosenPlatformGroups } from '../../state/useChosenPlatformGroups'
 import type { Rule } from '../../types/library'
 import { Button } from '@/components/ui/button'
 import { OrgDefinedValueInput } from '../rules/OrgDefinedValueInput'
@@ -26,7 +26,7 @@ export function OdvFields({ ruleRef, rule, highlightedBenchmarkLabels, container
   const storedValues = useStoredValues(rule.id)
   const setOdvValue = useSelectionStore((store) => store.setOdvValue)
   const clearOdvValue = useSelectionStore((store) => store.clearOdvValue)
-  const platform = useChosenPlatformGroup()
+  const [platform] = useChosenPlatformGroups()
   return (
     <div ref={containerRef} className="space-y-4">
       {rule.odvs.map((odv) => (

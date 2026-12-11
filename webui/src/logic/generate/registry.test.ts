@@ -7,7 +7,7 @@ import { applicabilityOfVersions } from '../testRuleFixtures'
 import { macosComplianceGenerator } from './macosCompliance'
 import { windowsComplianceGenerator } from './windowsCompliance'
 import { windowsRemediationGenerator } from './windowsRemediation'
-import { generatorFor, isOutputSupported, isOutputSupportedOn, isPlatformSupported } from './registry'
+import { generatorFor, isOutputSupported, isOutputSupportedOn, isPlatformSupported, unsupportedOutputs } from './registry'
 
 function row(overrides: { applicability: Applicability; status: string; checkTypes: string[] }): RuleRow {
   return {
@@ -44,6 +44,12 @@ describe('generator registry', () => {
     expect(isPlatformSupported('macos', ['remediation'])).toBe(false)
     expect(isPlatformSupported('macos', ['compliance'])).toBe(true)
     expect(isPlatformSupported('macos', [])).toBe(false)
+  })
+
+  it('reports the chosen outputs that no chosen platform builds', () => {
+    expect(unsupportedOutputs(['compliance', 'remediation'], ['macos'])).toEqual(['remediation'])
+    expect(unsupportedOutputs(['compliance', 'remediation'], ['macos', 'windows'])).toEqual([])
+    expect(unsupportedOutputs(['compliance'], [])).toEqual(['compliance'])
   })
 
   it('offers no generator for an output the platforms file leaves out', () => {

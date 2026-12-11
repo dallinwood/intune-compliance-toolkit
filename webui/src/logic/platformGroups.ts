@@ -154,3 +154,13 @@ export function canScriptRowFor(row: RuleRow, group: PlatformGroup, output: Gene
   const languages = outputLanguagesOf(group, output)
   return isRowOnGroup(row, group) && row.assessment.status === 'automated' && row.checkTypes.some((language) => languages.has(language))
 }
+
+// The groups the row is on, in the order given.
+export function chosenGroupsOfRow(row: RuleRow, groups: readonly PlatformGroup[]): PlatformGroup[] {
+  return groups.filter((group) => isRowOnGroup(row, group))
+}
+
+// Per-rule choices are kept per platform, because the same rule can be left out on one platform and built on another.
+export function rulePlatformKey(ruleId: string, platformId: string): string {
+  return `${platformId}:${ruleId}`
+}

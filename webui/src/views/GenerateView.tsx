@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { useFetchedRules } from '../hooks/useFetchedRules'
 import { CoverStep } from '../components/generateWizard/CoverStep'
@@ -10,10 +10,10 @@ import { WizardFooter } from '../components/generateWizard/WizardFooter'
 import { WizardProgress, type WizardProgressStep } from '../components/generateWizard/WizardProgress'
 import { frameworkOptions } from '../logic/generate/frameworkCatalog'
 import { GENERATE_OUTPUT_LABELS } from '../logic/generate/platforms'
-import { platformGroupById, platformGroups } from '../logic/platformGroups'
-import { benchmarkRuleCount, coverageBreakdown, frameworkRuleCount, resolveScope, type ScopedRule } from '../logic/generate/scope'
+import { platformGroupById, platformGroups, rulePlatformKey } from '../logic/platformGroups'
+import { benchmarkRuleCount, coverageBreakdown, frameworkRuleCount, resolveScope, type RuleOverride, type ScopedRule } from '../logic/generate/scope'
 import { neededEntries, valueRuleEntries } from '../logic/generate/valueStep'
-import { stepStates, type WizardStep } from '../logic/generate/wizardState'
+import { overridesOnPlatform, ruleIdsOnPlatform, stepStates, type WizardStep } from '../logic/generate/wizardState'
 import { useGenerateWizardStore } from '../state/generateWizardStore'
 import { useRuleMappings } from '../state/mappingsContext'
 import { useSelectionStore } from '../state/selectionStore'
@@ -28,7 +28,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
   const choices = {
     step: useGenerateWizardStore((state) => state.step),
     outputs: useGenerateWizardStore((state) => state.outputs),
-    platform: useGenerateWizardStore((state) => state.platform),
+    platforms: useGenerateWizardStore((state) => state.platforms),
     mode: useGenerateWizardStore((state) => state.mode),
     frameworks: useGenerateWizardStore((state) => state.frameworks),
     benchmarks: useGenerateWizardStore((state) => state.benchmarks),
@@ -40,19 +40,41 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     valuesFilter: useGenerateWizardStore((state) => state.valuesFilter),
     remediationPackaging: useGenerateWizardStore((state) => state.remediationPackaging),
   }
-  const { step, outputs, platform: storedPlatform, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, ruleOverrides, includeAllVersionsRuleIds, includeUserSettingRuleIds, valuesFilter, remediationPackaging } =
-    choices
+  const { step, outputs, platforms, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, valuesFilter, remediationPackaging } = choices
+  // Scope, values and review still work on one platform: the first chosen one the platforms file lists.
   // A restored platform the platforms file no longer lists counts as unchosen until normalize clears it.
-  const platform = platformGroups().some((group) => group.id === storedPlatform) ? storedPlatform : null
+  const platform = platforms.find((platformId) => platformGroups().some((group) => group.id === platformId)) ?? null
+  const storedRuleOverrides = choices.ruleOverrides
+  const ruleOverrides = useMemo(() => (platform === null ? {} : overridesOnPlatform(storedRuleOverrides, platform)), [storedRuleOverrides, platform])
+  const includeAllVersionsRuleIds = useMemo(
+    () => (platform === null ? [] : ruleIdsOnPlatform(choices.includeAllVersionsRuleIds, platform)),
+    [choices.includeAllVersionsRuleIds, platform],
+  )
+  const includeUserSettingRuleIds = useMemo(
+    () => (platform === null ? [] : ruleIdsOnPlatform(choices.includeUserSettingRuleIds, platform)),
+    [choices.includeUserSettingRuleIds, platform],
+  )
   const setValuesFilter = useGenerateWizardStore((state) => state.setValuesFilter)
-  const setRuleOverride = useGenerateWizardStore((state) => state.setRuleOverride)
-  const setIncludeAllVersions = useGenerateWizardStore((state) => state.setIncludeAllVersions)
-  const setIncludeUserSettings = useGenerateWizardStore((state) => state.setIncludeUserSettings)
+  const setRuleOverrideByKey = useGenerateWizardStore((state) => state.setRuleOverride)
+  const setIncludeAllVersionsByKey = useGenerateWizardStore((state) => state.setIncludeAllVersions)
+  const setIncludeUserSettingsByKey = useGenerateWizardStore((state) => state.setIncludeUserSettings)
+  const setRuleOverride = (ruleId: string, override: RuleOverride | null) => {
+    if (platform !== null) setRuleOverrideByKey(rulePlatformKey(ruleId, platform), override)
+  }
+  const setIncludeAllVersions = useCallback(
+    (ruleId: string, include: boolean) => {
+      if (platform !== null) setIncludeAllVersionsByKey(rulePlatformKey(ruleId, platform), include)
+    },
+    [platform, setIncludeAllVersionsByKey],
+  )
+  const setIncludeUserSettings = (ruleId: string, include: boolean) => {
+    if (platform !== null) setIncludeUserSettingsByKey(rulePlatformKey(ruleId, platform), include)
+  }
   const selections = useSelectionStore((state) => state.selections)
   const setOdvValue = useSelectionStore((state) => state.setOdvValue)
   const toggleOutput = useGenerateWizardStore((state) => state.toggleOutput)
   const setRemediationPackaging = useGenerateWizardStore((state) => state.setRemediationPackaging)
-  const choosePlatform = useGenerateWizardStore((state) => state.choosePlatform)
+  const togglePlatform = useGenerateWizardStore((state) => state.togglePlatform)
   const chooseMode = useGenerateWizardStore((state) => state.chooseMode)
   const toggleFramework = useGenerateWizardStore((state) => state.toggleFramework)
   const toggleBenchmark = useGenerateWizardStore((state) => state.toggleBenchmark)
@@ -119,13 +141,18 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
       offeredFrameworks: new Set(options.map((option) => option.sourceName)),
       frameworksByBenchmark: carryingSourcesByBenchmark,
       offeredBenchmarks: new Set(carryingSourcesByBenchmark.keys()),
-      scopeRuleIds: new Set(
-        scope === null ? [] : [...scope.primary, ...scope.linked].map((scopedRule) => scopedRule.ruleId).concat(scope.cannotGenerate.map((rule) => rule.ruleId)),
+      scopeRuleKeys: new Set(
+        scope === null || platform === null
+          ? []
+          : [...scope.primary, ...scope.linked]
+              .map((scopedRule) => scopedRule.ruleId)
+              .concat(scope.cannotGenerate.map((rule) => rule.ruleId))
+              .map((ruleId) => rulePlatformKey(ruleId, platform)),
       ),
       linkedGroupKeys: new Set(scope === null ? [] : scope.linkedGroups.map((group) => group.groupKey)),
       selectedCount: selectedRuleIds.size,
     })
-  }, [rowsById, options, carryingSourcesByBenchmark, scope, selectedRuleIds, normalize])
+  }, [rowsById, options, carryingSourcesByBenchmark, scope, platform, selectedRuleIds, normalize])
 
   const scopedValueRules = useMemo(
     () =>
@@ -224,6 +251,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
           <CoverStep
             outputs={outputs}
             platform={platform}
+            platforms={platforms}
             mode={mode}
             frameworks={frameworks}
             benchmarks={benchmarks}
@@ -234,7 +262,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
             ruleCountByBenchmark={ruleCountByBenchmark}
             total={totalRules}
             breakdown={breakdown}
-            onChoosePlatform={choosePlatform}
+            onTogglePlatform={togglePlatform}
             onChooseMode={chooseMode}
             onToggleFramework={handleToggleFramework}
             onToggleBenchmark={toggleBenchmark}

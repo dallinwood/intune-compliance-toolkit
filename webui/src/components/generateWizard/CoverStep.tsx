@@ -16,7 +16,9 @@ const EMPTY_BREAKDOWN: CoverageBreakdown = { byGroup: [], linkedByGroup: [], ove
 
 export interface CoverStepProps {
   outputs: readonly GenerateOutput[]
+  // The first chosen platform; the frameworks below are still listed for it alone.
   platform: GeneratePlatformId | null
+  platforms: readonly GeneratePlatformId[]
   mode: WizardChoices['mode']
   frameworks: readonly string[]
   benchmarks: readonly string[]
@@ -28,7 +30,7 @@ export interface CoverStepProps {
   ruleCountByBenchmark: ReadonlyMap<string, ReadonlyMap<string, number>>
   total: number
   breakdown: CoverageBreakdown | null
-  onChoosePlatform: (platform: GeneratePlatformId) => void
+  onTogglePlatform: (platform: GeneratePlatformId) => void
   onChooseMode: (mode: WizardChoices['mode']) => void
   onToggleFramework: (sourceName: string) => void
   onToggleBenchmark: (benchmark: string) => void
@@ -100,7 +102,7 @@ export function CoverStep(props: CoverStepProps) {
         <div className="grid gap-3 sm:grid-cols-2">
           {platformGroups().map((candidate) => {
             const isSupported = isPlatformSupported(candidate.id, outputs)
-            const isChosen = platform === candidate.id
+            const isChosen = props.platforms.includes(candidate.id)
             return (
               <button
                 key={candidate.id}
@@ -108,7 +110,7 @@ export function CoverStep(props: CoverStepProps) {
                 aria-pressed={isChosen}
                 aria-disabled={isSupported ? undefined : true}
                 onClick={() => {
-                  if (isSupported) props.onChoosePlatform(candidate.id)
+                  if (isSupported) props.onTogglePlatform(candidate.id)
                 }}
                 className={cn(
                   'flex items-center justify-between gap-3 rounded-lg border bg-panel p-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',

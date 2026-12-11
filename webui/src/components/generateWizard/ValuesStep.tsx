@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { cn } from '@/lib/utils'
-import { useChosenPlatformGroup } from '../../state/useChosenPlatformGroup'
+import { useChosenPlatformGroups } from '../../state/useChosenPlatformGroups'
 import { LoadingIndicator, type LoadProgress } from './LoadingIndicator'
 import { ValueRuleCard } from './ValueRuleCard'
 
@@ -98,7 +98,7 @@ function ValuesSummaryPanel({ counts }: { counts: ValueCounts }) {
 
 export function ValuesStep(props: ValuesStepProps) {
   const { fetchedRules, entries, selections, benchmarkLabels, chosenBenchmarks, ruleOverrides, valuesFilter, onFilterChange } = props
-  const platform = useChosenPlatformGroup()
+  const [platform] = useChosenPlatformGroups()
   const [search, setSearch] = useState('')
   // Undefined until the user toggles a card, so the first rule that needed a value starts open and stays open while it is filled in.
   const [openRuleId, setOpenRuleId] = useState<string | null | undefined>(undefined)

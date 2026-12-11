@@ -56,3 +56,8 @@ export function isOutputSupportedOn(output: GenerateOutput, platform: GeneratePl
 export function isPlatformSupported(platform: GeneratePlatformId, outputs: readonly GenerateOutput[]): boolean {
   return outputs.some((output) => isOutputSupportedOn(output, platform))
 }
+
+// The chosen outputs that no chosen platform can build.
+export function unsupportedOutputs(outputs: readonly GenerateOutput[], platformIds: readonly GeneratePlatformId[]): GenerateOutput[] {
+  return outputs.filter((output) => !platformIds.some((platformId) => isOutputSupportedOn(output, platformId)))
+}

@@ -1,5 +1,5 @@
-import { platformGroups } from '../platformGroups'
-import { isOutputSupported, isPlatformSupported } from './registry'
+import { platformGroups, rulePlatformKey } from '../platformGroups'
+import { isOutputSupported } from './registry'
 import type { GenerateOutput, GeneratePlatformId } from './platforms'
 import type { RemediationPackaging } from './remediationPackages'
 import type { RuleOverride } from './scope'
@@ -9,7 +9,8 @@ export type WizardStep = 'outputs' | 'cover' | 'values' | 'review'
 export interface WizardChoices {
   step: WizardStep
   outputs: GenerateOutput[]
-  platform: GeneratePlatformId | null
+  // In the platforms file's order.
+  platforms: GeneratePlatformId[]
   mode: 'frameworks' | 'selected'
   // Source names of the chosen frameworks; benchmarks only narrow a chosen framework.
   frameworks: string[]
@@ -17,6 +18,7 @@ export interface WizardChoices {
   followRelated: boolean
   disabledLinkedGroups: string[]
   ruleOverrides: Record<string, RuleOverride>
+  // The three per-rule choices below are keyed by rulePlatformKey.
   // Rules mSCP maps to no macOS version that the user chose to include for every version anyway.
   includeAllVersionsRuleIds: string[]
   // Windows rules on the signed-in user's settings that the user chose to include although they run as SYSTEM.
@@ -28,7 +30,7 @@ export interface WizardChoices {
 export const DEFAULT_WIZARD_CHOICES: WizardChoices = {
   step: 'outputs',
   outputs: [],
-  platform: null,
+  platforms: [],
   mode: 'frameworks',
   frameworks: [],
   benchmarks: [],
@@ -45,7 +47,7 @@ export interface NormalizeContext {
   offeredFrameworks: ReadonlySet<string>
   offeredBenchmarks: ReadonlySet<string>
   frameworksByBenchmark: ReadonlyMap<string, readonly string[]>
-  scopeRuleIds: ReadonlySet<string>
+  scopeRuleKeys: ReadonlySet<string>
   linkedGroupKeys: ReadonlySet<string>
   selectedCount: number
 }
@@ -58,8 +60,12 @@ export function toggleOutput(choices: WizardChoices, output: GenerateOutput): Wi
   return { ...choices, outputs: toggled(choices.outputs, output) }
 }
 
-export function choosePlatform(choices: WizardChoices, platform: GeneratePlatformId | null): WizardChoices {
-  return { ...choices, platform }
+export function togglePlatform(choices: WizardChoices, platformId: GeneratePlatformId): WizardChoices {
+  const toggledIds = toggled(choices.platforms, platformId)
+  const platforms = platformGroups()
+    .map((group) => group.id)
+    .filter((id) => toggledIds.includes(id))
+  return { ...choices, platforms }
 }
 
 export function chooseMode(choices: WizardChoices, mode: WizardChoices['mode']): WizardChoices {
@@ -81,19 +87,37 @@ export function setLinkedGroupEnabled(choices: WizardChoices, groupKey: string, 
   return { ...choices, disabledLinkedGroups: enabled ? remaining : [...remaining, groupKey] }
 }
 
-export function setRuleOverride(choices: WizardChoices, ruleId: string, override: RuleOverride | null): WizardChoices {
-  const { [ruleId]: _removed, ...remaining } = choices.ruleOverrides
-  return { ...choices, ruleOverrides: override === null ? remaining : { ...remaining, [ruleId]: override } }
+export function setRuleOverride(choices: WizardChoices, key: string, override: RuleOverride | null): WizardChoices {
+  const { [key]: _removed, ...remaining } = choices.ruleOverrides
+  return { ...choices, ruleOverrides: override === null ? remaining : { ...remaining, [key]: override } }
 }
 
-export function setIncludeAllVersions(choices: WizardChoices, ruleId: string, include: boolean): WizardChoices {
-  const remaining = choices.includeAllVersionsRuleIds.filter((existing) => existing !== ruleId)
-  return { ...choices, includeAllVersionsRuleIds: include ? [...remaining, ruleId] : remaining }
+export function setIncludeAllVersions(choices: WizardChoices, key: string, include: boolean): WizardChoices {
+  const remaining = choices.includeAllVersionsRuleIds.filter((existing) => existing !== key)
+  return { ...choices, includeAllVersionsRuleIds: include ? [...remaining, key] : remaining }
 }
 
-export function setIncludeUserSettings(choices: WizardChoices, ruleId: string, include: boolean): WizardChoices {
-  const remaining = choices.includeUserSettingRuleIds.filter((existing) => existing !== ruleId)
-  return { ...choices, includeUserSettingRuleIds: include ? [...remaining, ruleId] : remaining }
+export function setIncludeUserSettings(choices: WizardChoices, key: string, include: boolean): WizardChoices {
+  const remaining = choices.includeUserSettingRuleIds.filter((existing) => existing !== key)
+  return { ...choices, includeUserSettingRuleIds: include ? [...remaining, key] : remaining }
+}
+
+// The rule ids one platform holds in a list of rule-platform keys.
+export function ruleIdsOnPlatform(keys: readonly string[], platformId: GeneratePlatformId): string[] {
+  const prefix = rulePlatformKey('', platformId)
+  return keys.filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))
+}
+
+export function overridesOnPlatform(
+  ruleOverrides: Readonly<Record<string, RuleOverride>>,
+  platformId: GeneratePlatformId,
+): Record<string, RuleOverride> {
+  const prefix = rulePlatformKey('', platformId)
+  return Object.fromEntries(
+    Object.entries(ruleOverrides)
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, override]) => [key.slice(prefix.length), override]),
+  )
 }
 
 function sameItems(left: readonly string[], right: readonly string[]): boolean {
@@ -104,11 +128,9 @@ function sameItems(left: readonly string[], right: readonly string[]): boolean {
 // the result does not trigger another render.
 export function normalizeChoices(choices: WizardChoices, context: NormalizeContext): WizardChoices {
   const outputs = choices.outputs.filter(isOutputSupported)
-  // A saved platform the platforms file no longer lists is dropped. With no output chosen yet there is
-  // nothing else to contradict the platform.
-  const isListedPlatform = platformGroups().some((group) => group.id === choices.platform)
-  const keepsPlatform = isListedPlatform && (outputs.length === 0 || isPlatformSupported(choices.platform as string, outputs))
-  const platform = keepsPlatform ? choices.platform : null
+  // A saved platform the platforms file no longer lists is dropped. A listed platform stays even when no
+  // chosen output is built on it: the review reports that, so unticking an output never unticks a platform.
+  const platforms = choices.platforms.filter((platformId) => platformGroups().some((group) => group.id === platformId))
   // A round-1 state chose benchmarks only; each stands for every framework carrying it.
   const claimedFrameworks =
     choices.frameworks.length === 0 && choices.benchmarks.length > 0
@@ -120,25 +142,26 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
       context.offeredBenchmarks.has(benchmark) &&
       (context.frameworksByBenchmark.get(benchmark) ?? []).some((framework) => frameworks.includes(framework)),
   )
-  // With no output chosen no rule is generatable, so the scope is empty; pruning against it would wipe
-  // the user's framework switches and rule choices just for unticking the last output on the way to another.
-  const canPruneAgainstScope = outputs.length > 0
+  // With no output or no platform chosen no rule is generatable, so the scope is empty; pruning against it
+  // would wipe the user's framework switches and rule choices just for unticking the last output or platform
+  // on the way to another.
+  const canPruneAgainstScope = outputs.length > 0 && platforms.length > 0
   const disabledLinkedGroups = canPruneAgainstScope
     ? choices.disabledLinkedGroups.filter((groupKey) => context.linkedGroupKeys.has(groupKey))
     : choices.disabledLinkedGroups
   const overrideEntries = Object.entries(choices.ruleOverrides)
-  const keptOverrideEntries = canPruneAgainstScope ? overrideEntries.filter(([ruleId]) => context.scopeRuleIds.has(ruleId)) : overrideEntries
+  const keptOverrideEntries = canPruneAgainstScope ? overrideEntries.filter(([key]) => context.scopeRuleKeys.has(key)) : overrideEntries
   const includeAllVersionsRuleIds = canPruneAgainstScope
-    ? choices.includeAllVersionsRuleIds.filter((ruleId) => context.scopeRuleIds.has(ruleId))
+    ? choices.includeAllVersionsRuleIds.filter((key) => context.scopeRuleKeys.has(key))
     : choices.includeAllVersionsRuleIds
   const includeUserSettingRuleIds = canPruneAgainstScope
-    ? choices.includeUserSettingRuleIds.filter((ruleId) => context.scopeRuleIds.has(ruleId))
+    ? choices.includeUserSettingRuleIds.filter((key) => context.scopeRuleKeys.has(key))
     : choices.includeUserSettingRuleIds
   const mode = choices.mode === 'selected' && context.selectedCount === 0 ? 'frameworks' : choices.mode
 
   const unchanged =
     sameItems(outputs, choices.outputs) &&
-    platform === choices.platform &&
+    sameItems(platforms, choices.platforms) &&
     sameItems(frameworks, choices.frameworks) &&
     sameItems(benchmarks, choices.benchmarks) &&
     sameItems(disabledLinkedGroups, choices.disabledLinkedGroups) &&
@@ -151,7 +174,7 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
   return {
     ...choices,
     outputs,
-    platform,
+    platforms,
     frameworks,
     benchmarks,
     disabledLinkedGroups,

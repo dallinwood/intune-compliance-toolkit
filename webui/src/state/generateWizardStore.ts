@@ -2,10 +2,10 @@ import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { GenerateOutput, GeneratePlatformId } from '../logic/generate/platforms'
 import type { RuleOverride } from '../logic/generate/scope'
+import { rulePlatformKey } from '../logic/platformGroups'
 import {
   DEFAULT_WIZARD_CHOICES,
   chooseMode,
-  choosePlatform,
   normalizeChoices,
   setIncludeAllVersions,
   setIncludeUserSettings,
@@ -14,6 +14,7 @@ import {
   toggleBenchmark,
   toggleFramework,
   toggleOutput,
+  togglePlatform,
   type NormalizeContext,
   type WizardChoices,
   type WizardStep,
@@ -22,18 +23,45 @@ import {
 export interface GenerateWizardState extends WizardChoices {
   setStep: (step: WizardStep) => void
   toggleOutput: (output: GenerateOutput) => void
-  choosePlatform: (platform: GeneratePlatformId | null) => void
+  togglePlatform: (platformId: GeneratePlatformId) => void
   chooseMode: (mode: WizardChoices['mode']) => void
   toggleFramework: (sourceName: string, frameworkBenchmarks: readonly string[]) => void
   toggleBenchmark: (benchmark: string) => void
   setFollowRelated: (followRelated: boolean) => void
   setLinkedGroupEnabled: (groupKey: string, enabled: boolean) => void
-  setRuleOverride: (ruleId: string, override: RuleOverride | null) => void
-  setIncludeAllVersions: (ruleId: string, include: boolean) => void
-  setIncludeUserSettings: (ruleId: string, include: boolean) => void
+  setRuleOverride: (key: string, override: RuleOverride | null) => void
+  setIncludeAllVersions: (key: string, include: boolean) => void
+  setIncludeUserSettings: (key: string, include: boolean) => void
   setValuesFilter: (valuesFilter: WizardChoices['valuesFilter']) => void
   setRemediationPackaging: (remediationPackaging: WizardChoices['remediationPackaging']) => void
   normalize: (context: NormalizeContext) => void
+}
+
+interface PersistedWizardStateBeforePlatformSet {
+  platform?: GeneratePlatformId | null
+  ruleOverrides?: Record<string, RuleOverride>
+  includeAllVersionsRuleIds?: string[]
+  includeUserSettingRuleIds?: string[]
+}
+
+// Version 4 chose a set of platforms and keyed each rule choice by rulePlatformKey. A version 3 choice
+// belonged to the one chosen platform; with none chosen its bare-keyed choices belong to no platform.
+export function migratePersistedWizardState(persistedState: unknown, version: number): GenerateWizardState {
+  if (version >= 4) return persistedState as GenerateWizardState
+  const { platform, ...rest } = persistedState as PersistedWizardStateBeforePlatformSet
+  const keyForPlatform = (ruleId: string) => (platform == null ? null : rulePlatformKey(ruleId, platform))
+  const keyedList = (ruleIds: string[] = []) => ruleIds.flatMap((ruleId) => keyForPlatform(ruleId) ?? [])
+  const keyedOverrides = Object.entries(rest.ruleOverrides ?? {}).flatMap(([ruleId, override]) => {
+    const key = keyForPlatform(ruleId)
+    return key === null ? [] : [[key, override] as const]
+  })
+  return {
+    ...rest,
+    platforms: platform == null ? [] : [platform],
+    ruleOverrides: Object.fromEntries(keyedOverrides),
+    includeAllVersionsRuleIds: keyedList(rest.includeAllVersionsRuleIds),
+    includeUserSettingRuleIds: keyedList(rest.includeUserSettingRuleIds),
+  } as GenerateWizardState
 }
 
 export const useGenerateWizardStore = create<GenerateWizardState>()(
@@ -42,15 +70,15 @@ export const useGenerateWizardStore = create<GenerateWizardState>()(
       ...DEFAULT_WIZARD_CHOICES,
       setStep: (step) => set({ step }),
       toggleOutput: (output) => set((state) => toggleOutput(state, output)),
-      choosePlatform: (platform) => set((state) => choosePlatform(state, platform)),
+      togglePlatform: (platformId) => set((state) => togglePlatform(state, platformId)),
       chooseMode: (mode) => set((state) => chooseMode(state, mode)),
       toggleFramework: (sourceName, frameworkBenchmarks) => set((state) => toggleFramework(state, sourceName, frameworkBenchmarks)),
       toggleBenchmark: (benchmark) => set((state) => toggleBenchmark(state, benchmark)),
       setFollowRelated: (followRelated) => set({ followRelated }),
       setLinkedGroupEnabled: (groupKey, enabled) => set((state) => setLinkedGroupEnabled(state, groupKey, enabled)),
-      setRuleOverride: (ruleId, override) => set((state) => setRuleOverride(state, ruleId, override)),
-      setIncludeAllVersions: (ruleId, include) => set((state) => setIncludeAllVersions(state, ruleId, include)),
-      setIncludeUserSettings: (ruleId, include) => set((state) => setIncludeUserSettings(state, ruleId, include)),
+      setRuleOverride: (key, override) => set((state) => setRuleOverride(state, key, override)),
+      setIncludeAllVersions: (key, include) => set((state) => setIncludeAllVersions(state, key, include)),
+      setIncludeUserSettings: (key, include) => set((state) => setIncludeUserSettings(state, key, include)),
       setValuesFilter: (valuesFilter) => set({ valuesFilter }),
       setRemediationPackaging: (remediationPackaging) => set({ remediationPackaging }),
       // normalizeChoices returns the same object when nothing changed, which
@@ -59,11 +87,10 @@ export const useGenerateWizardStore = create<GenerateWizardState>()(
     }),
     {
       name: 'intune-toolkit:generate-wizard',
-      version: 3,
-      // Version 1 chose benchmarks only; version 2 had no includeAllVersionsRuleIds. Nothing to rewrite: the
-      // default merge supplies the missing fields and normalizeChoices turns the benchmarks into frameworks
-      // once the library has loaded.
-      migrate: (persistedState) => persistedState as GenerateWizardState,
+      version: 4,
+      // Versions 1 and 2 need nothing rewritten: the default merge supplies the missing fields and
+      // normalizeChoices turns round-1 benchmarks into frameworks once the library has loaded.
+      migrate: migratePersistedWizardState,
       storage: createJSONStorage(() => localStorage),
     },
   ),
