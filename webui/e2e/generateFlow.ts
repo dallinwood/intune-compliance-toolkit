@@ -19,11 +19,11 @@ export async function continueToReview(page: Page) {
 export async function chooseSelectionForMacos(page: Page) {
   await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Generate' }).click()
   await expect(page).toHaveURL(/\/generate/)
+  await page.getByRole('group', { name: 'Platform' }).getByRole('button', { name: 'macOS', exact: true }).click()
   await page.getByRole('button', { name: /Compliance policies/ }).click()
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await page.getByRole('button', { name: /^My selected rules/ }).click()
   await expect(page.getByRole('button', { name: /^My selected rules/ })).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('button', { name: 'macOS', exact: true }).click()
 }
 
 // From the Generate tab to the review of the selected rules as macOS compliance policies.

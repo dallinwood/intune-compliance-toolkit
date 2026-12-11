@@ -13,7 +13,7 @@ import { GENERATE_OUTPUT_LABELS } from '../logic/generate/platforms'
 import { firstChosenGroupOfRow, rulePlatformKey } from '../logic/platformGroups'
 import { benchmarkRuleCount, coverageBreakdown, frameworkRuleCount, resolveScope, scopeRuleKeysOf, type RuleOverride, type ScopedRule, type ScopeResult } from '../logic/generate/scope'
 import { neededEntries, valueRuleEntries } from '../logic/generate/valueStep'
-import { overridesOnPlatform, ruleIdsOnPlatform, stepStates, type WizardStep } from '../logic/generate/wizardState'
+import { outputsStepComplete, overridesOnPlatform, ruleIdsOnPlatform, stepStates, type WizardStep } from '../logic/generate/wizardState'
 import { useGenerateWizardStore } from '../state/generateWizardStore'
 import { useRuleMappings } from '../state/mappingsContext'
 import { useSelectionStore } from '../state/selectionStore'
@@ -236,7 +236,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
   )
 
   const stepOrder: WizardStep[] = ['outputs', 'cover', ...(hasValueStep ? ['values' as const] : []), 'review']
-  const stepStateById = stepStates(stepOrder, step, { outputsChosen: outputs.length > 0, coverageHasRules: (scope?.counts.total ?? 0) > 0 })
+  const stepStateById = stepStates(stepOrder, step, { outputsChosen: outputsStepComplete(outputs, chosenPlatformIds), coverageHasRules: (scope?.counts.total ?? 0) > 0 })
   const stepLabels: Record<WizardStep, string> = { outputs: 'What to create', cover: 'What to cover', values: 'Set values', review: 'Review & download' }
   const steps: WizardProgressStep[] = stepOrder.map((stepId) => ({
     id: stepId,
@@ -287,12 +287,10 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     <div className="flex min-h-0 flex-1 flex-col">
       <main className="relative flex-1 space-y-6 overflow-y-auto px-4 py-6">
         {progress}
-        {step === 'outputs' && <OutputsStep chosen={outputs} onToggle={toggleOutput} remediationPackaging={remediationPackaging} onChooseRemediationPackaging={setRemediationPackaging} />}
+        {step === 'outputs' && <OutputsStep chosen={outputs} platforms={platforms} onToggle={toggleOutput} onTogglePlatform={togglePlatform} remediationPackaging={remediationPackaging} onChooseRemediationPackaging={setRemediationPackaging} />}
         {step === 'cover' && (
           <CoverStep
-            outputs={outputs}
-            platform={platform}
-            platforms={platforms}
+            platforms={chosenPlatformIds}
             mode={mode}
             frameworks={frameworks}
             benchmarks={benchmarks}
@@ -303,7 +301,6 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
             ruleCountByBenchmark={ruleCountByBenchmark}
             total={totalRules}
             breakdown={breakdown}
-            onTogglePlatform={togglePlatform}
             onChooseMode={chooseMode}
             onToggleFramework={handleToggleFramework}
             onToggleBenchmark={toggleBenchmark}
@@ -335,7 +332,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
               ? 'Nothing selected yet'
               : `${outputs.length} selected · ${outputs.map((output) => GENERATE_OUTPUT_LABELS[output]).join(', ')}`
           }
-          primary={{ label: 'Continue', disabled: outputs.length === 0, onClick: () => setStep('cover') }}
+          primary={{ label: 'Continue', disabled: !outputsStepComplete(outputs, chosenPlatformIds), onClick: () => setStep('cover') }}
         />
       )}
       {step === 'cover' && (

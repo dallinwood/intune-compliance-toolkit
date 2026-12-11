@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { cn } from '@/lib/utils'
-import { useChosenPlatformGroups } from '../../state/useChosenPlatformGroups'
+import { usePlatformOfRule } from '../../state/usePlatformOfRule'
 import { LoadingIndicator, type LoadProgress } from './LoadingIndicator'
 import { ValueRuleCard } from './ValueRuleCard'
 
@@ -98,7 +98,7 @@ function ValuesSummaryPanel({ counts }: { counts: ValueCounts }) {
 
 export function ValuesStep(props: ValuesStepProps) {
   const { fetchedRules, entries, selections, benchmarkLabels, chosenBenchmarks, ruleOverrides, valuesFilter, onFilterChange } = props
-  const [platform] = useChosenPlatformGroups()
+  const platformOfRule = usePlatformOfRule()
   const [search, setSearch] = useState('')
   // Undefined until the user toggles a card, so the first rule that needed a value starts open and stays open while it is filled in.
   const [openRuleId, setOpenRuleId] = useState<string | null | undefined>(undefined)
@@ -128,7 +128,7 @@ export function ValuesStep(props: ValuesStepProps) {
     if (fetched === undefined) return false
     if (filter === 'needed' && !everNeededRuleIds.has(entry.ruleId) && !isStillNeeded(entry)) return false
     if (searchText === '') return true
-    const title = displayWithOdvs(fetched.rule.title, usableOdvValues(fetched.rule, selections[entry.ruleId]?.odvValues ?? {}, platform))
+    const title = displayWithOdvs(fetched.rule.title, usableOdvValues(fetched.rule, selections[entry.ruleId]?.odvValues ?? {}, platformOfRule(entry.ruleId)))
     return `${title} ${upstreamRuleId(entry.ruleId)}`.toLowerCase().includes(searchText)
   })
 
@@ -137,7 +137,7 @@ export function ValuesStep(props: ValuesStepProps) {
   const listedRuleIds = new Set(listedEntries.map((entry) => entry.ruleId))
   const listedFetchedRules = (fetchedRules ?? []).filter((fetched) => listedRuleIds.has(fetched.rule.id))
   const fillButtons = chosenBenchmarks
-    .map((benchmark) => ({ benchmark, label: benchmarkLabels.get(benchmark) ?? benchmark, fill: benchmarkFill(listedFetchedRules, benchmark, selections, ruleOverrides, platform) }))
+    .map((benchmark) => ({ benchmark, label: benchmarkLabels.get(benchmark) ?? benchmark, fill: listedFetchedRules.flatMap((fetched) => benchmarkFill([fetched], benchmark, selections, ruleOverrides, platformOfRule(fetched.rule.id))) }))
     .filter((button) => button.fill.length > 0)
   const highlightedBenchmarkLabels = new Set(chosenBenchmarks.map((benchmark) => benchmarkLabels.get(benchmark) ?? benchmark))
 

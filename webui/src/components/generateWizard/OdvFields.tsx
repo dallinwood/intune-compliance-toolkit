@@ -3,7 +3,7 @@ import { RotateCcw } from 'lucide-react'
 import { odvSubstitutionMode } from '../../logic/odv'
 import type { OdvValues, RuleRef } from '../../logic/selectionEntry'
 import { useSelectionStore } from '../../state/selectionStore'
-import { useChosenPlatformGroups } from '../../state/useChosenPlatformGroups'
+import { usePlatformOfRule } from '../../state/usePlatformOfRule'
 import type { Rule } from '../../types/library'
 import { Button } from '@/components/ui/button'
 import { OrgDefinedValueInput } from '../rules/OrgDefinedValueInput'
@@ -26,7 +26,7 @@ export function OdvFields({ ruleRef, rule, highlightedBenchmarkLabels, container
   const storedValues = useStoredValues(rule.id)
   const setOdvValue = useSelectionStore((store) => store.setOdvValue)
   const clearOdvValue = useSelectionStore((store) => store.clearOdvValue)
-  const [platform] = useChosenPlatformGroups()
+  const platformOfRule = usePlatformOfRule()
   return (
     <div ref={containerRef} className="space-y-4">
       {rule.odvs.map((odv) => (
@@ -35,7 +35,7 @@ export function OdvFields({ ruleRef, rule, highlightedBenchmarkLabels, container
           ruleId={rule.id}
           odvName={odv.name}
           odv={odv}
-          mode={odvSubstitutionMode(rule, odv, platform)}
+          mode={odvSubstitutionMode(rule, odv, platformOfRule(rule.id))}
           storedValue={Object.hasOwn(storedValues, odv.name) ? storedValues[odv.name] : null}
           onCommit={(value) => setOdvValue(ruleRef, odv.name, value)}
           onClear={() => clearOdvValue(ruleRef, odv.name)}

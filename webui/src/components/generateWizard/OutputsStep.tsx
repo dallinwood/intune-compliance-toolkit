@@ -1,11 +1,11 @@
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import { Check, ShieldCheck, SlidersHorizontal, Wrench, type LucideIcon } from 'lucide-react'
-import { GENERATE_OUTPUT_LABELS, GENERATE_OUTPUTS, type GenerateOutput } from '../../logic/generate/platforms'
-import { platformGroups } from '../../logic/platformGroups'
+import { GENERATE_OUTPUT_LABELS, GENERATE_OUTPUTS, type GenerateOutput, type GeneratePlatformId } from '../../logic/generate/platforms'
+import { platformGroupById, platformGroups } from '../../logic/platformGroups'
 import { PACKAGE_LIMIT_WARNING } from '../../logic/generate/windowsRemediation'
 import type { RemediationPackaging } from '../../logic/generate/remediationPackages'
-import { isOutputSupported, isOutputSupportedOn } from '../../logic/generate/registry'
+import { isOutputSupported, isOutputSupportedOn, unsupportedOutputs } from '../../logic/generate/registry'
 import { cn } from '@/lib/utils'
 
 interface OutputCopy {
@@ -41,14 +41,50 @@ const PACKAGING_CHOICES: readonly { value: RemediationPackaging; label: string }
 
 export interface OutputsStepProps {
   chosen: readonly GenerateOutput[]
+  platforms: readonly GeneratePlatformId[]
   onToggle: (output: GenerateOutput) => void
+  onTogglePlatform: (platformId: GeneratePlatformId) => void
   remediationPackaging: RemediationPackaging
   onChooseRemediationPackaging: (packaging: RemediationPackaging) => void
 }
 
-export function OutputsStep({ chosen, onToggle, remediationPackaging, onChooseRemediationPackaging }: OutputsStepProps) {
+export function OutputsStep({ chosen, platforms, onToggle, onTogglePlatform, remediationPackaging, onChooseRemediationPackaging }: OutputsStepProps) {
+  const blockedOutputs = unsupportedOutputs(chosen, platforms)
+  const chosenPlatformLabels = platforms.map((platformId) => platformGroupById(platformId).label).join(' or ')
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
+      <div className="space-y-2">
+        <h2 className="text-lg font-semibold text-foreground">Which platforms?</h2>
+        <p className="text-sm text-muted-foreground">Pick one or more. A rule is included when it can be checked automatically on any chosen platform.</p>
+        <div role="group" aria-label="Platform" className="grid gap-3 sm:grid-cols-2">
+          {platformGroups().map((candidate) => {
+            const isChosen = platforms.includes(candidate.id)
+            return (
+              <button
+                key={candidate.id}
+                type="button"
+                aria-pressed={isChosen}
+                onClick={() => onTogglePlatform(candidate.id)}
+                className={cn(
+                  'relative flex cursor-pointer items-center rounded-lg border bg-panel p-3 pr-10 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
+                  isChosen ? 'border-primary bg-primary/10 ring-2 ring-primary hover:bg-primary/15' : 'border-border hover:bg-muted',
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'absolute top-1/2 right-3 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm border',
+                    isChosen ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background',
+                  )}
+                >
+                  {isChosen && <Check className="size-3.5" />}
+                </span>
+                <span className="text-sm font-semibold text-foreground">{candidate.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
       <div className="space-y-1">
         <h2 className="text-lg font-semibold text-foreground">What do you want to create?</h2>
         <p className="text-sm text-muted-foreground">Pick one or more. Each one becomes a set of files you can import straight into Intune.</p>
@@ -93,22 +129,30 @@ export function OutputsStep({ chosen, onToggle, remediationPackaging, onChooseRe
                 Imports into <span className="font-semibold text-foreground">{importsInto}</span>
               </span>
               <span className="mt-auto flex flex-wrap gap-2">
-                {platformGroups().map((platform) =>
-                  isOutputSupportedOn(output, platform.id) ? (
-                    <span key={platform.id} className={cn(PILL_BASE, 'bg-success text-success-foreground')}>
+                {platformGroups().map((platform) => {
+                  const dimmed = platforms.length > 0 && !platforms.includes(platform.id)
+                  return isOutputSupportedOn(output, platform.id) ? (
+                    <span key={platform.id} className={cn(PILL_BASE, 'bg-success text-success-foreground', dimmed && 'opacity-40')}>
                       {platform.label}
                     </span>
                   ) : (
-                    <span key={platform.id} className={cn(PILL_BASE, 'bg-muted text-muted-foreground')}>
+                    <span key={platform.id} className={cn(PILL_BASE, 'bg-muted text-muted-foreground', dimmed && 'opacity-40')}>
                       {platform.label}: Unsupported
                     </span>
-                  ),
-                )}
+                  )
+                })}
               </span>
             </button>
           )
         })}
       </div>
+      {blockedOutputs.length > 0 && (
+        <ul role="alert" className="space-y-1 text-sm text-destructive">
+          {blockedOutputs.map((output) => (
+            <li key={output}>{`${GENERATE_OUTPUT_LABELS[output]} can't be built for ${chosenPlatformLabels}. Choose a platform that supports it, or untick it.`}</li>
+          ))}
+        </ul>
+      )}
       {chosen.includes('remediation') && (
         <div className="space-y-2 rounded-lg border border-border bg-panel p-4">
           <h3 className="text-sm font-semibold text-foreground">How to package remediations</h3>

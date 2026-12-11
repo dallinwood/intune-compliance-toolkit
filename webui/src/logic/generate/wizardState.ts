@@ -1,5 +1,5 @@
 import { platformGroups, rulePlatformKey } from '../platformGroups'
-import { isOutputSupported, isPlatformSupported } from './registry'
+import { isOutputSupported, isPlatformSupported, unsupportedOutputs } from './registry'
 import type { GenerateOutput, GeneratePlatformId } from './platforms'
 import type { RemediationPackaging } from './remediationPackages'
 import type { RuleOverride } from './scope'
@@ -188,6 +188,11 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
 }
 
 export type StepState = 'done' | 'current' | 'available' | 'locked'
+
+// The first step is done with a platform, an output, and no chosen output that every chosen platform lacks.
+export function outputsStepComplete(outputs: readonly GenerateOutput[], platforms: readonly GeneratePlatformId[]): boolean {
+  return platforms.length > 0 && outputs.length > 0 && unsupportedOutputs(outputs, platforms).length === 0
+}
 
 export interface StepCompletion {
   outputsChosen: boolean

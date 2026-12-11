@@ -30,7 +30,40 @@ test.describe('step 1', () => {
     await complianceCard.click()
     await expect(complianceCard).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByText('1 selected')).toBeVisible()
+    await expect(continueButton).toBeDisabled()
+    await platformCard(page, 'macOS').click()
     await expect(continueButton).toBeEnabled()
+  })
+
+  test('several platforms can be ticked, and the unsupported-output warning blocks Next', async ({ page }) => {
+    await page.goto('/generate')
+    const macos = platformCard(page, 'macOS')
+    const windows = platformCard(page, 'Windows')
+    await expect(macos).toHaveAttribute('aria-pressed', 'false')
+    await macos.focus()
+    await page.keyboard.press('Enter')
+    await windows.click()
+    await expect(macos).toHaveAttribute('aria-pressed', 'true')
+    await expect(windows).toHaveAttribute('aria-pressed', 'true')
+
+    await page.getByRole('button', { name: /Remediation scripts/ }).click()
+    const continueButton = page.getByRole('button', { name: 'Continue', exact: true })
+    await expect(continueButton).toBeEnabled()
+    await expect(page.getByText("can't be built for")).toHaveCount(0)
+
+    await windows.click()
+    await expect(page.getByText("Remediation scripts can't be built for macOS. Choose a platform that supports it, or untick it.")).toBeVisible()
+    await expect(continueButton).toBeDisabled()
+
+    await page.getByRole('button', { name: /Remediation scripts/ }).click()
+    await page.getByRole('button', { name: /Compliance policies/ }).click()
+    await expect(continueButton).toBeEnabled()
+  })
+
+  test('step 2 has no platform cards', async ({ page }) => {
+    await openCoverStep(page)
+    await expect(page.getByRole('heading', { name: 'Platform', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'macOS', exact: true })).toHaveCount(0)
   })
 
   test('Windows offers compliance and remediation, macOS remediation is unsupported', async ({ page }) => {
@@ -70,8 +103,12 @@ test.describe('step 1', () => {
   })
 })
 
-async function openCoverStep(page: Page) {
+const platformCard = (page: Page, platformLabel: string) =>
+  page.getByRole('group', { name: 'Platform' }).getByRole('button', { name: platformLabel, exact: true })
+
+async function openCoverStep(page: Page, platformLabel = 'macOS') {
   await page.goto('/generate')
+  await platformCard(page, platformLabel).click()
   await page.getByRole('button', { name: /Compliance policies/ }).click()
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('heading', { name: 'What should it cover?' })).toBeVisible()
@@ -97,7 +134,6 @@ async function chooseBenchmark(page: Page, name: RegExp) {
 
 async function chooseEssentialEightMl1OnMacos(page: Page) {
   await openCoverStep(page)
-  await page.getByRole('button', { name: 'macOS', exact: true }).click()
   await chooseFramework(page, /ASD Information Security Manual/)
   await chooseBenchmark(page, /Essential Eight ML1/)
 }
@@ -115,9 +151,25 @@ test.describe('step 2', () => {
     await expect(directLine).toBeVisible()
     expect(Number(await directLine.locator('xpath=following-sibling::span').innerText())).toBeGreaterThan(0)
 
-    const windowsCard = page.getByRole('button', { name: /^Windows( Unsupported)?$/ })
-    await expect(windowsCard).not.toHaveAttribute('aria-disabled', 'true')
-    await expect(windowsCard.getByText('Unsupported')).toHaveCount(0)
+  })
+
+  test('macOS and Windows together cover the rules of both', async ({ page }) => {
+    await openCoverStep(page)
+    await chooseFramework(page, /ASD Information Security Manual/)
+    await expect(async () => {
+      expect(Number(await summaryTotal(page).innerText())).toBeGreaterThan(0)
+    }).toPass({ timeout: 30_000 })
+    const macosOnlyTotal = Number(await summaryTotal(page).innerText())
+
+    await page.getByRole('navigation', { name: 'Generate progress' }).getByRole('button', { name: /What to create/ }).click()
+    await platformCard(page, 'Windows').click()
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    const ismCard = frameworkCard(page, /ASD Information Security Manual/)
+    await expect(ismCard).toContainText(/about \d+ macOS or Windows rules/, { timeout: 30_000 })
+    await chooseFramework(page, /CIS Windows 11/)
+    await expect(async () => {
+      expect(Number(await summaryTotal(page).innerText())).toBeGreaterThan(macosOnlyTotal)
+    }).toPass({ timeout: 30_000 })
   })
 
   test('related adds rules', async ({ page }) => {
@@ -138,7 +190,6 @@ test.describe('step 2', () => {
   // E4EIT reaches macOS rules only through related links, so its card drops to 0 when they are turned off.
   test('a chosen framework card that drops to 0 rules can still be unticked', async ({ page }) => {
     await openCoverStep(page)
-    await page.getByRole('button', { name: 'macOS', exact: true }).click()
     await mappingBox(page).getByRole('button', { name: '+ Related' }).click()
     const essentialsCard = frameworkCard(page, /ASD Essentials for enterprise IT/)
     await expect(essentialsCard).toContainText(/about \d+ macOS rules/, { timeout: 30_000 })
@@ -153,7 +204,6 @@ test.describe('step 2', () => {
 
   test('frameworks then benchmarks', async ({ page }) => {
     await openCoverStep(page)
-    await page.getByRole('button', { name: 'macOS', exact: true }).click()
 
     await expect(frameworkCard(page, /NIST macOS Security Compliance Project/)).toBeVisible({ timeout: 30_000 })
     await expect(frameworkCard(page, /NIST SP 800-53 Rev\. 5/)).toBeVisible()
@@ -168,7 +218,6 @@ test.describe('step 2', () => {
 
   test('hides frameworks that generate nothing', async ({ page }) => {
     await openCoverStep(page)
-    await page.getByRole('button', { name: 'macOS', exact: true }).click()
     await expect(frameworkCard(page, /ASD Information Security Manual/)).toBeVisible({ timeout: 30_000 })
     await expect(frameworkCard(page, /ASD Essentials for enterprise IT/)).toHaveCount(0)
 
@@ -187,7 +236,6 @@ test.describe('step 2', () => {
   for (const withRelated of [false, true]) {
     test(`the breakdown adds up${withRelated ? ' with related on' : ''}`, async ({ page }) => {
       await openCoverStep(page)
-      await page.getByRole('button', { name: 'macOS', exact: true }).click()
       await chooseFramework(page, /NIST SP 800-53 Rev\. 5/)
       await chooseBenchmark(page, /800-53 Moderate/)
       await chooseFramework(page, /ASD Information Security Manual/)
@@ -243,7 +291,6 @@ test.describe('step 3', () => {
 
   test('a default value can be replaced and counts as set', async ({ page }) => {
     await openCoverStep(page)
-    await page.getByRole('button', { name: 'macOS', exact: true }).click()
     await chooseFramework(page, /NIST macOS Security Compliance Project/)
     await chooseBenchmark(page, /CIS Level 1/)
     await waitForRulesToLoad(page)
@@ -263,7 +310,6 @@ test.describe('step 3', () => {
 
   async function openValuesStepWithAllRules(page: Page) {
     await openCoverStep(page)
-    await page.getByRole('button', { name: 'macOS', exact: true }).click()
     await chooseFramework(page, /NIST macOS Security Compliance Project/)
     await chooseBenchmark(page, /CIS Level 1/)
     await waitForRulesToLoad(page)
@@ -369,7 +415,6 @@ test.describe('step 3', () => {
 
   test('filling with a framework sets every listed value that framework has', async ({ page }) => {
     await openCoverStep(page)
-    await page.getByRole('button', { name: 'macOS', exact: true }).click()
     await chooseFramework(page, /NIST macOS Security Compliance Project/)
     await chooseBenchmark(page, /CIS Level 1/)
     await waitForRulesToLoad(page)
@@ -392,7 +437,6 @@ async function reviewEssentialEightMl1OnMacos(page: Page) {
 // combination is the one that has a linked framework to switch off.
 async function reviewNist80053ModerateWithRelatedOnMacos(page: Page) {
   await openCoverStep(page)
-  await page.getByRole('button', { name: 'macOS', exact: true }).click()
   await chooseFramework(page, /NIST SP 800-53 Rev\. 5/)
   await chooseBenchmark(page, /800-53 Moderate/)
   await mappingBox(page).getByRole('button', { name: '+ Related' }).click()
@@ -417,7 +461,6 @@ async function noVersionRuleRow(page: Page) {
 // A framework with no benchmark chosen covers all of it, so this run includes every mSCP macOS rule.
 async function reviewMscpOnMacos(page: Page) {
   await openCoverStep(page)
-  await page.getByRole('button', { name: 'macOS', exact: true }).click()
   await chooseFramework(page, /NIST macOS Security Compliance Project/)
   await waitForRulesToLoad(page)
   await continueToReview(page)
@@ -430,8 +473,7 @@ const RUNS_AS_SYSTEM_REASON = "Runs as SYSTEM, so it can't check or change the s
 const EVALUATED_AS_SYSTEM_NOTE = "Evaluated as SYSTEM: reads and changes the SYSTEM account's own user settings, not the signed-in user's."
 
 async function reviewCisWindows11(page: Page) {
-  await openCoverStep(page)
-  await page.getByRole('button', { name: 'Windows', exact: true }).click()
+  await openCoverStep(page, 'Windows')
   await chooseFramework(page, /CIS Windows 11/)
   await waitForRulesToLoad(page)
   await continueToReview(page)
@@ -439,12 +481,12 @@ async function reviewCisWindows11(page: Page) {
 
 async function reviewCisWindows11Remediation(page: Page, packaging: 'One package per section' | 'One package per rule', alsoCompliance = false) {
   await page.goto('/generate')
+  await platformCard(page, 'Windows').click()
   if (alsoCompliance) await page.getByRole('button', { name: /Compliance policies/ }).click()
   await page.getByRole('button', { name: /Remediation scripts/ }).click()
   await page.getByRole('radiogroup', { name: 'How to package remediations' }).getByRole('radio', { name: packaging }).click()
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'What should it cover?' })).toBeVisible()
-  await page.getByRole('button', { name: 'Windows', exact: true }).click()
   await chooseFramework(page, /CIS Windows 11/)
   await waitForRulesToLoad(page)
   await continueToReview(page)
@@ -568,7 +610,6 @@ test.describe('step 4', () => {
 
   test('review covering strip lists frameworks', async ({ page }) => {
     await openCoverStep(page)
-    await page.getByRole('button', { name: 'macOS', exact: true }).click()
     await chooseFramework(page, /NIST macOS Security Compliance Project/)
     await waitForRulesToLoad(page)
     await continueToReview(page)
@@ -918,7 +959,6 @@ test.describe('step 4', () => {
 test.describe('step 4 value popover', () => {
   async function reviewMscpCisLevel1OnMacos(page: Page) {
     await openCoverStep(page)
-    await page.getByRole('button', { name: 'macOS', exact: true }).click()
     await chooseFramework(page, /NIST macOS Security Compliance Project/)
     await chooseBenchmark(page, /CIS Level 1/)
     await waitForRulesToLoad(page)

@@ -6,6 +6,7 @@ import {
   setIncludeAllVersions,
   setIncludeUserSettings,
   setRuleOverride,
+  outputsStepComplete,
   stepStates,
   toggleBenchmark,
   toggleFramework,
@@ -16,6 +17,7 @@ import {
   type NormalizeContext,
   type WizardChoices,
 } from './wizardState'
+import type { GenerateOutput, GeneratePlatformId } from './platforms'
 import { setPlatformGroups } from '../platformGroups'
 import { committedPlatformGroup, installCommittedPlatformGroups } from '../testPlatformFixtures'
 
@@ -241,6 +243,17 @@ describe('wizard state', () => {
     expect(noRules).toMatchObject({ outputs: 'done', cover: 'current', review: 'locked' })
     const outputsDone = stepStates(['outputs', 'cover', 'review'], 'outputs', { outputsChosen: true, coverageHasRules: true })
     expect(outputsDone).toMatchObject({ cover: 'available', review: 'available' })
+  })
+
+  it('keeps step 2 locked until a platform and a supported output are chosen', () => {
+    const lockedFor = (outputs: GenerateOutput[], platforms: GeneratePlatformId[]) =>
+      stepStates(['outputs', 'cover', 'review'], 'outputs', { outputsChosen: outputsStepComplete(outputs, platforms), coverageHasRules: true }).cover
+    expect(lockedFor(['compliance'], [])).toBe('locked')
+    expect(lockedFor([], ['macos'])).toBe('locked')
+    expect(lockedFor(['remediation'], ['macos'])).toBe('locked')
+    expect(lockedFor(['compliance', 'remediation'], ['macos'])).toBe('locked')
+    expect(lockedFor(['compliance', 'remediation'], ['macos', 'windows'])).toBe('available')
+    expect(lockedFor(['compliance'], ['macos'])).toBe('available')
   })
 
   it('does not let the values step gate the review', () => {
