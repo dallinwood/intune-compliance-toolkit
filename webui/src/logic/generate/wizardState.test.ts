@@ -12,7 +12,6 @@ import {
   toggleFramework,
   toggleOutput,
   togglePlatform,
-  overridesOnPlatform,
   ruleIdsOnPlatform,
   type NormalizeContext,
   type WizardChoices,
@@ -141,7 +140,6 @@ describe('wizard state', () => {
   it('reads one platform out of rule-platform keys', () => {
     const keys = ['macos:a', 'windows:b', 'macos:c']
     expect(ruleIdsOnPlatform(keys, 'macos')).toEqual(['a', 'c'])
-    expect(overridesOnPlatform({ 'macos:a': 'exclude', 'windows:b': 'include' }, 'windows')).toEqual({ b: 'include' })
   })
 
   it('keeps linked-framework switches and rule overrides while no output is chosen', () => {

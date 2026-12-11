@@ -8,8 +8,9 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 
-// For a rule left out for a reason the user may override: whether they included it anyway.
+// For a rule left out on one platform for a reason the user may override: whether they included it anyway.
 export interface RuleIncludeChoice {
+  platformId: string
   kind: IncludeChoice
   included: boolean
   onSetIncluded: (include: boolean) => void
@@ -19,13 +20,13 @@ export interface RuleNoteIconProps {
   notes: readonly RuleNote[]
   // Undefined when the run has no values step to go back to.
   onSetValues: (() => void) | undefined
-  // Undefined when nothing the user can do includes the rule.
-  includeChoice?: RuleIncludeChoice
+  // One per platform where the user may include the rule anyway; each acts on the notes about its own platform.
+  includeChoices: readonly RuleIncludeChoice[]
 }
 
 const ACTION_LABELS: Partial<Record<GenerateCheckId, string>> = { 'organization-value': 'Set values' }
 
-export function RuleNoteIcon({ notes, onSetValues, includeChoice }: RuleNoteIconProps) {
+export function RuleNoteIcon({ notes, onSetValues, includeChoices }: RuleNoteIconProps) {
   const severity = topSeverity(notes)
   const Icon = severity === 'warning' ? TriangleAlert : StickyNote
   const label = `${NOTE_ICON_LABELS[severity]}: ${notes.length === 1 ? '1 note' : `${notes.length} notes`} on this rule`
@@ -44,18 +45,19 @@ export function RuleNoteIcon({ notes, onSetValues, includeChoice }: RuleNoteIcon
         <Icon aria-hidden="true" className="size-3.5" />
       </PopoverTrigger>
       <PopoverContent align="end" data-testid="rule-note-popover" aria-label={NOTE_ICON_LABELS[severity]} className="w-80 space-y-3 p-3">
-        <RuleNoteList notes={notes} onSetValues={onSetValues} includeChoice={includeChoice} />
+        <RuleNoteList notes={notes} onSetValues={onSetValues} includeChoices={includeChoices} />
       </PopoverContent>
     </Popover>
   )
 }
 
 // The notes a rule carries, as the note popover and the review details pane both show them.
-export function RuleNoteList({ notes, onSetValues, includeChoice }: RuleNoteIconProps) {
+export function RuleNoteList({ notes, onSetValues, includeChoices }: RuleNoteIconProps) {
   return (
     <>
       {notes.map((note, position) => {
         const actionLabel = ACTION_LABELS[note.checkId]
+        const includeChoice = includeChoices.find((choice) => choice.platformId === note.platformId)
         return (
           <div key={`${note.checkId}-${position}`} className="space-y-1">
             <p className="flex items-start gap-1.5 text-sm text-foreground">

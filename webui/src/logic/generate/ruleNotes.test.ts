@@ -23,7 +23,7 @@ describe('ruleNotes', () => {
   it('turns occurrences into per-rule notes', () => {
     const { byRule } = ruleNotes([valueCheck, releaseCheck])
     expect(byRule.get('mscp.gatekeeper')).toEqual([
-      { severity: 'info', message: 'Changed in the newest release.', detail: null, checkId: 'changed-in-newest-release' },
+      { severity: 'info', message: 'Changed in the newest release.', detail: null, checkId: 'changed-in-newest-release', platformId: null },
     ])
     expect(byRule.get('mscp.pwpolicy')).toHaveLength(2)
     expect(byRule.get('mscp.pwpolicy')?.[0]).toEqual({
@@ -31,6 +31,7 @@ describe('ruleNotes', () => {
       message: 'Left out until each has a value.',
       detail: 'Value must be a whole number.',
       checkId: 'organization-value',
+      platformId: null,
     })
   })
 
@@ -69,7 +70,7 @@ describe('rulesWithWarningIds', () => {
 })
 
 describe('matchesRuleFilter', () => {
-  const warningNote = { severity: 'warning', message: 'm', detail: null, checkId: 'organization-value' } as const
+  const warningNote = { severity: 'warning', message: 'm', detail: null, checkId: 'organization-value', platformId: null } as const
 
   it('shows only rules the download lacks for the not-in-download filter', () => {
     expect(matchesRuleFilter({ notes: [], notInDownload: true }, 'not-in-download')).toBe(true)

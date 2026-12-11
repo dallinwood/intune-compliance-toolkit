@@ -7,6 +7,8 @@ export interface RuleNote {
   message: string
   detail: string | null
   checkId: GenerateCheckId
+  // The chosen platform the note is about; null for a note about the rule itself, on every platform.
+  platformId: string | null
 }
 
 export interface RuleNotes {
@@ -15,7 +17,7 @@ export interface RuleNotes {
   general: GenerateCheck[]
 }
 
-export function ruleNotes(checks: readonly GenerateCheck[]): RuleNotes {
+export function ruleNotes(checks: readonly GenerateCheck[], platformId: string | null = null): RuleNotes {
   const byRule = new Map<string, RuleNote[]>()
   const general: GenerateCheck[] = []
   for (const check of checks) {
@@ -25,7 +27,7 @@ export function ruleNotes(checks: readonly GenerateCheck[]): RuleNotes {
     }
     const severity = check.severity === 'info' ? 'info' : 'warning'
     for (const occurrence of check.occurrences) {
-      const note: RuleNote = { severity, message: check.message, detail: occurrence.detail, checkId: check.id }
+      const note: RuleNote = { severity, message: check.message, detail: occurrence.detail, checkId: check.id, platformId }
       byRule.set(occurrence.ruleId, [...(byRule.get(occurrence.ruleId) ?? []), note])
     }
   }

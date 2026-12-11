@@ -3,11 +3,13 @@ import type { GenerateOutput } from '../../logic/generate/platforms'
 import type { ScopedRule } from '../../logic/generate/scope'
 import { StickyNote, TriangleAlert } from 'lucide-react'
 import { pluralize } from '../../lib/format'
-import { NOTE_ICON_LABELS, matchesRuleFilter, type NotesFilter, type RuleNote } from '../../logic/generate/ruleNotes'
+import { NOTE_ICON_LABELS, type NotesFilter, type RuleNote } from '../../logic/generate/ruleNotes'
+import { matchesReviewFilter, type PlatformFilter } from '../../logic/generate/reviewRows'
 import { upstreamRuleId } from '../../logic/ruleDisplay'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import type { RuleRef } from '../../logic/selectionEntry'
 import type { ValueLabel } from '../../logic/generate/valueStep'
@@ -15,7 +17,7 @@ import type { Rule } from '../../types/library'
 import { ReviewValuePopover } from './ReviewValuePopover'
 import { RuleNoteIcon, type RuleIncludeChoice } from './RuleNoteIcon'
 import { ReviewRuleWindow } from './ReviewRuleWindow'
-import { OUTPUT_MARKERS, isInDownload } from './reviewRuleOutputs'
+import { OUTPUT_MARKERS, includeChoicesOf, isInDownload, outputsInDownload } from './reviewRuleOutputs'
 import { LABEL_KIND_CLASS } from './valueLabelStyles'
 
 const COLLAPSED_ROW_COUNT = 10
@@ -34,33 +36,50 @@ export interface ReviewValueEditor {
   valueLabel: ValueLabel
 }
 
+// The rule on one chosen platform it is on.
+export interface ReviewRulePlatformView {
+  platformId: string
+  label: string
+  inDownload: boolean
+  removedByYou: boolean
+  outputs: readonly GenerateOutput[]
+  // Why the generator leaves the rule out on this platform, whatever its scope choice says.
+  leftOutReason: string | null
+  // Set for a rule left out by default on this platform that the user may include (no macOS version, runs as SYSTEM
+  // on user settings), whether or not they did.
+  includeChoice?: RuleIncludeChoice
+}
+
 export interface ReviewRuleView {
   scopedRule: ScopedRule
   // Undefined while the rule is still loading, when there is nothing to open yet.
   ruleRef?: RuleRef
   title: string
   relation: string | null
-  removedByYou: boolean
   needsValue: boolean
   valueChip: string | null
   valueEditor?: ReviewValueEditor
   notes: readonly RuleNote[]
-  // Why the generator leaves the rule out of the download, whatever its scope choice says.
-  leftOutReason: string | null
-  // Listed, but the download will not contain it: it needs a value, can't be generated, or lists no macOS version.
+  // Why the generator leaves the rule out, one line per platform it is left out on.
+  leftOutReasons: readonly string[]
+  // Listed, but the download will not contain it on any platform: it needs a value, can't be generated, or lists no macOS version.
   notInDownload: boolean
-  // Set for a rule left out by default that the user may include (no macOS version, runs as SYSTEM on user settings),
-  // whether or not they did.
-  includeChoice?: RuleIncludeChoice
+  // Empty for a seed no chosen output can build.
+  platforms: readonly ReviewRulePlatformView[]
+  // The labels of the chosen platforms the rule is on, shown as pills when more than one platform is chosen; empty otherwise.
+  platformPills: readonly string[]
+  // The chosen platforms the rule is on, for the Platform filter.
+  platformIds: readonly string[]
 }
 
 export interface ReviewRuleListProps {
   rules: readonly ReviewRuleView[]
   outputs: readonly GenerateOutput[]
-  onSetIncluded: (scopedRule: ScopedRule, included: boolean) => void
+  onSetIncluded: (scopedRule: ScopedRule, platformId: string, included: boolean) => void
   // Undefined when the run has no values step to go back to.
   onChangeValues: (() => void) | undefined
   notesFilter: NotesFilter
+  platformFilter: PlatformFilter
   highlightedBenchmarkLabels: ReadonlySet<string>
 }
 
@@ -96,34 +115,52 @@ function ReviewRuleRow({
   onChangeValues,
   highlightedBenchmarkLabels,
   onOpenDetails,
-}: { rule: ReviewRuleView; onOpenDetails: (ruleId: string) => void } & Omit<ReviewRuleListProps, 'rules' | 'notesFilter'>) {
+}: { rule: ReviewRuleView; onOpenDetails: (ruleId: string) => void } & Omit<ReviewRuleListProps, 'rules' | 'notesFilter' | 'platformFilter'>) {
   const { scopedRule } = rule
   const chipRef = useRef<HTMLSpanElement>(null)
   const reasonId = useId()
   const upstreamId = upstreamRuleId(scopedRule.ruleId)
-  const explanation = [upstreamId, rule.relation, rule.removedByYou ? 'removed by you' : null].filter((part) => part !== null).join(' · ')
-  const isBlocked = rule.leftOutReason !== null
+  const removedOn = rule.platforms.filter((platformView) => platformView.removedByYou)
+  const isRemovedEverywhere = removedOn.length > 0 && removedOn.length === rule.platforms.length
+  const removedText = isRemovedEverywhere
+    ? 'removed by you'
+    : removedOn.length > 0
+      ? `removed by you on ${removedOn.map((platformView) => platformView.label).join(', ')}`
+      : null
+  const explanation = [upstreamId, rule.relation, removedText].filter((part) => part !== null).join(' · ')
   const isIncluded = isInDownload(rule)
+  const isBlocked = rule.leftOutReasons.length > 0 && !isIncluded
+  const isOnSeveralPlatforms = rule.platforms.length > 1
+  const singlePlatform = isOnSeveralPlatforms ? undefined : rule.platforms[0]
   // Ticking a rejected rule can only mean taking its include choice; any other rejection cannot be undone here.
-  const setIncluded = (checked: boolean) => {
-    if (rule.includeChoice !== undefined && (isBlocked || rule.includeChoice.included)) rule.includeChoice.onSetIncluded(checked)
-    else onSetIncluded(scopedRule, checked)
+  const setIncludedOn = (platformView: ReviewRulePlatformView, checked: boolean) => {
+    const { includeChoice } = platformView
+    if (includeChoice !== undefined && (platformView.leftOutReason !== null || includeChoice.included)) includeChoice.onSetIncluded(checked)
+    else onSetIncluded(scopedRule, platformView.platformId, checked)
   }
-  const titleClassName = cn('block text-sm break-words', isIncluded ? 'text-foreground' : 'text-muted-foreground', rule.removedByYou && 'line-through')
+  const isCheckboxDisabled = (platformView: ReviewRulePlatformView | undefined) =>
+    platformView === undefined || (platformView.leftOutReason !== null && platformView.includeChoice === undefined)
+  const titleClassName = cn('block text-sm break-words', isIncluded ? 'text-foreground' : 'text-muted-foreground', isRemovedEverywhere && 'line-through')
+  const hasBadges = rule.valueChip !== null || rule.needsValue || scopedRule.viaRelated || rule.platformPills.length > 0
   return (
     <li
       data-testid="review-rule"
       data-rule-id={scopedRule.ruleId}
       className={cn('flex items-start gap-3 border-t border-border px-4 py-2.5', !isIncluded && 'bg-muted/40')}
     >
-      <Checkbox
-        checked={isIncluded}
-        disabled={isBlocked && rule.includeChoice === undefined}
-        onCheckedChange={setIncluded}
-        aria-label={`Include ${upstreamId}`}
-        aria-describedby={isBlocked ? reasonId : undefined}
-        className="mt-0.5"
-      />
+      {isOnSeveralPlatforms ? (
+        // Each platform has its own labelled checkbox below the title; this keeps the titles lined up.
+        <span aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      ) : (
+        <Checkbox
+          checked={isIncluded}
+          disabled={isCheckboxDisabled(singlePlatform)}
+          onCheckedChange={(checked) => singlePlatform !== undefined && setIncludedOn(singlePlatform, checked)}
+          aria-label={`Include ${upstreamId}`}
+          aria-describedby={rule.leftOutReasons.length > 0 ? reasonId : undefined}
+          className="mt-0.5"
+        />
+      )}
       <div className="min-w-0 flex-1 space-y-1">
         {rule.ruleRef === undefined ? (
           <p data-testid="review-rule-title" className={titleClassName}>
@@ -141,13 +178,45 @@ function ReviewRuleRow({
           </button>
         )}
         <p className="text-xs break-words text-muted-foreground">{explanation}</p>
-        {isBlocked && (
+        {rule.leftOutReasons.length === 1 && (
           <p id={reasonId} data-testid="left-out-reason" className="text-xs break-words text-foreground">
-            {rule.leftOutReason}
+            {rule.leftOutReasons[0]}
           </p>
         )}
-        {(rule.valueChip !== null || rule.needsValue || scopedRule.viaRelated) && (
+        {rule.leftOutReasons.length > 1 && (
+          <div id={reasonId} className="space-y-0.5">
+            {rule.leftOutReasons.map((reason) => (
+              <p key={reason} data-testid="left-out-reason" className="text-xs break-words text-foreground">
+                {reason}
+              </p>
+            ))}
+          </div>
+        )}
+        {hasBadges && (
           <div className="flex flex-wrap items-center gap-2">
+            {isOnSeveralPlatforms
+              ? rule.platforms.map((platformView) => (
+                  <Label
+                    key={platformView.platformId}
+                    data-testid="platform-pill"
+                    className="flex cursor-pointer items-center gap-1.5 rounded-full bg-muted py-0.5 pr-2.5 pl-1 text-xs font-medium text-foreground has-disabled:cursor-not-allowed"
+                  >
+                    <Checkbox
+                      checked={platformView.inDownload}
+                      disabled={isCheckboxDisabled(platformView)}
+                      onCheckedChange={(checked) => setIncludedOn(platformView, checked)}
+                      aria-label={`Include ${upstreamId} on ${platformView.label}`}
+                      aria-describedby={platformView.leftOutReason !== null ? reasonId : undefined}
+                    />
+                    {/* The checkbox's own label already names the platform, so the label text is not read twice. */}
+                    <span aria-hidden="true">{platformView.label}</span>
+                  </Label>
+                ))
+              : rule.platformPills.map((label) => (
+                  <span key={label} data-testid="platform-pill" className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
+                    {label}
+                  </span>
+                ))}
             {scopedRule.viaRelated && <Badge variant="secondary">Related</Badge>}
             {rule.needsValue && <Badge className="bg-warning text-warning-foreground">Needs a value</Badge>}
             {rule.valueChip !== null && !rule.needsValue && (
@@ -186,8 +255,8 @@ function ReviewRuleRow({
         )}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        {rule.notes.length > 0 && <RuleNoteIcon notes={rule.notes} onSetValues={onChangeValues} includeChoice={rule.includeChoice} />}
-        {!isBlocked && <OutputMarkers outputs={outputs} ruleOutputs={scopedRule.outputs} />}
+        {rule.notes.length > 0 && <RuleNoteIcon notes={rule.notes} onSetValues={onChangeValues} includeChoices={includeChoicesOf(rule)} />}
+        {!isBlocked && <OutputMarkers outputs={outputs} ruleOutputs={outputsInDownload(rule)} />}
       </div>
     </li>
   )
@@ -227,11 +296,11 @@ function RuleLegend({ outputs, rules }: { outputs: readonly GenerateOutput[]; ru
 }
 
 // Rules found through a related link sit in their own sub-group after the rest.
-export function ReviewRuleList({ rules, notesFilter, ...rowProps }: ReviewRuleListProps) {
+export function ReviewRuleList({ rules, notesFilter, platformFilter, ...rowProps }: ReviewRuleListProps) {
   const [showsAll, setShowsAll] = useState(false)
   const [openRuleId, setOpenRuleId] = useState<string | null>(null)
   const openRule = rules.find((rule) => rule.scopedRule.ruleId === openRuleId)
-  const listed = rules.filter((rule) => matchesRuleFilter(rule, notesFilter))
+  const listed = rules.filter((rule) => matchesReviewFilter(rule, notesFilter, platformFilter))
   const ordered = [...listed.filter((rule) => !rule.scopedRule.viaRelated), ...listed.filter((rule) => rule.scopedRule.viaRelated)]
   const shown = showsAll ? ordered : ordered.slice(0, COLLAPSED_ROW_COUNT)
   const shownSupporting = shown.filter((rule) => !rule.scopedRule.viaRelated)
@@ -273,7 +342,8 @@ export function ReviewRuleList({ rules, notesFilter, ...rowProps }: ReviewRuleLi
 
 export interface ScopeGroupPanelProps extends Omit<ReviewRuleListProps, 'rules'> {
   label: string
-  platformLabel: string
+  // Null when several platforms are chosen, so the count names none.
+  platformLabel: string | null
   rules: readonly ReviewRuleView[]
 }
 
@@ -284,7 +354,9 @@ export function ScopeGroupPanel({ label, platformLabel, rules, ...listProps }: S
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
         <div className="min-w-0 flex-1">
           <h4 className="text-sm font-semibold break-words text-foreground">{label}</h4>
-          <p className="text-xs text-muted-foreground">{pluralize(rules.length, `${platformLabel} rule`, `${platformLabel} rules`)}</p>
+          <p className="text-xs text-muted-foreground">
+            {platformLabel === null ? pluralize(rules.length, 'rule', 'rules') : pluralize(rules.length, `${platformLabel} rule`, `${platformLabel} rules`)}
+          </p>
         </div>
         <Badge className="bg-primary/10 text-primary">{`${includedCount} of ${rules.length}`}</Badge>
       </div>

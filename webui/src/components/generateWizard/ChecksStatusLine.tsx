@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { CircleCheck, Info, StickyNote, TriangleAlert } from 'lucide-react'
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import { pluralize } from '../../lib/format'
 import type { NotesFilter } from '../../logic/generate/ruleNotes'
+import type { PlatformFilter } from '../../logic/generate/reviewRows'
+import { NativeSelect } from '@/components/ui/native-select'
 import type { GenerateCheck } from '../../logic/generateChecks'
 import { LoadingIndicator } from './LoadingIndicator'
 
@@ -18,6 +20,10 @@ export interface ChecksStatusLineProps {
   generalChecks: readonly GenerateCheck[]
   notesFilter: NotesFilter
   onSetNotesFilter: (filter: NotesFilter) => void
+  // The chosen platforms; the Platform filter is shown only when there is more than one.
+  platformChoices: readonly { platformId: string; label: string }[]
+  platformFilter: PlatformFilter
+  onSetPlatformFilter: (filter: PlatformFilter) => void
 }
 
 const NOTES_FILTER_CHOICES: readonly { value: NotesFilter; label: string }[] = [
@@ -44,6 +50,8 @@ function FilterLineButton({ testId, onClick, children }: { testId: string; onCli
 // Nothing the checks find ever blocks the download; the per-rule detail lives on the rule rows.
 export function ChecksStatusLine(props: ChecksStatusLineProps) {
   const { pending, rulesNeedingValueCount, rulesWithNotesCount, warningRuleCount, cannotGenerateCount, generalChecks, notesFilter, onSetNotesFilter } = props
+  const { platformChoices, platformFilter, onSetPlatformFilter } = props
+  const platformSelectId = useId()
   const counts = [
     rulesNeedingValueCount > 0 ? pluralize(rulesNeedingValueCount, 'rule needs a value', 'rules need a value') : null,
   ].filter((part) => part !== null)
@@ -99,6 +107,27 @@ export function ChecksStatusLine(props: ChecksStatusLineProps) {
           </Radio.Root>
         ))}
       </RadioGroup>
+      {platformChoices.length > 1 && (
+        <div className="flex items-center gap-2">
+          <label htmlFor={platformSelectId} className="text-xs font-medium text-muted-foreground">
+            Platform
+          </label>
+          <NativeSelect
+            id={platformSelectId}
+            data-testid="platform-filter"
+            value={platformFilter}
+            onChange={(event) => onSetPlatformFilter(event.target.value as PlatformFilter)}
+            className="min-w-0 flex-1"
+          >
+            <option value="all">All</option>
+            {platformChoices.map((choice) => (
+              <option key={choice.platformId} value={choice.platformId}>
+                {choice.label}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
     </div>
   )
 }

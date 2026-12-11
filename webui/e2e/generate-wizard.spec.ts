@@ -885,6 +885,38 @@ test.describe('step 4', () => {
     await expect(reviewTotal(page)).toHaveText(String(totalBefore))
   })
 
+  test('macOS and Windows with the ISM show one list with platform pills, narrowed by the Platform filter', async ({ page }) => {
+    // The ISM maps only to macOS rules today, so CIS Windows 11 brings the Windows ones; together they load a large set.
+    test.setTimeout(300_000)
+    await page.goto('/generate')
+    await platformCard(page, 'macOS').click()
+    await platformCard(page, 'Windows').click()
+    await page.getByRole('button', { name: /Compliance policies/ }).click()
+    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await chooseFramework(page, /ASD Information Security Manual/)
+    await chooseFramework(page, /CIS Windows 11/)
+    await waitForRulesToLoad(page)
+    await continueToReview(page)
+    await settledReviewTotal(page)
+
+    await expect(page.getByTestId('review-platform')).toHaveText(['macOS', 'Windows'])
+    const rows = page.getByTestId('review-rule')
+    const ruleIds = await rows.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-rule-id')))
+    expect(new Set(ruleIds).size).toBe(ruleIds.length)
+    const windowsPill = page.getByTestId('platform-pill').filter({ hasText: /^Windows$/ })
+    const macosPill = page.getByTestId('platform-pill').filter({ hasText: /^macOS$/ })
+    await expect(rows.filter({ has: windowsPill }).first()).toBeVisible()
+    await expect(rows.filter({ has: macosPill }).first()).toBeVisible()
+    const rowsWithoutWindows = rows.filter({ hasNot: windowsPill })
+    expect(await rowsWithoutWindows.count()).toBeGreaterThan(0)
+
+    await page.getByRole('combobox', { name: 'Platform' }).selectOption({ label: 'Windows' })
+
+    await expect(rowsWithoutWindows).toHaveCount(0)
+    await expect(rows.first()).toBeVisible()
+    await expect(rows.first().getByTestId('platform-pill').filter({ hasText: /^Windows$/ })).toBeVisible()
+  })
+
   test('pressing a review rule title opens its details pane', async ({ page }) => {
     await reviewMscpOnMacos(page)
     await settledReviewTotal(page)

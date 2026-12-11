@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { useFetchedRules } from '../../hooks/useFetchedRules'
 import { pluralize } from '../../lib/format'
-import { downloadFiles, planDownload, type CannotGenerateNote } from '../../logic/generate/downloadPlan'
+import { mergedManualEntries, planDownload, runDownloadFiles, type PlatformRun } from '../../logic/generate/downloadPlan'
 import { GENERATE_OUTPUT_LABELS, type GenerateOutput, type GeneratePlatformId } from '../../logic/generate/platforms'
-import { platformGroupById } from '../../logic/platformGroups'
+import { platformGroupById, rulePlatformKey } from '../../logic/platformGroups'
 import {
   loadReleaseChecks,
   releaseCheckInputOf,
@@ -12,6 +12,21 @@ import {
   type ReleaseCheckInput,
   type ReleaseChecksResult,
 } from '../../logic/generate/releaseChecks'
+import {
+  cannotGenerateRuleIds,
+  generatedCountByOutput,
+  generatesMacosCompliance,
+  mergedRuleNotes,
+  neededValuesOf,
+  notInDownloadCounts,
+  platformContextsFor,
+  platformOutcomeOf,
+  remediationPackageCountOf,
+  reviewRowOf,
+  unsupportedScopedRulesOf,
+  type PlatformFilter,
+  type ReviewRow,
+} from '../../logic/generate/reviewRows'
 import {
   SELECTED_RULES_GROUP,
   groupKeyParts,
@@ -25,7 +40,6 @@ import type { WizardChoices, WizardStep } from '../../logic/generate/wizardState
 import { buildGenerateChecks } from '../../logic/generateChecks'
 import { displayWithOdvs, usableOdvValues } from '../../logic/odv'
 import { ruleValueLabel } from '../../logic/generate/valueStep'
-import { countRemediationPackages } from '../../logic/generate/remediationPackages'
 import { termLabel } from '../../logic/vocabulary'
 import { bundleContentHash, bundleFileName } from '../../logic/bundleHash'
 import { buildZip, type BundleFile } from '../../logic/zipBundle'
@@ -37,14 +51,14 @@ import { Button } from '@/components/ui/button'
 import { groupCoverageControls } from '../../logic/generate/coverageSummary'
 import { coveringChips } from '../../logic/generate/coveringChips'
 import type { FrameworkOption } from '../../logic/generate/frameworkCatalog'
-import { matchesNotesFilter, notInDownloadReasons, ruleNotes, rulesWithWarningIds, type NotesFilter } from '../../logic/generate/ruleNotes'
+import { matchesNotesFilter, notInDownloadReasons, rulesWithWarningIds, type NotesFilter } from '../../logic/generate/ruleNotes'
 import { ChecksStatusLine } from './ChecksStatusLine'
 import { LoadingIndicator } from './LoadingIndicator'
 import { LinkedFrameworkPanel } from './LinkedFrameworkPanel'
 import { CoverageSummarySheet } from './CoverageSummarySheet'
 import { CoveringChips } from './CoveringChips'
 import { ReviewSidePanel } from './ReviewSidePanel'
-import type { RuleIncludeChoice } from './RuleNoteIcon'
+import { includeChoiceOn } from './reviewRuleOutputs'
 import { ScopeGroupPanel, type ReviewRuleView } from './ScopeGroupPanel'
 import { WizardFooter } from './WizardFooter'
 
@@ -54,7 +68,7 @@ export interface ReviewStepProps {
   progress: ReactNode
   scope: ScopeResult
   outputs: readonly GenerateOutput[]
-  platform: GeneratePlatformId
+  platforms: readonly GeneratePlatformId[]
   mode: WizardChoices['mode']
   frameworks: readonly string[]
   benchmarks: readonly string[]
@@ -63,18 +77,19 @@ export interface ReviewStepProps {
   ruleCountByBenchmark: ReadonlyMap<string, ReadonlyMap<string, number>>
   followRelated: boolean
   disabledLinkedGroups: readonly string[]
+  // Every per-rule choice is keyed by rulePlatformKey, so each platform keeps its own.
   ruleOverrides: Readonly<Record<string, RuleOverride>>
   includeAllVersionsRuleIds: readonly string[]
   includeUserSettingRuleIds: readonly string[]
   remediationPackaging: WizardChoices['remediationPackaging']
   benchmarkLabels: ReadonlyMap<string, string>
   sources: ManifestSource[]
-  coveredVersions: string[]
+  coveredVersionsByPlatform: Readonly<Record<string, string[]>>
   hasValueStep: boolean
   onSetStep: (step: WizardStep) => void
-  onSetRuleOverride: (ruleId: string, override: RuleOverride | null) => void
-  onSetIncludeAllVersions: (ruleId: string, include: boolean) => void
-  onSetIncludeUserSettings: (ruleId: string, include: boolean) => void
+  onSetRuleOverride: (key: string, override: RuleOverride | null) => void
+  onSetIncludeAllVersions: (key: string, include: boolean) => void
+  onSetIncludeUserSettings: (key: string, include: boolean) => void
   onSetLinkedGroupEnabled: (groupKey: string, enabled: boolean) => void
 }
 
@@ -98,12 +113,14 @@ function SectionHeading({ children }: { children: string }) {
 const NOTHING_TO_DOWNLOAD_REASON = 'Nothing to download: every rule is unticked, still needs a value, or has a warning.'
 
 export function ReviewStep(props: ReviewStepProps) {
-  const { scope, outputs, platform, mode, benchmarks, ruleOverrides, includeAllVersionsRuleIds, includeUserSettingRuleIds, remediationPackaging, benchmarkLabels, sources, coveredVersions, hasValueStep } = props
+  const { scope, outputs, platforms, mode, benchmarks, ruleOverrides, includeAllVersionsRuleIds, includeUserSettingRuleIds, remediationPackaging, benchmarkLabels, sources, coveredVersionsByPlatform, hasValueStep } = props
   const { rowsById } = useRuleMappings()
   const vocabularyIndex = useVocabularyIndex()
   const selections = useSelectionStore((store) => store.selections)
-  const platformGroup = platformGroupById(platform)
-  const platformLabel = platformGroup.label
+  const chosenGroups = useMemo(() => platforms.map(platformGroupById), [platforms])
+  const isSeveralPlatforms = chosenGroups.length > 1
+  const labelByPlatform = new Map(chosenGroups.map((group) => [group.id, group.label]))
+  const labelOf = (platformId: string) => labelByPlatform.get(platformId) ?? platformId
 
   const scopedRules = useMemo(() => [...scope.primary, ...scope.linked], [scope])
   // Every listed rule is loaded, switched on or not, so ticking one never fetches again.
@@ -113,19 +130,31 @@ export function ReviewStep(props: ReviewStepProps) {
   )
   const fetched = useFetchedRules(refs, true)
   const fetchedRules = useMemo(() => (fetched.status === 'ready' ? [...fetched.rulesById.values()] : null), [fetched])
-  const context = useMemo(
-    () => ({ platform: platformGroup, coveredVersions, vocabularyIndex, sources, allVersionsRuleIds: new Set(includeAllVersionsRuleIds),
-      includeUserSettingRuleIds: new Set(includeUserSettingRuleIds),
-      remediationPackaging,
-    }),
-    [platformGroup, coveredVersions, vocabularyIndex, sources, includeAllVersionsRuleIds, includeUserSettingRuleIds, remediationPackaging],
+  const platformContexts = useMemo(
+    () =>
+      platformContextsFor({
+        chosenGroups,
+        scopedRules,
+        coveredVersionsByPlatform,
+        vocabularyIndex,
+        sources,
+        includeAllVersionsKeys: includeAllVersionsRuleIds,
+        includeUserSettingKeys: includeUserSettingRuleIds,
+        remediationPackaging,
+      }),
+    [chosenGroups, scopedRules, coveredVersionsByPlatform, vocabularyIndex, sources, includeAllVersionsRuleIds, includeUserSettingRuleIds, remediationPackaging],
   )
 
-  const plan = useMemo(() => {
+  const runs = useMemo((): PlatformRun[] | null => {
     if (fetchedRules === null) return null
     const rulesById = new Map(fetchedRules.map(({ rule }) => [rule.id, rule]))
-    return planDownload({ scope, outputs, platform, rulesById, anchorRulesById: rulesById, selections, context })
-  }, [fetchedRules, scope, outputs, platform, selections, context])
+    return platformContexts.map(({ group, context }) => ({
+      group,
+      context,
+      plan: planDownload({ scope, outputs, platform: group.id, rulesById, anchorRulesById: rulesById, selections, context }),
+    }))
+  }, [fetchedRules, platformContexts, scope, outputs, selections])
+  const outcomes = useMemo(() => (runs === null ? null : runs.map((run) => platformOutcomeOf(run.group, run.plan))), [runs])
 
   const releaseCheckInput = useMemo(() => (fetchedRules === null ? null : releaseCheckInputOf(fetchedRules)), [fetchedRules])
   const [loadedReleaseChecks, setLoadedReleaseChecks] = useState<{ forInput: ReleaseCheckInput; result: ReleaseChecksResult } | null>(null)
@@ -142,106 +171,68 @@ export function ReviewStep(props: ReviewStepProps) {
   // A result loaded for a previous set of rules is never shown as current.
   const releaseChecks = loadedReleaseChecks !== null && loadedReleaseChecks.forInput === releaseCheckInput ? loadedReleaseChecks.result : null
 
-  const generatedIds = new Set(plan?.byOutput.flatMap((outputPlan) => outputPlan.generatable.map((rule) => rule.id)) ?? [])
-  const rejectedById = useMemo(() => {
-    const generatedRuleIds = new Set(plan?.byOutput.flatMap((outputPlan) => outputPlan.generatable.map((rule) => rule.id)) ?? [])
-    const rejected = new Map<string, CannotGenerateNote>()
-    for (const note of plan?.byOutput.flatMap((outputPlan) => outputPlan.cannotGenerate) ?? []) {
-      if (!generatedRuleIds.has(note.id)) rejected.set(note.id, note)
-    }
-    return rejected
-  }, [plan])
-  const rejectedNotes = [...rejectedById.values()]
-  const noMacosVersion = rejectedNotes.filter((note) => note.includeChoice === 'all-versions')
-  const leftOutAsSystem = rejectedNotes.filter((note) => note.includeChoice === 'user-settings')
-  const cannotGenerate = [
-    ...scope.cannotGenerate.map(({ ruleId, reason }) => ({ id: ruleId, title: rowsById.get(ruleId)?.title ?? ruleId, reason })),
-    ...rejectedNotes.filter((note) => note.includeChoice === null),
-  ]
+  const unsupportedScopedRules = useMemo(() => unsupportedScopedRulesOf(scope), [scope])
+  const rowById = useMemo(() => {
+    const unsupportedById = new Map(scope.cannotGenerate.map((unsupported) => [unsupported.ruleId, unsupported]))
+    const labels = new Map(chosenGroups.map((group) => [group.id, group.label]))
+    return new Map<string, ReviewRow>(
+      [...scopedRules, ...unsupportedScopedRules].map((scopedRule) => [
+        scopedRule.ruleId,
+        reviewRowOf({ scopedRule, outcomes, labelOf: (platformId) => labels.get(platformId) ?? platformId, ruleOverrides, unsupported: unsupportedById.get(scopedRule.ruleId) }),
+      ]),
+    )
+  }, [scope, scopedRules, unsupportedScopedRules, chosenGroups, outcomes, ruleOverrides])
+  const rows = [...rowById.values()]
 
+  const neededValues = outcomes === null ? [] : neededValuesOf(outcomes)
   // Only rules listed as rows: an anchor control is never a row, so notes on it would have nowhere to show.
   const checkedRuleIds = new Set(scopedRules.filter((scopedRule) => scopedRule.included).map((scopedRule) => scopedRule.ruleId))
   const skippedCustomChanges = (fetchedRules ?? [])
     .filter(({ rule, overlaid }) => checkedRuleIds.has(rule.id) && overlaid.skipped.length > 0)
     .map(({ rule, overlaid }) => ({ ruleId: rule.id, title: rule.title, skipped: overlaid.skipped }))
+  // Checks about the rule itself, on every platform; each platform's own checks come from its plan.
   // Rules missing an organisation value are a warning, never a block: the rest still downloads.
-  const checks = buildGenerateChecks({
-    needsValue: plan?.needsValue ?? [],
-    cannotGenerate,
-    noMacosVersion,
-    includedForAllVersions: plan?.includedForAllVersions ?? [],
-    leftOutAsSystem,
-    includedAsSystem: plan?.includedAsSystem ?? [],
+  const neutralChecks = buildGenerateChecks({
+    needsValue: neededValues,
+    cannotGenerate: scope.cannotGenerate.map(({ ruleId, reason }) => ({ id: ruleId, title: rowsById.get(ruleId)?.title ?? ruleId, reason })),
+    noMacosVersion: [],
+    includedForAllVersions: [],
+    leftOutAsSystem: [],
+    includedAsSystem: [],
     skippedCustomChanges,
     ...releaseChecksFor(releaseChecks ?? NO_RELEASE_CHECKS, checkedRuleIds),
   })
-
-  const { byRule: notesByRule, general: generalChecks } = ruleNotes(checks)
+  const severalPlatformRuleIds = new Set(scopedRules.filter((scopedRule) => scopedRule.platforms.length > 1).map((scopedRule) => scopedRule.ruleId))
+  const { byRule: notesByRule, general: generalChecks } = mergedRuleNotes({ outcomes: outcomes ?? [], neutralChecks, severalPlatformRuleIds })
   const [notesFilter, setNotesFilter] = useState<NotesFilter>('all')
+  const [platformFilter, setPlatformFilter] = useState<PlatformFilter>('all')
+  // A platform unticked since the filter was set no longer narrows anything.
+  const shownPlatformFilter = platformFilter === 'all' || platforms.includes(platformFilter) ? platformFilter : 'all'
 
   // The warnings filter shows every rule with a warning note, which includes the can't-be-generated ones;
   // the two summary lines split that total so no rule is counted twice.
-  const cannotGenerateIds = new Set(cannotGenerate.map((note) => note.id))
+  const cannotGenerateIds = cannotGenerateRuleIds(rows)
   const actionableWarningRuleCount = [...rulesWithWarningIds(notesByRule)].filter((ruleId) => !cannotGenerateIds.has(ruleId)).length
 
-  const needsValueIds = new Set(plan?.needsValue.map((note) => note.id) ?? [])
-  const includedForAllVersionsIds = new Set(plan?.includedForAllVersions.map((rule) => rule.id) ?? [])
-  const includedAsSystemIds = new Set(plan?.includedAsSystem.map((rule) => rule.id) ?? [])
-  const allVersionsChoice = (ruleId: string): RuleIncludeChoice => ({
-    kind: 'all-versions',
-    included: includeAllVersionsRuleIds.includes(ruleId),
-    onSetIncluded: (include: boolean) => props.onSetIncludeAllVersions(ruleId, include),
-  })
-  const userSettingsChoice = (ruleId: string): RuleIncludeChoice => ({
-    kind: 'user-settings',
-    included: includeUserSettingRuleIds.includes(ruleId),
-    onSetIncluded: (include: boolean) => props.onSetIncludeUserSettings(ruleId, include),
-  })
-  const includeChoiceOf = (ruleId: string): RuleIncludeChoice | undefined => {
-    const choice = rejectedById.get(ruleId)?.includeChoice
-    if (includedForAllVersionsIds.has(ruleId) || choice === 'all-versions') return allVersionsChoice(ruleId)
-    if (includedAsSystemIds.has(ruleId) || choice === 'user-settings') return userSettingsChoice(ruleId)
-    return undefined
+  const needsValueIds = new Set(neededValues.map((note) => note.id))
+  const includeChoiceStore = {
+    allVersionsKeys: includeAllVersionsRuleIds,
+    userSettingKeys: includeUserSettingRuleIds,
+    onSetAllVersions: props.onSetIncludeAllVersions,
+    onSetUserSettings: props.onSetIncludeUserSettings,
   }
-  // Seeds no chosen output can generate have no scope entry; they are listed, left out, in the panel that seeds them.
-  const unsupportedScopedRules: ScopedRule[] = scope.cannotGenerate.map(({ ruleId, groupKey }) => ({
-    ruleId,
-    placement: 'primary',
-    groupKey,
-    groupKeys: [groupKey],
-    viaRelated: false,
-    isSeed: true,
-    supports: [],
-    platforms: [],
-    outputs: [],
-    included: false,
-  }))
-  const unsupportedReasons = new Map(scope.cannotGenerate.map(({ ruleId, reason }) => [ruleId, reason]))
-  // "Can't be generated" is kept for rules nothing can bring into the download.
-  const leftOutReasonOf = (ruleId: string): string | null => {
-    const rejected = rejectedById.get(ruleId)
-    if (rejected?.includeChoice === 'all-versions') return "Left out: mSCP doesn't list which macOS versions this rule applies to."
-    if (rejected?.includeChoice === 'user-settings') return `Left out: ${rejected.reason}`
-    const reason = rejected?.reason ?? unsupportedReasons.get(ruleId)
-    return reason === undefined ? null : `Can't be generated: ${reason}`
-  }
-
-  const unsupportedRuleIds = new Set(unsupportedScopedRules.map((scopedRule) => scopedRule.ruleId))
-  // Listed rows the download lacks, apart from ones the user unticked; the side panel's count and the filter both use this.
-  const isNotInDownload = (scopedRule: ScopedRule) =>
-    unsupportedRuleIds.has(scopedRule.ruleId) || (plan !== null && scopedRule.included && !generatedIds.has(scopedRule.ruleId))
 
   const viewOf = (scopedRule: ScopedRule): ReviewRuleView => {
     const fetchedRule = fetched.status === 'ready' ? fetched.rulesById.get(scopedRule.ruleId) : undefined
     const rule = fetchedRule?.rule
     const usableValues = rule === undefined ? {} : usableOdvValues(rule, selections[scopedRule.ruleId]?.odvValues ?? {})
     const valueText = Object.values(usableValues).map(String).join(', ')
+    const row = rowById.get(scopedRule.ruleId)
     return {
       scopedRule,
       ruleRef: fetchedRule?.ref,
       title: displayWithOdvs(rule?.title ?? rowsById.get(scopedRule.ruleId)?.title ?? scopedRule.ruleId, usableValues),
       relation: scopedRuleRelation(scopedRule),
-      removedByYou: ruleOverrides[scopedRule.ruleId] === 'exclude',
       needsValue: needsValueIds.has(scopedRule.ruleId),
       valueChip: rule !== undefined && rule.odvs.length > 0 && valueText !== '' ? valueText : null,
       valueEditor:
@@ -253,9 +244,19 @@ export function ReviewStep(props: ReviewStepProps) {
             }
           : undefined,
       notes: notesByRule.get(scopedRule.ruleId) ?? [],
-      leftOutReason: leftOutReasonOf(scopedRule.ruleId),
-      notInDownload: isNotInDownload(scopedRule),
-      includeChoice: includeChoiceOf(scopedRule.ruleId),
+      leftOutReasons: row?.leftOutReasons ?? [],
+      notInDownload: row?.notInDownload ?? false,
+      platforms: (row?.platforms ?? []).map((platformRow) => ({
+        platformId: platformRow.platformId,
+        label: platformRow.label,
+        inDownload: platformRow.inDownload,
+        removedByYou: platformRow.removedByYou,
+        outputs: platformRow.outputs,
+        leftOutReason: platformRow.leftOutReason,
+        includeChoice: includeChoiceOn(scopedRule.ruleId, platformRow, includeChoiceStore),
+      })),
+      platformPills: isSeveralPlatforms ? (row?.platformIds ?? []).map(labelOf) : [],
+      platformIds: row?.platformIds ?? [],
     }
   }
   const viewsIn = (rules: readonly ScopedRule[], groupKey: string) => rules.filter((scopedRule) => scopedRule.groupKey === groupKey).map(viewOf)
@@ -268,61 +269,53 @@ export function ReviewStep(props: ReviewStepProps) {
     return benchmark === null ? termLabel(vocabularyIndex, 'sources', framework) : benchmarkLabel(benchmark)
   }
 
-  // A rule ticked back in may turn out to list no macOS version; it is then included for all versions straight away,
-  // so one tick does what the user meant instead of leaving a second, blocked tick to make.
-  const [justTickedRuleIds, setJustTickedRuleIds] = useState<ReadonlySet<string>>(new Set())
+  // A rule ticked back in on a platform may turn out to list no macOS version; it is then included for all versions
+  // straight away, so one tick does what the user meant instead of leaving a second, blocked tick to make.
+  const [justTicked, setJustTicked] = useState<readonly { ruleId: string; platformId: string }[]>([])
   const { onSetIncludeAllVersions } = props
   useEffect(() => {
-    if (plan === null || justTickedRuleIds.size === 0) return
-    justTickedRuleIds.forEach((ruleId) => {
-      if (rejectedById.get(ruleId)?.includeChoice === 'all-versions') onSetIncludeAllVersions(ruleId, true)
-    })
-    setJustTickedRuleIds(new Set())
-  }, [plan, rejectedById, justTickedRuleIds, onSetIncludeAllVersions])
+    if (outcomes === null || justTicked.length === 0) return
+    for (const { ruleId, platformId } of justTicked) {
+      const outcome = outcomes.find((candidate) => candidate.platformId === platformId)
+      if (outcome?.rejectedById.get(ruleId)?.includeChoice === 'all-versions') onSetIncludeAllVersions(rulePlatformKey(ruleId, platformId), true)
+    }
+    setJustTicked([])
+  }, [outcomes, justTicked, onSetIncludeAllVersions])
 
   const rowProps = {
     outputs,
-    onSetIncluded: (scopedRule: ScopedRule, included: boolean) => {
-      if (included && !scopedRule.included) setJustTickedRuleIds(new Set([...justTickedRuleIds, scopedRule.ruleId]))
-      props.onSetRuleOverride(scopedRule.ruleId, overrideForInclusion(scopedRule, included, props.disabledLinkedGroups))
+    onSetIncluded: (scopedRule: ScopedRule, platformId: string, included: boolean) => {
+      const platformEntry = scopedRule.platforms.find((candidate) => candidate.platformId === platformId)
+      if (included && platformEntry?.included === false) setJustTicked([...justTicked, { ruleId: scopedRule.ruleId, platformId }])
+      props.onSetRuleOverride(rulePlatformKey(scopedRule.ruleId, platformId), overrideForInclusion(scopedRule, included, props.disabledLinkedGroups))
     },
     onChangeValues: hasValueStep ? () => props.onSetStep('values') : undefined,
     notesFilter,
+    platformFilter: shownPlatformFilter,
     highlightedBenchmarkLabels: new Set(benchmarks.map(benchmarkLabel)),
   }
 
-  const notInDownloadRules = [...scopedRules, ...unsupportedScopedRules].filter(isNotInDownload)
-  const needsValueCount = notInDownloadRules.filter((scopedRule) => needsValueIds.has(scopedRule.ruleId)).length
-  const noMacosVersionCount = notInDownloadRules.filter((scopedRule) => rejectedById.get(scopedRule.ruleId)?.includeChoice === 'all-versions').length
-  const runAsSystemCount = notInDownloadRules.filter((scopedRule) => rejectedById.get(scopedRule.ruleId)?.includeChoice === 'user-settings').length
-  const cannotGenerateCount = notInDownloadRules.filter((scopedRule) => cannotGenerateIds.has(scopedRule.ruleId)).length
-  const notInDownloadText = notInDownloadReasons({
-    needsValue: needsValueCount,
-    noMacosVersion: noMacosVersionCount,
-    runAsSystem: runAsSystemCount,
-    cannotGenerate: cannotGenerateCount,
-    couldNotLoad: notInDownloadRules.length - needsValueCount - noMacosVersionCount - runAsSystemCount - cannotGenerateCount,
-  })
-  const countsTowardsTotal = (scopedRule: ScopedRule) => scopedRule.included && (plan === null || generatedIds.has(scopedRule.ruleId))
+  const generatedIds = new Set(outcomes?.flatMap((outcome) => [...outcome.generatedRuleIds]) ?? [])
+  const notInDownloadText = notInDownloadReasons(notInDownloadCounts(rows, needsValueIds))
+  const countsTowardsTotal = (scopedRule: ScopedRule) => scopedRule.included && (outcomes === null || generatedIds.has(scopedRule.ruleId))
   const countedRules = scopedRules.filter(countsTowardsTotal)
   const totals = {
-    total: plan?.ruleCount ?? scope.counts.total,
+    total: outcomes === null ? scope.counts.total : generatedIds.size,
     fromYourFrameworks: countedRules.filter((scopedRule) => scopedRule.placement === 'primary').length,
     fromLinkedFrameworks: countedRules.filter((scopedRule) => scopedRule.placement === 'linked').length,
     removed: scopedRules.filter((scopedRule) => !scopedRule.included).length,
-    leftOut: notInDownloadRules.length,
+    leftOut: rows.filter((row) => row.notInDownload).length,
     frameworkCount: new Set(countedRules.map((scopedRule) => scopedRule.groupKey)).size,
   }
-  const remediationRules = plan?.byOutput.find((outputPlan) => outputPlan.output === 'remediation')?.generatable
   const remediationPackageCount = useMemo(
-    () => (remediationRules === undefined ? null : countRemediationPackages(remediationRules, remediationPackaging, vocabularyIndex, platformGroup)),
-    [remediationRules, remediationPackaging, vocabularyIndex, platformGroup],
+    () => (runs === null || !outputs.includes('remediation') ? null : remediationPackageCountOf(runs, remediationPackaging, vocabularyIndex)),
+    [runs, outputs, remediationPackaging, vocabularyIndex],
   )
-  const hasNothingToDownload = plan !== null && plan.ruleCount === 0
+  const hasNothingToDownload = runs !== null && generatedIds.size === 0
   const downloadAction = {
-    disabled: plan === null || hasNothingToDownload,
+    disabled: runs === null || hasNothingToDownload,
     onClick: () => {
-      if (plan !== null) void saveZip(downloadFiles(plan, context))
+      if (runs !== null) void saveZip(runDownloadFiles(runs))
     },
   }
 
@@ -337,7 +330,7 @@ export function ReviewStep(props: ReviewStepProps) {
     ...(failedCount > 0 ? [`${pluralize(failedCount, 'rule', 'rules')} could not be loaded and ${failedCount === 1 ? 'is' : 'are'} left out.`] : []),
   ]
 
-  const coverageGroups = useMemo(() => groupCoverageControls(plan?.manual ?? [], sources), [plan, sources])
+  const coverageGroups = useMemo(() => groupCoverageControls(runs === null ? [] : mergedManualEntries(runs), sources), [runs, sources])
   const chips = coveringChips({
     mode,
     selectedCount: props.selectedCount,
@@ -363,7 +356,11 @@ export function ReviewStep(props: ReviewStepProps) {
                 </span>
               ))}
               <span className="text-muted-foreground">for</span>
-              <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">{platformLabel}</span>
+              {chosenGroups.map((group) => (
+                <span key={group.id} data-testid="review-platform" className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                  {group.label}
+                </span>
+              ))}
               <span className="text-muted-foreground">covering</span>
               <CoveringChips chips={chips} />
               <Button type="button" variant="link" size="sm" className="ml-auto h-auto px-0" onClick={() => props.onSetStep('cover')}>
@@ -381,7 +378,7 @@ export function ReviewStep(props: ReviewStepProps) {
                   <ScopeGroupPanel
                     key={groupKey}
                     label={primaryLabel(groupKey)}
-                    platformLabel={platformLabel}
+                    platformLabel={isSeveralPlatforms ? null : (chosenGroups[0]?.label ?? null)}
                     rules={viewsIn(primaryRules, groupKey)}
                     {...rowProps}
                   />
@@ -423,15 +420,10 @@ export function ReviewStep(props: ReviewStepProps) {
                 yourFrameworksLabel={yourFrameworksLabel}
                 notInDownloadReasons={notInDownloadText}
                 onShowNotInDownload={() => setNotesFilter('not-in-download')}
-                outputCounts={outputs.map((output) => ({
-                  output,
-                  count: plan?.byOutput.find((outputPlan) => outputPlan.output === output)?.generatable.length ?? 0,
-                }))}
+                outputCounts={generatedCountByOutput(runs ?? [], outputs)}
                 remediationPackageCount={remediationPackageCount}
                 coverageSummary={<CoverageSummarySheet groups={coverageGroups} />}
-                showsMacosComplianceGuide={
-                  platform === 'macos' && (plan?.byOutput.find((outputPlan) => outputPlan.output === 'compliance')?.generatable.length ?? 0) > 0
-                }
+                showsMacosComplianceGuide={generatesMacosCompliance(runs ?? [])}
                 checksLine={
                   <ChecksStatusLine
                     pending={releaseChecks === null}
@@ -442,6 +434,9 @@ export function ReviewStep(props: ReviewStepProps) {
                     generalChecks={generalChecks}
                     notesFilter={notesFilter}
                     onSetNotesFilter={setNotesFilter}
+                    platformChoices={chosenGroups.map((group) => ({ platformId: group.id, label: group.label }))}
+                    platformFilter={shownPlatformFilter}
+                    onSetPlatformFilter={setPlatformFilter}
                   />
                 }
                 download={downloadAction}
@@ -461,7 +456,7 @@ export function ReviewStep(props: ReviewStepProps) {
         }
         hint={
           <span className="lg:hidden">
-            {plan === null ? (
+            {runs === null ? (
               <LoadingIndicator layout="inline" label="Loading rules…" />
             ) : hasNothingToDownload ? (
               NOTHING_TO_DOWNLOAD_REASON

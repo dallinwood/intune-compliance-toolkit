@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { useFetchedRules } from '../hooks/useFetchedRules'
 import { CoverStep } from '../components/generateWizard/CoverStep'
@@ -11,9 +11,9 @@ import { WizardProgress, type WizardProgressStep } from '../components/generateW
 import { frameworkOptions } from '../logic/generate/frameworkCatalog'
 import { GENERATE_OUTPUT_LABELS } from '../logic/generate/platforms'
 import { firstChosenGroupOfRow, rulePlatformKey } from '../logic/platformGroups'
-import { benchmarkRuleCount, coverageBreakdown, frameworkRuleCount, resolveScope, scopeRuleKeysOf, type RuleOverride, type ScopedRule, type ScopeResult } from '../logic/generate/scope'
+import { benchmarkRuleCount, coverageBreakdown, frameworkRuleCount, resolveScope, scopeRuleKeysOf, type RuleOverride, type ScopedRule } from '../logic/generate/scope'
 import { neededEntries, valueRuleEntries } from '../logic/generate/valueStep'
-import { outputsStepComplete, overridesOnPlatform, ruleIdsOnPlatform, stepStates, type WizardStep } from '../logic/generate/wizardState'
+import { outputsStepComplete, stepStates, type WizardStep } from '../logic/generate/wizardState'
 import { useGenerateWizardStore } from '../state/generateWizardStore'
 import { useRuleMappings } from '../state/mappingsContext'
 import { useSelectionStore } from '../state/selectionStore'
@@ -24,22 +24,6 @@ import type { ViewContext } from './viewContext'
 
 const NO_RULES: ReadonlySet<string> = new Set()
 const NO_SCOPED_RULES: ScopedRule[] = []
-
-// Review still covers one platform until it lists every chosen platform (plan Tasks 3 and 5): the rules that
-// platform can build, each with its outputs and inclusion there.
-function scopeOnPlatform(scope: ScopeResult, platformId: string): ScopeResult {
-  const rulesOnPlatform = (scopedRules: readonly ScopedRule[]): ScopedRule[] =>
-    scopedRules.flatMap((scopedRule) => {
-      const platformEntry = scopedRule.platforms.find((candidate) => candidate.platformId === platformId)
-      return platformEntry === undefined ? [] : [{ ...scopedRule, outputs: platformEntry.outputs, included: platformEntry.included }]
-    })
-  return {
-    ...scope,
-    primary: rulesOnPlatform(scope.primary),
-    linked: rulesOnPlatform(scope.linked),
-    cannotGenerate: scope.cannotGenerate.filter((unsupported) => unsupported.platformIds.includes(platformId)),
-  }
-}
 
 export function GenerateView({ enabledSelections, sources, coveredVersions }: Pick<ViewContext, 'enabledSelections' | 'sources' | 'coveredVersions'>) {
   const choices = {
@@ -61,34 +45,11 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
   // A restored platform the platforms file no longer lists counts as unchosen until normalize clears it.
   const chosenGroups = useChosenPlatformGroups()
   const chosenPlatformIds = useMemo(() => chosenGroups.map((group) => group.id), [chosenGroups])
-  // Review still works on one platform, the first chosen, until it lists every chosen platform.
-  const platform = chosenPlatformIds[0] ?? null
   const storedRuleOverrides = choices.ruleOverrides
-  const reviewRuleOverrides = useMemo(() => (platform === null ? {} : overridesOnPlatform(storedRuleOverrides, platform)), [storedRuleOverrides, platform])
-  const includeAllVersionsRuleIds = useMemo(
-    () => (platform === null ? [] : ruleIdsOnPlatform(choices.includeAllVersionsRuleIds, platform)),
-    [choices.includeAllVersionsRuleIds, platform],
-  )
-  const includeUserSettingRuleIds = useMemo(
-    () => (platform === null ? [] : ruleIdsOnPlatform(choices.includeUserSettingRuleIds, platform)),
-    [choices.includeUserSettingRuleIds, platform],
-  )
   const setValuesFilter = useGenerateWizardStore((state) => state.setValuesFilter)
   const setRuleOverrideByKey = useGenerateWizardStore((state) => state.setRuleOverride)
   const setIncludeAllVersionsByKey = useGenerateWizardStore((state) => state.setIncludeAllVersions)
   const setIncludeUserSettingsByKey = useGenerateWizardStore((state) => state.setIncludeUserSettings)
-  const setReviewRuleOverride = (ruleId: string, override: RuleOverride | null) => {
-    if (platform !== null) setRuleOverrideByKey(rulePlatformKey(ruleId, platform), override)
-  }
-  const setIncludeAllVersions = useCallback(
-    (ruleId: string, include: boolean) => {
-      if (platform !== null) setIncludeAllVersionsByKey(rulePlatformKey(ruleId, platform), include)
-    },
-    [platform, setIncludeAllVersionsByKey],
-  )
-  const setIncludeUserSettings = (ruleId: string, include: boolean) => {
-    if (platform !== null) setIncludeUserSettingsByKey(rulePlatformKey(ruleId, platform), include)
-  }
   const selections = useSelectionStore((state) => state.selections)
   const setOdvValue = useSelectionStore((state) => state.setOdvValue)
   const toggleOutput = useGenerateWizardStore((state) => state.toggleOutput)
@@ -246,17 +207,16 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
   }))
   const totalRules = scope?.counts.total ?? 0
   const breakdown = useMemo(() => (scope === null ? null : coverageBreakdown(scope)), [scope])
-  const reviewScope = useMemo(() => (scope === null || platform === null ? null : scopeOnPlatform(scope, platform)), [scope, platform])
   const progress = <WizardProgress steps={steps} onSelectStep={setStep} />
 
-  if (step === 'review' && reviewScope !== null && platform !== null) {
+  if (step === 'review' && scope !== null) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <ReviewStep
           progress={progress}
-          scope={reviewScope}
+          scope={scope}
           outputs={outputs}
-          platform={platform}
+          platforms={chosenPlatformIds}
           mode={mode}
           frameworks={frameworks}
           benchmarks={benchmarks}
@@ -265,18 +225,18 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
           ruleCountByBenchmark={ruleCountByBenchmark}
           followRelated={followRelated}
           disabledLinkedGroups={disabledLinkedGroups}
-          ruleOverrides={reviewRuleOverrides}
-          includeAllVersionsRuleIds={includeAllVersionsRuleIds}
-          includeUserSettingRuleIds={includeUserSettingRuleIds}
+          ruleOverrides={storedRuleOverrides}
+          includeAllVersionsRuleIds={choices.includeAllVersionsRuleIds}
+          includeUserSettingRuleIds={choices.includeUserSettingRuleIds}
           remediationPackaging={remediationPackaging}
           benchmarkLabels={benchmarkLabels}
           sources={sources}
-          coveredVersions={coveredVersions[platform] ?? []}
+          coveredVersionsByPlatform={coveredVersions}
           hasValueStep={hasValueStep}
           onSetStep={setStep}
-          onSetRuleOverride={setReviewRuleOverride}
-          onSetIncludeAllVersions={setIncludeAllVersions}
-          onSetIncludeUserSettings={setIncludeUserSettings}
+          onSetRuleOverride={setRuleOverrideByKey}
+          onSetIncludeAllVersions={setIncludeAllVersionsByKey}
+          onSetIncludeUserSettings={setIncludeUserSettingsByKey}
           onSetLinkedGroupEnabled={setLinkedGroupEnabled}
         />
       </div>

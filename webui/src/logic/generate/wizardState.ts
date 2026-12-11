@@ -108,18 +108,6 @@ export function ruleIdsOnPlatform(keys: readonly string[], platformId: GenerateP
   return keys.filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))
 }
 
-export function overridesOnPlatform(
-  ruleOverrides: Readonly<Record<string, RuleOverride>>,
-  platformId: GeneratePlatformId,
-): Record<string, RuleOverride> {
-  const prefix = rulePlatformKey('', platformId)
-  return Object.fromEntries(
-    Object.entries(ruleOverrides)
-      .filter(([key]) => key.startsWith(prefix))
-      .map(([key, override]) => [key.slice(prefix.length), override]),
-  )
-}
-
 function sameItems(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((item, position) => item === right[position])
 }
