@@ -62,6 +62,8 @@ interface RowOptions {
   benchmarks?: string[]
   checkTypes?: string[]
   targetKeys?: string[]
+  applicability?: Applicability
+  remediationTypes?: string[]
 }
 
 const APPLICABILITY_BY_SOURCE: Record<string, Applicability> = {
@@ -73,7 +75,7 @@ const NO_TARGET: Applicability = [{ target: null, version: null, benchmarks: [] 
 
 function row(ruleId: string, options: RowOptions): RuleRow {
   const sourceName = ruleId.slice(0, ruleId.indexOf('.'))
-  const applicability = APPLICABILITY_BY_SOURCE[sourceName] ?? NO_TARGET
+  const applicability = options.applicability ?? APPLICABILITY_BY_SOURCE[sourceName] ?? NO_TARGET
   return {
     ref: { id: ruleId, path: `${ruleId}.json` },
     title: ruleId,
@@ -90,7 +92,7 @@ function row(ruleId: string, options: RowOptions): RuleRow {
     tags: [],
     hasOdv: false,
     checkTypes: options.checkTypes ?? (options.status === 'automated' ? ['bash'] : []),
-    remediationTypes: [],
+    remediationTypes: options.remediationTypes ?? [],
   }
 }
 
@@ -101,7 +103,7 @@ function rowsOf(rows: RuleRow[]): Map<string, RuleRow> {
 function scopeInput(overrides: Partial<ScopeInput> & Pick<ScopeInput, 'rowsById' | 'byRule'>): ScopeInput {
   return {
     outputs: ['compliance'],
-    platform: 'macos',
+    platforms: ['macos'],
     mode: 'frameworks',
     frameworks: ['mscp', 'ism', 'lockdown_cis_windows11'],
     benchmarks: ['e8_ml1'],
@@ -159,6 +161,7 @@ describe('resolveScope', () => {
       supports: [],
       outputs: ['compliance'],
       included: true,
+      platforms: [{ platformId: 'macos', outputs: ['compliance'], included: true }],
     })
   })
 
@@ -223,11 +226,11 @@ describe('resolveScope', () => {
     expect(everything.automatableControlIds).toEqual(['ism.anchor', 'ism.deep_anchor'])
     expect(everything.counts.automatableControls).toBe(2)
 
-    const supporterExcluded = resolveScope(scopeInput({ rowsById, byRule, ruleOverrides: { 'mscp.supporter': 'exclude' } }))
+    const supporterExcluded = resolveScope(scopeInput({ rowsById, byRule, ruleOverrides: { 'macos:mscp.supporter': 'exclude' } }))
     expect(supporterExcluded.automatableControlIds).toEqual(['ism.deep_anchor'])
 
     const nothingIncluded = resolveScope(
-      scopeInput({ rowsById, byRule, ruleOverrides: { 'mscp.supporter': 'exclude' }, disabledLinkedGroups: ['nist_800_53'] }),
+      scopeInput({ rowsById, byRule, ruleOverrides: { 'macos:mscp.supporter': 'exclude' }, disabledLinkedGroups: ['nist_800_53'] }),
     )
     expect(nothingIncluded.automatableControlIds).toEqual([])
     expect(nothingIncluded.counts.automatableControls).toBe(0)
@@ -281,7 +284,7 @@ describe('resolveScope', () => {
 
   it('keeps rule overrides while a linked group is switched off', () => {
     const result = resolveScope(
-      scopeInput({ ...frameworkFixture(), disabledLinkedGroups: ['nist_800_53'], ruleOverrides: { 'mscp.deep': 'include', 'mscp.direct': 'exclude' } }),
+      scopeInput({ ...frameworkFixture(), disabledLinkedGroups: ['nist_800_53'], ruleOverrides: { 'macos:mscp.deep': 'include', 'macos:mscp.direct': 'exclude' } }),
     )
     expect(scopedRule(result.linked, 'mscp.deep').included).toBe(true)
     expect(scopedRule(result.primary, 'mscp.direct').included).toBe(false)
@@ -305,12 +308,13 @@ describe('resolveScope', () => {
   })
 
   it('reports automated seeds no chosen output can generate', () => {
-    const result = withWindowsOutputsRemoved(() => resolveScope(scopeInput({ ...frameworkFixture(), platform: 'windows', outputs: ['compliance'] })))
+    const result = withWindowsOutputsRemoved(() => resolveScope(scopeInput({ ...frameworkFixture(), platforms: ['windows'], outputs: ['compliance'] })))
     expect(result.cannotGenerate).toEqual([
       {
         ruleId: 'lockdown_cis_windows11.windows_check',
         reason: 'No generator for Compliance policies on Windows yet',
         groupKey: 'lockdown_cis_windows11|e8_ml1',
+        platformIds: ['windows'],
       },
     ])
     expect(ruleIds(result.primary)).toEqual([])
@@ -318,7 +322,7 @@ describe('resolveScope', () => {
 
   it('names every chosen output in the cannot-generate reason', () => {
     const result = withWindowsOutputsRemoved(() =>
-      resolveScope(scopeInput({ ...frameworkFixture(), platform: 'windows', outputs: ['compliance', 'configuration', 'remediation'] })),
+      resolveScope(scopeInput({ ...frameworkFixture(), platforms: ['windows'], outputs: ['compliance', 'configuration', 'remediation'] })),
     )
     expect(result.cannotGenerate[0].reason).toBe(
       'No generator for Compliance policies, Configuration profiles or Remediation scripts on Windows yet',
@@ -387,12 +391,119 @@ describe('resolveScope', () => {
   })
 })
 
+describe('resolveScope over several platforms', () => {
+  const MACOS_ONLY = applicabilityOfVersions({ 'macOS 27.0': [] })
+  const WINDOWS_ONLY = applicabilityOfVersions({ 'Windows 11': [] })
+  const ON_BOTH = applicabilityOfVersions({ 'macOS 27.0': [], 'Windows 11': [] })
+
+  // acme.m1 is on macOS, acme.w1 on Windows, acme.b1 on both; ism.a1 is an untargeted manual control m1 and w1 support.
+  function platformsFixture() {
+    const rowsById = rowsOf([
+      row('acme.m1', { status: 'automated', applicability: MACOS_ONLY, checkTypes: ['bash'] }),
+      row('acme.w1', { status: 'automated', applicability: WINDOWS_ONLY, checkTypes: ['powershell'], remediationTypes: ['powershell'] }),
+      row('acme.b1', { status: 'automated', applicability: ON_BOTH, checkTypes: ['bash', 'powershell'] }),
+      row('ism.a1', { status: 'manual' }),
+    ])
+    const byRule: ByRule = new Map()
+    supports(byRule, 'acme.m1', 'ism.a1')
+    supports(byRule, 'acme.w1', 'ism.a1')
+    return { rowsById, byRule }
+  }
+
+  it('takes a rule that is on any chosen platform', () => {
+    const both = resolveScope(scopeInput({ ...platformsFixture(), platforms: ['macos', 'windows'], frameworks: ['acme'], benchmarks: [] }))
+    expect(ruleIds(both.primary)).toEqual(['acme.b1', 'acme.m1', 'acme.w1'])
+    const windowsOnly = resolveScope(scopeInput({ ...platformsFixture(), platforms: ['windows'], frameworks: ['acme'], benchmarks: [] }))
+    expect(ruleIds(windowsOnly.primary)).toEqual(['acme.b1', 'acme.w1'])
+  })
+
+  it('lists a rule on two platforms once, with an inclusion per platform', () => {
+    const result = resolveScope(
+      scopeInput({
+        ...platformsFixture(),
+        platforms: ['macos', 'windows'],
+        frameworks: ['acme'],
+        benchmarks: [],
+        ruleOverrides: { 'macos:acme.b1': 'exclude' },
+      }),
+    )
+    expect([...result.primary, ...result.linked].filter((candidate) => candidate.ruleId === 'acme.b1')).toHaveLength(1)
+    const onBoth = scopedRule(result.primary, 'acme.b1')
+    expect(onBoth.platforms.map((entry) => entry.platformId)).toEqual(['macos', 'windows'])
+    expect(onBoth.platforms[0].included).toBe(false)
+    expect(onBoth.platforms[1].included).toBe(true)
+    expect(onBoth.included).toBe(true)
+    expect(result.counts.total).toBe(3)
+  })
+
+  it('leaves a rule out when it is excluded on every platform', () => {
+    const result = resolveScope(
+      scopeInput({
+        ...platformsFixture(),
+        platforms: ['macos', 'windows'],
+        frameworks: ['acme'],
+        benchmarks: [],
+        ruleOverrides: { 'macos:acme.b1': 'exclude', 'windows:acme.b1': 'exclude' },
+      }),
+    )
+    expect(scopedRule(result.primary, 'acme.b1').included).toBe(false)
+    expect(result.counts.total).toBe(2)
+  })
+
+  it('works out the outputs each platform can build for a rule', () => {
+    const result = resolveScope(
+      scopeInput({ ...platformsFixture(), platforms: ['macos', 'windows'], outputs: ['compliance', 'remediation'], frameworks: ['acme'], benchmarks: [] }),
+    )
+    expect(scopedRule(result.primary, 'acme.m1').platforms).toEqual([{ platformId: 'macos', outputs: ['compliance'], included: true }])
+    expect(scopedRule(result.primary, 'acme.w1').platforms).toEqual([{ platformId: 'windows', outputs: ['compliance', 'remediation'], included: true }])
+    expect(scopedRule(result.primary, 'acme.w1').outputs).toEqual(['compliance', 'remediation'])
+    expect(result.cannotGenerate.map((unsupported) => unsupported.ruleId)).not.toContain('acme.m1')
+  })
+
+  it('names only the platforms a rule is on when nothing can build it', () => {
+    const result = withWindowsOutputsRemoved(() =>
+      resolveScope(scopeInput({ ...platformsFixture(), platforms: ['macos', 'windows'], frameworks: ['acme'], benchmarks: [] })),
+    )
+    expect(result.cannotGenerate).toEqual([
+      { ruleId: 'acme.w1', reason: 'No generator for Compliance policies on Windows yet', groupKey: 'acme', platformIds: ['windows'] },
+    ])
+    expect(scopedRule(result.primary, 'acme.b1').platforms.map((entry) => entry.platformId)).toEqual(['macos'])
+  })
+
+  it('shares a manual control between platforms', () => {
+    const result = resolveScope(scopeInput({ ...platformsFixture(), platforms: ['macos', 'windows'], frameworks: ['ism'], benchmarks: [] }))
+    expect(result.anchorIds).toEqual(['ism.a1'])
+    expect(scopedRule(result.primary, 'acme.m1').supports.map((support) => support.controlId)).toEqual(['ism.a1'])
+    expect(scopedRule(result.primary, 'acme.w1').supports.map((support) => support.controlId)).toEqual(['ism.a1'])
+  })
+
+  it('counts the rules a framework brings on every chosen platform', () => {
+    const rowsById = rowsOf([
+      ...['one', 'two', 'three'].map((name) => row(`acme.mac_${name}`, { status: 'automated', applicability: MACOS_ONLY })),
+      ...['one', 'two', 'three', 'four'].map((name) =>
+        row(`acme.win_${name}`, { status: 'automated', applicability: WINDOWS_ONLY, checkTypes: ['powershell'] }),
+      ),
+    ])
+    const countInput = {
+      outputs: ['compliance'] as const,
+      platforms: ['macos', 'windows'] as const,
+      selectedRuleIds: new Set<string>(),
+      followRelated: false,
+      disabledLinkedGroups: [],
+      ruleOverrides: {},
+      rowsById,
+      byRule: new Map(),
+    }
+    expect(frameworkRuleCount(countInput, 'acme')).toBe(7)
+  })
+})
+
 describe('frameworkRuleCount and benchmarkRuleCount', () => {
   const { rowsById, byRule } = frameworkFixture()
   rowsById.set('mscp.other_benchmark', row('mscp.other_benchmark', { status: 'automated', benchmarks: ['cis_lvl1'] }))
   const baseInput = {
     outputs: ['compliance'] as const,
-    platform: 'macos' as const,
+    platforms: ['macos'] as const,
     selectedRuleIds: new Set<string>(),
     followRelated: false,
     disabledLinkedGroups: [],
@@ -405,7 +516,7 @@ describe('frameworkRuleCount and benchmarkRuleCount', () => {
     expect(frameworkRuleCount(baseInput, 'mscp')).toBe(4)
     expect(frameworkRuleCount(baseInput, 'ism')).toBe(2)
     expect(frameworkRuleCount({ ...baseInput, disabledLinkedGroups: ['nist_800_53'] }, 'ism')).toBe(1)
-    expect(frameworkRuleCount({ ...baseInput, platform: 'windows' }, 'mscp')).toBe(0)
+    expect(frameworkRuleCount({ ...baseInput, platforms: ['windows'] as const }, 'mscp')).toBe(0)
   })
 
   it('counts the included rules one benchmark of a framework resolves to', () => {
@@ -493,7 +604,7 @@ describe('coverageBreakdown', () => {
 
   it('counts only included rules in each group', () => {
     const scope = resolveScope(
-      scopeInput({ ...breakdownFixture(), frameworks: ['mscp', 'ism'], benchmarks: ['e8_ml1'], ruleOverrides: { 'mscp.plain': 'exclude' } }),
+      scopeInput({ ...breakdownFixture(), frameworks: ['mscp', 'ism'], benchmarks: ['e8_ml1'], ruleOverrides: { 'macos:mscp.plain': 'exclude' } }),
     )
     expect(coverageBreakdown(scope)).toMatchObject({
       byGroup: [

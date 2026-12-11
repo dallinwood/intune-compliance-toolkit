@@ -27,8 +27,27 @@ function storedValue(ruleId: string, value: string | number): SelectionMap {
   return { [ruleId]: { ref: { id: ruleId, path: `${ruleId}.json` }, enabled: false, odvValues: { value } } }
 }
 
+const NO_PLATFORM = () => undefined
+
 describe('valueRuleEntries', () => {
   beforeEach(installCommittedPlatformGroups)
+
+  it("checks each rule's values on its own platform", () => {
+    const stringOdv = numberOdv({ datatype: 'string', validation: null, recommended: 'x' })
+    const macosRule = inlineRule({
+      upstreamId: 'on_macos',
+      overrides: {
+        odvs: [stringOdv],
+        applicability: applicabilityOfVersions({ 'macOS 27.0': [] }),
+        check: macosCheck(ruleCheck('echo $ODV_value', { type: 'string', value: 'PASS' })),
+      },
+    })
+    const windowsRule = inlineRule({ upstreamId: 'on_windows', overrides: { odvs: [stringOdv], applicability: applicabilityOfVersions({ 'Windows 11': [] }) } })
+    const selections = { ...storedValue(macosRule.id, 'C:\\Temp'), ...storedValue(windowsRule.id, 'C:\\Temp') }
+    const platformOfRule = (ruleId: string) => committedPlatformGroup(ruleId === macosRule.id ? 'macos' : 'windows')
+
+    expect(valueRuleEntries([macosRule, windowsRule], selections, platformOfRule).map((entry) => entry.status)).toEqual(['needed', 'set'])
+  })
 
   it('checks values the way the chosen platform will use them', () => {
     const stringOdv = numberOdv({ datatype: 'string', validation: null, recommended: 'x' })
@@ -42,14 +61,14 @@ describe('valueRuleEntries', () => {
     })
     const backslashValue = storedValue(rule.id, 'C:\\Temp')
 
-    expect(valueRuleEntries([rule], backslashValue, committedPlatformGroup('macos'))[0].status).toBe('needed')
-    expect(valueRuleEntries([rule], backslashValue, committedPlatformGroup('windows'))[0].status).toBe('set')
+    expect(valueRuleEntries([rule], backslashValue, () => committedPlatformGroup('macos'))[0].status).toBe('needed')
+    expect(valueRuleEntries([rule], backslashValue, () => committedPlatformGroup('windows'))[0].status).toBe('set')
   })
 
   it('marks a rule with no default and no stored value as needed', () => {
     const rule = ruleWith('no_default', numberOdv({ recommended: null as unknown as number }))
 
-    expect(valueRuleEntries([rule], {})).toEqual([
+    expect(valueRuleEntries([rule], {}, NO_PLATFORM)).toEqual([
       { ruleId: rule.id, status: 'needed', odvStatuses: [{ name: 'value', status: 'needed' }] },
     ])
   })
@@ -57,25 +76,25 @@ describe('valueRuleEntries', () => {
   it('marks a rule that only has its default as default', () => {
     const rule = ruleWith('with_default', numberOdv())
 
-    expect(valueRuleEntries([rule], {})[0].status).toBe('default')
+    expect(valueRuleEntries([rule], {}, NO_PLATFORM)[0].status).toBe('default')
   })
 
   it('treats an invalid stored value as needed', () => {
     const rule = ruleWith('bad_stored', numberOdv({ recommended: null as unknown as number }))
 
-    expect(valueRuleEntries([rule], storedValue(rule.id, 5000))[0].status).toBe('needed')
+    expect(valueRuleEntries([rule], storedValue(rule.id, 5000), NO_PLATFORM)[0].status).toBe('needed')
   })
 
   it('marks a stored value equal to the default as default', () => {
     const rule = ruleWith('stored_default', numberOdv())
 
-    expect(valueRuleEntries([rule], storedValue(rule.id, '15'))[0].status).toBe('default')
+    expect(valueRuleEntries([rule], storedValue(rule.id, '15'), NO_PLATFORM)[0].status).toBe('default')
   })
 
   it('marks a usable stored value as set', () => {
     const rule = ruleWith('good_stored', numberOdv())
 
-    expect(valueRuleEntries([rule], storedValue(rule.id, 20))[0].status).toBe('set')
+    expect(valueRuleEntries([rule], storedValue(rule.id, 20), NO_PLATFORM)[0].status).toBe('set')
   })
 
   it('is needed when any one of several values is needed', () => {
@@ -84,7 +103,7 @@ describe('valueRuleEntries', () => {
       overrides: { odvs: [numberOdv({ name: 'first' }), numberOdv({ name: 'second', recommended: null as unknown as number })] },
     })
 
-    const [entry] = valueRuleEntries([rule], {})
+    const [entry] = valueRuleEntries([rule], {}, NO_PLATFORM)
 
     expect(entry.status).toBe('needed')
     expect(entry.odvStatuses.map((odvStatus) => odvStatus.status)).toEqual(['default', 'needed'])
@@ -95,13 +114,13 @@ describe('valueRuleEntries agrees with the generator', () => {
   it('treats an invalid stored value as needed even when a default exists', () => {
     const rule = ruleWith('bad_stored_with_default', numberOdv({ recommended: 6 }))
 
-    expect(valueRuleEntries([rule], storedValue(rule.id, "12'"))[0].status).toBe('needed')
+    expect(valueRuleEntries([rule], storedValue(rule.id, "12'"), NO_PLATFORM)[0].status).toBe('needed')
   })
 
   it('treats a default that fails validation as needed', () => {
     const rule = ruleWith('bad_default', numberOdv({ recommended: 5000 }))
 
-    expect(valueRuleEntries([rule], {})[0].status).toBe('needed')
+    expect(valueRuleEntries([rule], {}, NO_PLATFORM)[0].status).toBe('needed')
   })
 })
 

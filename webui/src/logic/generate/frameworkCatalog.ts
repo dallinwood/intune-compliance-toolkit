@@ -15,14 +15,14 @@ export interface FrameworkOption {
 export function frameworkOptions(
   rows: readonly RuleRow[],
   sources: readonly ManifestSource[],
-  platform: PlatformGroup,
+  platforms: readonly PlatformGroup[],
   vocabularyIndex: VocabularyIndex,
 ): FrameworkOption[] {
   const benchmarkCodesBySource = new Map<string, Set<string>>()
   const platformSources = new Set<string>()
   const sourcesWithUntargetedRules = new Set<string>()
   for (const row of rows) {
-    if (isRowOnGroup(row, platform)) platformSources.add(row.sourceName)
+    if (platforms.some((platform) => isRowOnGroup(row, platform))) platformSources.add(row.sourceName)
     if (row.targetKeys.includes(NO_TARGET_KEY)) sourcesWithUntargetedRules.add(row.sourceName)
     const codes = benchmarkCodesBySource.get(row.sourceName) ?? new Set<string>()
     for (const benchmark of row.benchmarks) codes.add(benchmark)

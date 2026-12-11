@@ -10,19 +10,36 @@ import { WizardFooter } from '../components/generateWizard/WizardFooter'
 import { WizardProgress, type WizardProgressStep } from '../components/generateWizard/WizardProgress'
 import { frameworkOptions } from '../logic/generate/frameworkCatalog'
 import { GENERATE_OUTPUT_LABELS } from '../logic/generate/platforms'
-import { platformGroupById, platformGroups, rulePlatformKey } from '../logic/platformGroups'
-import { benchmarkRuleCount, coverageBreakdown, frameworkRuleCount, resolveScope, type RuleOverride, type ScopedRule } from '../logic/generate/scope'
+import { firstChosenGroupOfRow, rulePlatformKey } from '../logic/platformGroups'
+import { benchmarkRuleCount, coverageBreakdown, frameworkRuleCount, resolveScope, type RuleOverride, type ScopedRule, type ScopeResult } from '../logic/generate/scope'
 import { neededEntries, valueRuleEntries } from '../logic/generate/valueStep'
 import { overridesOnPlatform, ruleIdsOnPlatform, stepStates, type WizardStep } from '../logic/generate/wizardState'
 import { useGenerateWizardStore } from '../state/generateWizardStore'
 import { useRuleMappings } from '../state/mappingsContext'
 import { useSelectionStore } from '../state/selectionStore'
+import { useChosenPlatformGroups } from '../state/useChosenPlatformGroups'
 import { useVocabularyIndex } from '../state/vocabularyContext'
 import { Button } from '@/components/ui/button'
 import type { ViewContext } from './viewContext'
 
 const NO_RULES: ReadonlySet<string> = new Set()
 const NO_SCOPED_RULES: ScopedRule[] = []
+
+// Review still covers one platform until it lists every chosen platform (plan Tasks 3 and 5): the rules that
+// platform can build, each with its outputs and inclusion there.
+function scopeOnPlatform(scope: ScopeResult, platformId: string): ScopeResult {
+  const rulesOnPlatform = (scopedRules: readonly ScopedRule[]): ScopedRule[] =>
+    scopedRules.flatMap((scopedRule) => {
+      const platformEntry = scopedRule.platforms.find((candidate) => candidate.platformId === platformId)
+      return platformEntry === undefined ? [] : [{ ...scopedRule, outputs: platformEntry.outputs, included: platformEntry.included }]
+    })
+  return {
+    ...scope,
+    primary: rulesOnPlatform(scope.primary),
+    linked: rulesOnPlatform(scope.linked),
+    cannotGenerate: scope.cannotGenerate.filter((unsupported) => unsupported.platformIds.includes(platformId)),
+  }
+}
 
 export function GenerateView({ enabledSelections, sources, coveredVersions }: Pick<ViewContext, 'enabledSelections' | 'sources' | 'coveredVersions'>) {
   const choices = {
@@ -41,11 +58,13 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     remediationPackaging: useGenerateWizardStore((state) => state.remediationPackaging),
   }
   const { step, outputs, platforms, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, valuesFilter, remediationPackaging } = choices
-  // Scope, values and review still work on one platform: the first chosen one the platforms file lists.
   // A restored platform the platforms file no longer lists counts as unchosen until normalize clears it.
-  const platform = platforms.find((platformId) => platformGroups().some((group) => group.id === platformId)) ?? null
+  const chosenGroups = useChosenPlatformGroups()
+  const chosenPlatformIds = useMemo(() => chosenGroups.map((group) => group.id), [chosenGroups])
+  // Review still works on one platform, the first chosen, until it lists every chosen platform.
+  const platform = chosenPlatformIds[0] ?? null
   const storedRuleOverrides = choices.ruleOverrides
-  const ruleOverrides = useMemo(() => (platform === null ? {} : overridesOnPlatform(storedRuleOverrides, platform)), [storedRuleOverrides, platform])
+  const reviewRuleOverrides = useMemo(() => (platform === null ? {} : overridesOnPlatform(storedRuleOverrides, platform)), [storedRuleOverrides, platform])
   const includeAllVersionsRuleIds = useMemo(
     () => (platform === null ? [] : ruleIdsOnPlatform(choices.includeAllVersionsRuleIds, platform)),
     [choices.includeAllVersionsRuleIds, platform],
@@ -58,7 +77,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
   const setRuleOverrideByKey = useGenerateWizardStore((state) => state.setRuleOverride)
   const setIncludeAllVersionsByKey = useGenerateWizardStore((state) => state.setIncludeAllVersions)
   const setIncludeUserSettingsByKey = useGenerateWizardStore((state) => state.setIncludeUserSettings)
-  const setRuleOverride = (ruleId: string, override: RuleOverride | null) => {
+  const setReviewRuleOverride = (ruleId: string, override: RuleOverride | null) => {
     if (platform !== null) setRuleOverrideByKey(rulePlatformKey(ruleId, platform), override)
   }
   const setIncludeAllVersions = useCallback(
@@ -88,8 +107,8 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
   const selectedRuleIds = useMemo(() => new Set(enabledSelections.map((selection) => selection.ref.id)), [enabledSelections])
 
   const options = useMemo(
-    () => (platform === null ? [] : frameworkOptions([...rowsById.values()], sources, platformGroupById(platform), vocabularyIndex)),
-    [platform, rowsById, sources, vocabularyIndex],
+    () => (chosenGroups.length === 0 ? [] : frameworkOptions([...rowsById.values()], sources, chosenGroups, vocabularyIndex)),
+    [chosenGroups, rowsById, sources, vocabularyIndex],
   )
   const carryingSourcesByBenchmark = useMemo(() => {
     const carryingSources = new Map<string, string[]>()
@@ -104,8 +123,8 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
   const { ruleCountByFramework, ruleCountByBenchmark } = useMemo(() => {
     const frameworkCounts = new Map<string, number>()
     const benchmarkCounts = new Map<string, Map<string, number>>()
-    if (platform === null) return { ruleCountByFramework: frameworkCounts, ruleCountByBenchmark: benchmarkCounts }
-    const countInput = { outputs, platform, selectedRuleIds: NO_RULES, followRelated, disabledLinkedGroups: [], ruleOverrides: {}, rowsById, byRule }
+    if (chosenPlatformIds.length === 0) return { ruleCountByFramework: frameworkCounts, ruleCountByBenchmark: benchmarkCounts }
+    const countInput = { outputs, platforms: chosenPlatformIds, selectedRuleIds: NO_RULES, followRelated, disabledLinkedGroups: [], ruleOverrides: {}, rowsById, byRule }
     for (const option of options) {
       frameworkCounts.set(option.sourceName, frameworkRuleCount(countInput, option.sourceName))
       benchmarkCounts.set(
@@ -114,7 +133,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
       )
     }
     return { ruleCountByFramework: frameworkCounts, ruleCountByBenchmark: benchmarkCounts }
-  }, [options, platform, outputs, followRelated, rowsById, byRule])
+  }, [options, chosenPlatformIds, outputs, followRelated, rowsById, byRule])
 
   const handleToggleFramework = (sourceName: string) => {
     const option = options.find((candidate) => candidate.sourceName === sourceName)
@@ -127,10 +146,22 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
 
   const scope = useMemo(
     () =>
-      platform === null
+      chosenPlatformIds.length === 0
         ? null
-        : resolveScope({ outputs, platform, mode, frameworks, benchmarks, selectedRuleIds, followRelated, disabledLinkedGroups, ruleOverrides, rowsById, byRule }),
-    [platform, outputs, mode, frameworks, benchmarks, selectedRuleIds, followRelated, disabledLinkedGroups, ruleOverrides, rowsById, byRule],
+        : resolveScope({
+            outputs,
+            platforms: chosenPlatformIds,
+            mode,
+            frameworks,
+            benchmarks,
+            selectedRuleIds,
+            followRelated,
+            disabledLinkedGroups,
+            ruleOverrides: storedRuleOverrides,
+            rowsById,
+            byRule,
+          }),
+    [chosenPlatformIds, outputs, mode, frameworks, benchmarks, selectedRuleIds, followRelated, disabledLinkedGroups, storedRuleOverrides, rowsById, byRule],
   )
 
   // Until the library has loaded there are no rows, and pruning against an
@@ -142,17 +173,16 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
       frameworksByBenchmark: carryingSourcesByBenchmark,
       offeredBenchmarks: new Set(carryingSourcesByBenchmark.keys()),
       scopeRuleKeys: new Set(
-        scope === null || platform === null
+        scope === null
           ? []
           : [...scope.primary, ...scope.linked]
-              .map((scopedRule) => scopedRule.ruleId)
-              .concat(scope.cannotGenerate.map((rule) => rule.ruleId))
-              .map((ruleId) => rulePlatformKey(ruleId, platform)),
+              .flatMap((scopedRule) => scopedRule.platforms.map((platformEntry) => rulePlatformKey(scopedRule.ruleId, platformEntry.platformId)))
+              .concat(scope.cannotGenerate.flatMap((unsupported) => unsupported.platformIds.map((platformId) => rulePlatformKey(unsupported.ruleId, platformId)))),
       ),
       linkedGroupKeys: new Set(scope === null ? [] : scope.linkedGroups.map((group) => group.groupKey)),
       selectedCount: selectedRuleIds.size,
     })
-  }, [rowsById, options, carryingSourcesByBenchmark, scope, platform, selectedRuleIds, normalize])
+  }, [rowsById, options, carryingSourcesByBenchmark, scope, selectedRuleIds, normalize])
 
   const scopedValueRules = useMemo(
     () =>
@@ -160,9 +190,12 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
         ? NO_SCOPED_RULES
         : [...scope.primary, ...scope.linked].filter(
             // A rule the user left out stays listed, so leaving one out keeps its card (with undo) and the step itself.
-            (scopedRule) => (scopedRule.included || ruleOverrides[scopedRule.ruleId] === 'exclude') && rowsById.get(scopedRule.ruleId)?.hasOdv === true,
+            (scopedRule) =>
+              (scopedRule.included ||
+                scopedRule.platforms.some((platformEntry) => storedRuleOverrides[rulePlatformKey(scopedRule.ruleId, platformEntry.platformId)] === 'exclude')) &&
+              rowsById.get(scopedRule.ruleId)?.hasOdv === true,
           ),
-    [scope, rowsById, ruleOverrides],
+    [scope, rowsById, storedRuleOverrides],
   )
   const hasValueStep = scopedValueRules.length > 0
   // A restored visit can be on a values or review step that this run no longer has.
@@ -183,13 +216,26 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
         : null,
     [fetchedValueRules, scopedValueRules],
   )
-  const valueEntries = useMemo(
-    () => (fetchedRulesInScope === null ? [] : valueRuleEntries(fetchedRulesInScope.map((fetched) => fetched.rule), selections, platform === null ? undefined : platformGroupById(platform))),
-    [fetchedRulesInScope, selections, platform],
-  )
+  const valueEntries = useMemo(() => {
+    if (fetchedRulesInScope === null) return []
+    const platformOfRule = (ruleId: string) => {
+      const row = rowsById.get(ruleId)
+      return row === undefined ? undefined : firstChosenGroupOfRow(row, chosenGroups)
+    }
+    return valueRuleEntries(fetchedRulesInScope.map((fetched) => fetched.rule), selections, platformOfRule)
+  }, [fetchedRulesInScope, selections, rowsById, chosenGroups])
   const valueLoadProgress = fetchedValueRules.status === 'loading' ? fetchedValueRules : null
-  const neededValueCount = neededEntries(valueEntries, ruleOverrides).length
   const scopedByRuleId = useMemo(() => new Map(scopedValueRules.map((scopedRule) => [scopedRule.ruleId, scopedRule])), [scopedValueRules])
+  // The values step leaves a rule out, or puts it back, on every platform it is built on, so it reads
+  // per rule: listed but included nowhere means the user left it out.
+  const valueStepRuleOverrides = useMemo(
+    () => Object.fromEntries(scopedValueRules.filter((scopedRule) => !scopedRule.included).map((scopedRule) => [scopedRule.ruleId, 'exclude' as const])),
+    [scopedValueRules],
+  )
+  const setValueStepRuleOverride = (ruleId: string, override: RuleOverride | null) => {
+    for (const platformEntry of scopedByRuleId.get(ruleId)?.platforms ?? []) setRuleOverrideByKey(rulePlatformKey(ruleId, platformEntry.platformId), override)
+  }
+  const neededValueCount = neededEntries(valueEntries, valueStepRuleOverrides).length
   const benchmarkLabels = useMemo(
     () => new Map(options.flatMap((option) => option.benchmarks.map((benchmark) => [benchmark.code, benchmark.label] as const))),
     [options],
@@ -206,14 +252,15 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
   }))
   const totalRules = scope?.counts.total ?? 0
   const breakdown = useMemo(() => (scope === null ? null : coverageBreakdown(scope)), [scope])
+  const reviewScope = useMemo(() => (scope === null || platform === null ? null : scopeOnPlatform(scope, platform)), [scope, platform])
   const progress = <WizardProgress steps={steps} onSelectStep={setStep} />
 
-  if (step === 'review' && scope !== null && platform !== null) {
+  if (step === 'review' && reviewScope !== null && platform !== null) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <ReviewStep
           progress={progress}
-          scope={scope}
+          scope={reviewScope}
           outputs={outputs}
           platform={platform}
           mode={mode}
@@ -224,7 +271,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
           ruleCountByBenchmark={ruleCountByBenchmark}
           followRelated={followRelated}
           disabledLinkedGroups={disabledLinkedGroups}
-          ruleOverrides={ruleOverrides}
+          ruleOverrides={reviewRuleOverrides}
           includeAllVersionsRuleIds={includeAllVersionsRuleIds}
           includeUserSettingRuleIds={includeUserSettingRuleIds}
           remediationPackaging={remediationPackaging}
@@ -233,7 +280,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
           coveredVersions={coveredVersions[platform] ?? []}
           hasValueStep={hasValueStep}
           onSetStep={setStep}
-          onSetRuleOverride={setRuleOverride}
+          onSetRuleOverride={setReviewRuleOverride}
           onSetIncludeAllVersions={setIncludeAllVersions}
           onSetIncludeUserSettings={setIncludeUserSettings}
           onSetLinkedGroupEnabled={setLinkedGroupEnabled}
@@ -280,10 +327,10 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
             valuesFilter={valuesFilter}
             benchmarkLabels={benchmarkLabels}
             chosenBenchmarks={mode === 'frameworks' ? benchmarks : []}
-            ruleOverrides={ruleOverrides}
+            ruleOverrides={valueStepRuleOverrides}
             onFilterChange={setValuesFilter}
             onFill={(fillEntries) => fillEntries.forEach((fill) => setOdvValue(fill.ref, fill.name, fill.value))}
-            onSetRuleOverride={setRuleOverride}
+            onSetRuleOverride={setValueStepRuleOverride}
           />
         )}
       </main>

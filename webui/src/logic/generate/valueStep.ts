@@ -76,10 +76,15 @@ function isSetByUser(rule: Rule, odv: Odv, storedValues: OdvValues, platform?: P
   return resolution.kind === 'usable' && resolution.source === 'stored'
 }
 
-// The platform is the one being generated for, so values are checked the way its generator will use them.
-export function valueRuleEntries(rules: readonly Rule[], selections: SelectionMap, platform?: PlatformGroup): ValueRuleEntry[] {
+// Each rule's values are checked on the platform it is generated for, the way that platform's generator will use them.
+export function valueRuleEntries(
+  rules: readonly Rule[],
+  selections: SelectionMap,
+  platformOfRule: (ruleId: string) => PlatformGroup | undefined,
+): ValueRuleEntry[] {
   return rules.map((rule) => {
     const storedValues = selections[rule.id]?.odvValues ?? {}
+    const platform = platformOfRule(rule.id)
     const odvStatuses = rule.odvs.map((odv) => ({ name: odv.name, status: odvStatus(rule, odv, storedValues, platform) }))
     return { ruleId: rule.id, status: ruleStatus(odvStatuses), odvStatuses }
   })

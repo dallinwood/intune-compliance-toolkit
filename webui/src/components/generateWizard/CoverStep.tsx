@@ -16,7 +16,7 @@ const EMPTY_BREAKDOWN: CoverageBreakdown = { byGroup: [], linkedByGroup: [], ove
 
 export interface CoverStepProps {
   outputs: readonly GenerateOutput[]
-  // The first chosen platform; the frameworks below are still listed for it alone.
+  // The first chosen platform, named on the framework cards until the platform choice moves to step 1.
   platform: GeneratePlatformId | null
   platforms: readonly GeneratePlatformId[]
   mode: WizardChoices['mode']

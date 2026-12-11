@@ -160,6 +160,10 @@ export function chosenGroupsOfRow(row: RuleRow, groups: readonly PlatformGroup[]
   return groups.filter((group) => isRowOnGroup(row, group))
 }
 
+export function firstChosenGroupOfRow(row: RuleRow, groups: readonly PlatformGroup[]): PlatformGroup | undefined {
+  return groups.find((group) => isRowOnGroup(row, group))
+}
+
 // Per-rule choices are kept per platform, because the same rule can be left out on one platform and built on another.
 export function rulePlatformKey(ruleId: string, platformId: string): string {
   return `${platformId}:${ruleId}`

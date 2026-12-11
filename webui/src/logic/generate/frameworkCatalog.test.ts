@@ -59,7 +59,7 @@ const EVERY_SOURCE_ROWS = SOURCES.map((candidate) => row(candidate.name, []))
 
 describe('frameworkOptions', () => {
   it('offers mSCP then the control frameworks for macOS', () => {
-    const options = frameworkOptions(EVERY_SOURCE_ROWS, SOURCES, platformGroupById('macos'), EMPTY_VOCABULARY_INDEX)
+    const options = frameworkOptions(EVERY_SOURCE_ROWS, SOURCES, [platformGroupById('macos')], EMPTY_VOCABULARY_INDEX)
     expect(options.map((option) => [option.sourceName, option.kind, option.label])).toEqual([
       ['mscp', 'platform', 'NIST macOS Security Compliance Project'],
       ['asd_ism', 'control', 'ASD Information Security Manual'],
@@ -82,7 +82,7 @@ describe('frameworkOptions', () => {
       source('acme_server', 'Acme Server'),
       source('empty_source', 'Empty'),
     ]
-    const options = frameworkOptions(rows, sources, platformGroupById('windows'), EMPTY_VOCABULARY_INDEX)
+    const options = frameworkOptions(rows, sources, [platformGroupById('windows')], EMPTY_VOCABULARY_INDEX)
     expect(options.map((option) => [option.sourceName, option.kind])).toEqual([
       ['acme_controls', 'control'],
       ['controls_with_custom_script', 'control'],
@@ -92,7 +92,7 @@ describe('frameworkOptions', () => {
   it('platform frameworks come from rows on the group', () => {
     const rows = [...EVERY_SOURCE_ROWS, row('acme_windows', [], applicabilityOfVersions({ 'Windows 10': [] }))]
     const sources = [...SOURCES, source('acme_windows', 'Acme Windows')]
-    const platformSources = frameworkOptions(rows, sources, platformGroupById('windows'), EMPTY_VOCABULARY_INDEX)
+    const platformSources = frameworkOptions(rows, sources, [platformGroupById('windows')], EMPTY_VOCABULARY_INDEX)
       .filter((option) => option.kind === 'platform')
       .map((option) => option.sourceName)
     expect(platformSources).toEqual(['lockdown_cis_windows11', 'acme_windows'])
@@ -105,7 +105,7 @@ describe('frameworkOptions', () => {
       row('nist_800_53', ['nist_800_53_moderate']),
       row('asd_ism', []),
     ]
-    const options = frameworkOptions(rows, SOURCES, platformGroupById('macos'), EMPTY_VOCABULARY_INDEX)
+    const options = frameworkOptions(rows, SOURCES, [platformGroupById('macos')], EMPTY_VOCABULARY_INDEX)
     const benchmarkCodes = (sourceName: string) => options.find((option) => option.sourceName === sourceName)?.benchmarks.map((benchmark) => benchmark.code)
     expect(benchmarkCodes('mscp')).toEqual(['cis_lvl1', 'e8_ml1', 'nist_800_53_moderate'])
     expect(benchmarkCodes('asd_e4eit')).toEqual(['e8_ml1'])
@@ -120,10 +120,32 @@ describe('frameworkOptions', () => {
       row('cac_cis_rhel9', ['linux_only_benchmark']),
     ]
     for (const platformId of ['macos', 'windows']) {
-      const sourceNames = frameworkOptions(rows, SOURCES, platformGroupById(platformId), EMPTY_VOCABULARY_INDEX).map((option) => option.sourceName)
+      const sourceNames = frameworkOptions(rows, SOURCES, [platformGroupById(platformId)], EMPTY_VOCABULARY_INDEX).map((option) => option.sourceName)
       expect(sourceNames).not.toContain('lockdown_cis_windows2022')
       expect(sourceNames).not.toContain('cac_cis_rhel9')
     }
-    expect(frameworkOptions(rows, SOURCES, platformGroupById('windows'), EMPTY_VOCABULARY_INDEX)[0].sourceName).toBe('lockdown_cis_windows11')
+    expect(frameworkOptions(rows, SOURCES, [platformGroupById('windows')], EMPTY_VOCABULARY_INDEX)[0].sourceName).toBe('lockdown_cis_windows11')
+  })
+
+  it('lists a source with rules on several chosen platforms once, as a platform framework', () => {
+    const rows = [
+      row('acme_fleet', ['shared_benchmark'], applicabilityOfVersions({ 'macOS 27.0': [] })),
+      row('acme_fleet', ['shared_benchmark'], applicabilityOfVersions({ 'Windows 11': [] })),
+      row('asd_ism', []),
+    ]
+    const sources = [source('acme_fleet', 'Acme fleet'), source('asd_ism', 'ASD Information Security Manual')]
+    const options = frameworkOptions(rows, sources, [platformGroupById('macos'), platformGroupById('windows')], EMPTY_VOCABULARY_INDEX)
+    expect(options.map((option) => [option.sourceName, option.kind])).toEqual([
+      ['acme_fleet', 'platform'],
+      ['asd_ism', 'control'],
+    ])
+  })
+
+  it('offers the platform frameworks of every chosen platform', () => {
+    const groups = [platformGroupById('macos'), platformGroupById('windows')]
+    const platformSources = frameworkOptions(EVERY_SOURCE_ROWS, SOURCES, groups, EMPTY_VOCABULARY_INDEX)
+      .filter((option) => option.kind === 'platform')
+      .map((option) => option.sourceName)
+    expect(platformSources).toEqual(['mscp', 'lockdown_cis_windows11'])
   })
 })

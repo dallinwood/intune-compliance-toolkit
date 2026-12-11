@@ -19,7 +19,9 @@ const context: GeneratorContext = { platform: macos, coveredVersions: ['27.0', '
 
 beforeEach(installCommittedPlatformGroups)
 
-function scopedRule(rule: Rule, overrides: Partial<ScopedRule> = {}): ScopedRule {
+function scopedRule(rule: Rule, overrides: Partial<Omit<ScopedRule, 'platforms'>> = {}): ScopedRule {
+  const outputs = overrides.outputs ?? ['compliance']
+  const included = overrides.included ?? true
   return {
     ruleId: rule.id,
     placement: 'primary',
@@ -28,9 +30,10 @@ function scopedRule(rule: Rule, overrides: Partial<ScopedRule> = {}): ScopedRule
     viaRelated: false,
     isSeed: false,
     supports: [],
-    outputs: ['compliance'],
-    included: true,
+    platforms: [{ platformId: 'macos', outputs, included }],
     ...overrides,
+    outputs,
+    included,
   }
 }
 

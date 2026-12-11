@@ -9,7 +9,7 @@ import { cachedSupporterPaths } from '../indirectMappings'
 import type { MappedRule } from '../mappingIndex'
 import { upstreamRuleId } from '../ruleDisplay'
 import { hopVerb, reversedSupportPath, type SupportedControlPath } from '../supportingChecks'
-import { isRowOnGroup, platformGroupById, type PlatformGroup } from '../platformGroups'
+import { chosenGroupsOfRow, platformGroupById, rulePlatformKey, type PlatformGroup } from '../platformGroups'
 import { GENERATE_OUTPUT_LABELS, type GenerateOutput, type GeneratePlatformId } from './platforms'
 import { generatorFor } from './registry'
 
@@ -19,7 +19,8 @@ export type RuleOverride = 'include' | 'exclude'
 
 export interface ScopeInput {
   outputs: readonly GenerateOutput[]
-  platform: GeneratePlatformId
+  // Never empty; a rule is in the run when it is on any of them.
+  platforms: readonly GeneratePlatformId[]
   mode: 'frameworks' | 'selected'
   // Source names. A chosen framework with no chosen benchmark of its own is covered whole.
   frameworks: readonly string[]
@@ -27,9 +28,16 @@ export interface ScopeInput {
   selectedRuleIds: ReadonlySet<string>
   followRelated: boolean
   disabledLinkedGroups: readonly string[]
+  // Keyed by rulePlatformKey.
   ruleOverrides: Readonly<Record<string, RuleOverride>>
   rowsById: ReadonlyMap<string, RuleRow>
   byRule: ReadonlyMap<string, MappedRule[]>
+}
+
+export interface ScopedRulePlatform {
+  platformId: string
+  outputs: GenerateOutput[]
+  included: boolean
 }
 
 export interface ScopedRule {
@@ -46,7 +54,11 @@ export interface ScopedRule {
   isSeed: boolean
   // Every manual anchor the rule supports, each by its shortest path (supporter -> anchor).
   supports: SupportedControlPath[]
+  // Every chosen platform with an output that can build the rule, in platform order.
+  platforms: ScopedRulePlatform[]
+  // Every output any of its platforms builds.
   outputs: GenerateOutput[]
+  // Included on at least one platform.
   included: boolean
 }
 
@@ -64,6 +76,8 @@ export interface CannotGenerateRule {
   reason: string
   // The panel the review lists it in: the first chosen group that seeds it.
   groupKey: string
+  // The chosen platforms the rule is on.
+  platformIds: string[]
 }
 
 export interface ScopeCounts {
@@ -87,6 +101,11 @@ export interface ScopeResult {
   counts: ScopeCounts
 }
 
+interface BuildablePlatform {
+  platform: PlatformGroup
+  outputs: GenerateOutput[]
+}
+
 interface Placement {
   placement: ScopedRule['placement']
   groupKey: string
@@ -100,15 +119,16 @@ function joinedAsList(items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`
 }
 
-function cannotGenerateReason(outputs: readonly GenerateOutput[], platform: PlatformGroup): string {
+function cannotGenerateReason(outputs: readonly GenerateOutput[], platforms: readonly PlatformGroup[]): string {
   const outputLabels = outputs.map((output) => GENERATE_OUTPUT_LABELS[output])
-  return `No generator for ${joinedAsList(outputLabels)} on ${platform.label} yet`
+  return `No generator for ${joinedAsList(outputLabels)} on ${joinedAsList(platforms.map((platform) => platform.label))} yet`
 }
 
-// Framework controls (ISM, Essential Eight, NIST) have no target; a manual rule written for another
-// operating system cannot be met by this platform's checks.
-function isAnchorOnPlatform(row: RuleRow, platform: PlatformGroup): boolean {
-  return row.targetKeys.every((targetKey) => targetKey === NO_TARGET_KEY) || isRowOnGroup(row, platform)
+// The chosen platforms whose checks can meet a manual rule. Framework controls (ISM, Essential Eight, NIST)
+// have no target, so every chosen platform; a manual rule written for an operating system only that one.
+function anchorPlatforms(row: RuleRow, chosenPlatforms: readonly PlatformGroup[]): PlatformGroup[] {
+  if (row.targetKeys.every((targetKey) => targetKey === NO_TARGET_KEY)) return [...chosenPlatforms]
+  return chosenGroupsOfRow(row, chosenPlatforms)
 }
 
 const GROUP_KEY_SEPARATOR = '|'
@@ -192,13 +212,13 @@ function isIncludedByDefault(placement: Pick<Placement, 'placement' | 'groupKey'
   return !(placement.placement === 'linked' && disabledLinkedGroups.includes(placement.groupKey))
 }
 
-function isIncluded(ruleId: string, placement: Placement, input: ScopeInput): boolean {
-  const override = input.ruleOverrides[ruleId]
+function isIncludedOn(ruleId: string, platformId: string, placement: Placement, input: ScopeInput): boolean {
+  const override = input.ruleOverrides[rulePlatformKey(ruleId, platformId)]
   if (override !== undefined) return override === 'include'
   return isIncludedByDefault(placement, input.disabledLinkedGroups)
 }
 
-// The override that makes a rule included or not; null when its framework switch already does,
+// The override that makes a rule included or not on one platform; null when its framework switch already does,
 // so the stored overrides only ever hold the user's exceptions.
 export function overrideForInclusion(scopedRule: ScopedRule, included: boolean, disabledLinkedGroups: readonly string[]): RuleOverride | null {
   if (included === isIncludedByDefault(scopedRule, disabledLinkedGroups)) return null
@@ -250,11 +270,23 @@ function linkedGroupsOf(linked: readonly ScopedRule[], input: ScopeInput): Linke
 }
 
 export function resolveScope(input: ScopeInput): ScopeResult {
-  const platform = platformGroupById(input.platform)
-  const generatableOutputs = (row: RuleRow): GenerateOutput[] =>
-    input.outputs.filter((output) => generatorFor(output, platform.id)?.canGenerateRow(row, platform) ?? false)
-  const isGeneratableSupporter = (row: RuleRow): boolean =>
-    isRowOnGroup(row, platform) && row.assessment.status === 'automated' && generatableOutputs(row).length > 0
+  const chosenPlatforms = input.platforms.map(platformGroupById)
+  const buildablePlatformsByRule = new Map<string, BuildablePlatform[]>()
+  // The chosen platforms the row is on that can build it, each with the outputs that can.
+  const buildablePlatforms = (row: RuleRow): BuildablePlatform[] => {
+    const cached = buildablePlatformsByRule.get(row.ref.id)
+    if (cached !== undefined) return cached
+    const buildable = chosenGroupsOfRow(row, chosenPlatforms)
+      .map((platform) => ({
+        platform,
+        outputs: input.outputs.filter((output) => generatorFor(output, platform.id)?.canGenerateRow(row, platform) ?? false),
+      }))
+      .filter((candidate) => candidate.outputs.length > 0)
+    buildablePlatformsByRule.set(row.ref.id, buildable)
+    return buildable
+  }
+  const isGeneratableSupporterOn = (row: RuleRow, anchorPlatformIds: ReadonlySet<string>): boolean =>
+    row.assessment.status === 'automated' && buildablePlatforms(row).some((candidate) => anchorPlatformIds.has(candidate.platform.id))
 
   const placementsByRule = new Map<string, { row: RuleRow; placements: Placement[] }>()
   const offerPlacement = (row: RuleRow, placement: Placement) => {
@@ -263,18 +295,25 @@ export function resolveScope(input: ScopeInput): ScopeResult {
     else offered.placements.push(placement)
   }
 
-  const anchors: { ruleId: string; groupKeys: string[] }[] = []
+  const anchors: { ruleId: string; groupKeys: string[]; platformIds: ReadonlySet<string> }[] = []
   const cannotGenerate: CannotGenerateRule[] = []
   for (const { row, groupKeys } of seeds(input)) {
     const ruleId = row.ref.id
     if (row.assessment.status === 'manual') {
-      if (isAnchorOnPlatform(row, platform)) anchors.push({ ruleId, groupKeys })
+      const platformsOfAnchor = anchorPlatforms(row, chosenPlatforms)
+      if (platformsOfAnchor.length > 0) anchors.push({ ruleId, groupKeys, platformIds: new Set(platformsOfAnchor.map((platform) => platform.id)) })
       continue
     }
-    if (!isRowOnGroup(row, platform)) continue
-    if (generatableOutputs(row).length === 0) {
+    const platformsOfRow = chosenGroupsOfRow(row, chosenPlatforms)
+    if (platformsOfRow.length === 0) continue
+    if (buildablePlatforms(row).length === 0) {
       const groupKey = [...groupKeys].sort((left, right) => compareGroupKeys(left, right, input))[0]
-      cannotGenerate.push({ ruleId, reason: cannotGenerateReason(input.outputs, platform), groupKey })
+      cannotGenerate.push({
+        ruleId,
+        reason: cannotGenerateReason(input.outputs, platformsOfRow),
+        groupKey,
+        platformIds: platformsOfRow.map((platform) => platform.id),
+      })
       continue
     }
     for (const groupKey of groupKeys) offerPlacement(row, { placement: 'primary', groupKey, viaRelated: false, pathLength: 0 })
@@ -284,7 +323,7 @@ export function resolveScope(input: ScopeInput): ScopeResult {
   for (const anchor of anchors) {
     for (const supporter of cachedSupporterPaths(anchor.ruleId, input.byRule, input.followRelated)) {
       const supporterRow = input.rowsById.get(supporter.ruleId)
-      if (supporterRow === undefined || !isGeneratableSupporter(supporterRow)) continue
+      if (supporterRow === undefined || !isGeneratableSupporterOn(supporterRow, anchor.platformIds)) continue
       const isDirect = supporter.path.length === 1
       const linkingRow = input.rowsById.get(supporter.path[0].toRuleId)
       if (linkingRow === undefined) continue
@@ -311,6 +350,9 @@ export function resolveScope(input: ScopeInput): ScopeResult {
     const placement = strongestFirst[0]
     const primaryGroupKeys = strongestFirst.filter((candidate) => candidate.placement === 'primary').map((candidate) => candidate.groupKey)
     const supports = [...(supportsByRule.get(ruleId) ?? [])].sort((left, right) => compareText(left.controlId, right.controlId))
+    const platforms = buildablePlatforms(row).map(
+      ({ platform, outputs }): ScopedRulePlatform => ({ platformId: platform.id, outputs, included: isIncludedOn(ruleId, platform.id, placement, input) }),
+    )
     return {
       ruleId,
       placement: placement.placement,
@@ -319,8 +361,9 @@ export function resolveScope(input: ScopeInput): ScopeResult {
       viaRelated: placement.viaRelated,
       isSeed: placement.pathLength === 0,
       supports,
-      outputs: generatableOutputs(row),
-      included: isIncluded(ruleId, placement, input),
+      platforms,
+      outputs: input.outputs.filter((output) => platforms.some((entry) => entry.outputs.includes(output))),
+      included: platforms.some((entry) => entry.included),
     }
   })
   const compareScopedRules = (left: ScopedRule, right: ScopedRule) =>

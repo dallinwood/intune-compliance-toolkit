@@ -3,6 +3,7 @@ import type { Applicability } from '../types/library'
 import type { RuleRow } from '../types/rule-row'
 import { generatedCheckChoice, generatedCheckItem } from './checkPlan'
 import {
+  firstChosenGroupOfRow,
   groupMatchesVersionKey,
   groupTargets,
   isRowOnGroup,
@@ -52,6 +53,15 @@ describe('platform groups', () => {
       outputs: { compliance: ['powershell'], remediation: ['powershell'] },
       systemContextMarkers: ['HKCU:', 'HKEY_CURRENT_USER'],
     })
+  })
+
+  it('finds the first chosen group a row is on', () => {
+    const windows = platformGroupById('windows')
+    const macos = platformGroupById('macos')
+    const onBoth = rowWith('acme', applicabilityOfVersions({ 'macOS 27.0': [], 'Windows 11': [] }))
+    expect(firstChosenGroupOfRow(onBoth, [macos, windows])?.id).toBe('macos')
+    expect(firstChosenGroupOfRow(onBoth, [windows])?.id).toBe('windows')
+    expect(firstChosenGroupOfRow(rowWith('acme', applicabilityOfVersions({ 'macOS 27.0': [] })), [windows])).toBeUndefined()
   })
 
   it('throws for an unknown id', () => {

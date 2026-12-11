@@ -212,6 +212,7 @@ export function ReviewStep(props: ReviewStepProps) {
     viaRelated: false,
     isSeed: true,
     supports: [],
+    platforms: [],
     outputs: [],
     included: false,
   }))
