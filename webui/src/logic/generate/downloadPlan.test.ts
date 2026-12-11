@@ -9,7 +9,7 @@ import { committedPlatformGroup, installCommittedPlatformGroups } from '../testP
 import { MACOS_WITHOUT_VERSION, applicabilityOfVersions, bashScriptFor, inlineRule, macosCheck, numberOdv, ruleWithOdvs } from '../testRuleFixtures'
 import { committedVocabularyIndex } from '../testVocabularyFixtures'
 import { SYSTEM_USER_SETTINGS_NOTE, SYSTEM_USER_SETTINGS_REASON } from '../powershellPlan'
-import { downloadFiles, planDownload, type DownloadPlanInput } from './downloadPlan'
+import { downloadFiles, planDownload, resourceBreakdown, runDownloadFiles, type DownloadPlanInput, type PlatformRun } from './downloadPlan'
 import type { GeneratorContext } from './registry'
 import type { ScopedRule, ScopeResult } from './scope'
 
@@ -19,7 +19,7 @@ const context: GeneratorContext = { platform: macos, coveredVersions: ['27.0', '
 
 beforeEach(installCommittedPlatformGroups)
 
-function scopedRule(rule: Rule, overrides: Partial<Omit<ScopedRule, 'platforms'>> = {}): ScopedRule {
+function scopedRule(rule: Rule, overrides: Partial<Omit<ScopedRule, 'platforms'>> = {}, platformId = 'macos'): ScopedRule {
   const outputs = overrides.outputs ?? ['compliance']
   const included = overrides.included ?? true
   return {
@@ -30,7 +30,7 @@ function scopedRule(rule: Rule, overrides: Partial<Omit<ScopedRule, 'platforms'>
     viaRelated: false,
     isSeed: false,
     supports: [],
-    platforms: [{ platformId: 'macos', outputs, included }],
+    platforms: [{ platformId, outputs, included }],
     ...overrides,
     outputs,
     included,
@@ -71,6 +71,10 @@ function planInput(scopedRules: ScopedRule[], rules: Rule[], anchors: Rule[] = [
     selections: {},
     context,
   }
+}
+
+function supportingChecksMarkdownOf(plan: ReturnType<typeof planDownload>): string {
+  return downloadFiles(plan, context).find((file) => file.path === SUPPORTING_CHECKS_FILE)?.content ?? ''
 }
 
 function ruleNeedingValue(): Rule {
@@ -139,7 +143,7 @@ describe('planDownload', () => {
     const rule = inlineRule({ upstreamId: 'off_rule' })
     const plan = planDownload(planInput([scopedRule(rule, { included: false })], [rule]))
     expect(plan.byOutput[0].generatable).toEqual([])
-    expect(plan.supportingChecksMarkdown).toBeNull()
+    expect(plan.supportingChecks).toEqual({ included: [], excluded: [] })
   })
 
   it('lists only anchors covered by a generatable rule', () => {
@@ -196,7 +200,7 @@ describe('planDownload', () => {
         [anchor],
       ),
     )
-    const markdown = plan.supportingChecksMarkdown ?? ''
+    const markdown = supportingChecksMarkdownOf(plan)
     expect(markdown).toContain('## Direct')
     expect(markdown).toContain('direct_supporter')
     expect(markdown).not.toContain('seed_rule')
@@ -221,7 +225,7 @@ describe('planDownload', () => {
         [anchor],
       ),
     )
-    const markdown = plan.supportingChecksMarkdown ?? ''
+    const markdown = supportingChecksMarkdownOf(plan)
     expect(markdown).toContain('direct_supporter')
     expect(markdown).not.toContain('seed_supporter')
     expect(plan.manual[0].automatedSupportRuleIds).toEqual(['mscp.direct_supporter', 'mscp.seed_supporter'])
@@ -262,7 +266,7 @@ describe('planDownload with rules that read the signed-in user settings', () => 
   }
 
   function windowsInput(rule: Rule, includedContext: GeneratorContext): DownloadPlanInput {
-    return { ...planInput([scopedRule(rule)], [rule]), platform: 'windows', context: includedContext }
+    return { ...planInput([scopedRule(rule, {}, 'windows')], [rule]), platform: 'windows', context: includedContext }
   }
 
   it('leaves the rule out by default and offers to include it anyway', () => {
@@ -286,5 +290,140 @@ describe('planDownload with rules that read the signed-in user settings', () => 
     const rulesJson = downloadFiles(plan, includedContext).find((file) => file.path.endsWith('-rules.json'))
     const description = JSON.parse(rulesJson?.content as string).Rules[0].RemediationStrings[0].Description as string
     expect(description.startsWith(SYSTEM_USER_SETTINGS_NOTE)).toBe(true)
+  })
+})
+
+describe('planDownload per platform', () => {
+  it('ignores a rule whose entry for the planned platform is not included, even when another platform includes it', () => {
+    const rule = inlineRule({ upstreamId: 'split_rule' })
+    const split: ScopedRule = {
+      ...scopedRule(rule),
+      platforms: [
+        { platformId: 'macos', outputs: ['compliance'], included: false },
+        { platformId: 'windows', outputs: ['compliance'], included: true },
+      ],
+      included: true,
+    }
+    const plan = planDownload(planInput([split], [rule]))
+    expect(plan.byOutput[0].generatable).toEqual([])
+    expect(plan.ruleCount).toBe(0)
+  })
+
+  it('ignores a rule that is not on the planned platform at all', () => {
+    const rule = inlineRule({ upstreamId: 'windows_only' })
+    const plan = planDownload(planInput([scopedRule(rule, {}, 'windows')], [rule]))
+    expect(plan.byOutput[0].generatable).toEqual([])
+  })
+
+  it('uses the outputs of the planned platform entry, not the union', () => {
+    const rule = inlineRule({ upstreamId: 'entry_outputs' })
+    const entryScoped: ScopedRule = {
+      ...scopedRule(rule),
+      platforms: [{ platformId: 'macos', outputs: ['compliance'], included: true }],
+      outputs: ['compliance', 'remediation'],
+    }
+    const input: DownloadPlanInput = { ...planInput([entryScoped], [rule]), outputs: ['compliance', 'remediation'] }
+    const plan = planDownload(input)
+    expect(plan.byOutput.map((outputPlan) => [outputPlan.output, outputPlan.generatable.length])).toEqual([
+      ['compliance', 1],
+      ['remediation', 0],
+    ])
+  })
+})
+
+describe('runDownloadFiles', () => {
+  const windows = committedPlatformGroup('windows')
+  const windowsContext: GeneratorContext = { ...context, platform: windows, coveredVersions: ['11'] }
+
+  function windowsRule(upstreamId: string): Rule {
+    const base = inlineRule({ upstreamId, section: '1', releaseTag: '3.0.3' })
+    const check = { name: null, language: 'powershell', default: { shell: 'exit 0', result: null, additional_info: null }, by_version: {} } as CheckItem
+    return {
+      ...base,
+      id: `lockdown_cis_windows11.${upstreamId}`,
+      source: { ...base.source, name: 'lockdown_cis_windows11' },
+      applicability: applicabilityOfVersions({ 'Windows 11': [] }),
+      check: { Windows: [check] },
+    }
+  }
+
+  function macosRun(scopedRules: ScopedRule[], rules: Rule[], anchors: Rule[] = []): PlatformRun {
+    return { group: macos, context, plan: planDownload(planInput(scopedRules, rules, anchors)) }
+  }
+
+  function windowsRun(scopedRules: ScopedRule[], rules: Rule[], anchors: Rule[] = []): PlatformRun {
+    const plan = planDownload({ ...planInput(scopedRules, rules, anchors), platform: 'windows', context: windowsContext })
+    return { group: windows, context: windowsContext, plan }
+  }
+
+  function twoPlatformRuns(): PlatformRun[] {
+    const anchor = manualAnchor('a1')
+    const macosRule = inlineRule({ upstreamId: 'm1' })
+    const windowsOnly = windowsRule('w1')
+    return [
+      macosRun([scopedRule(macosRule, { supports: [supportOf(anchor.id)] })], [macosRule], [anchor]),
+      windowsRun([scopedRule(windowsOnly, { supports: [supportOf(anchor.id)] }, 'windows')], [windowsOnly], [anchor]),
+    ]
+  }
+
+  it('gives exactly the single-platform files for one macOS run', () => {
+    const rules = [inlineRule({ upstreamId: 'rule_a' }), inlineRule({ upstreamId: 'rule_b', section: 'auth' })]
+    const run = macosRun(rules.map((rule) => scopedRule(rule)), rules)
+    expect(runDownloadFiles([run])).toEqual(downloadFiles(run.plan, context))
+    expect(runDownloadFiles([run]).length).toBeGreaterThan(0)
+  })
+
+  it('gives exactly the single-platform files for one Windows run', () => {
+    const rule = windowsRule('1.1.1')
+    const run = windowsRun([scopedRule(rule, {}, 'windows')], [rule])
+    expect(runDownloadFiles([run])).toEqual(downloadFiles(run.plan, windowsContext))
+    expect(runDownloadFiles([run]).length).toBeGreaterThan(0)
+  })
+
+  it('puts each platform under its folder and the shared reports once at the root', () => {
+    const paths = runDownloadFiles(twoPlatformRuns()).map((file) => file.path)
+
+    const rootPaths = paths.filter((path) => !path.includes('/'))
+    expect([...rootPaths].sort()).toEqual([MANUAL_ATTESTATION_FILE, SUPPORTING_CHECKS_FILE].sort())
+    const platformPaths = paths.filter((path) => path.includes('/'))
+    expect(platformPaths.every((path) => path.startsWith('macOS/') || path.startsWith('Windows/'))).toBe(true)
+    expect(platformPaths.some((path) => path.startsWith('macOS/'))).toBe(true)
+    expect(platformPaths.some((path) => path.startsWith('Windows/'))).toBe(true)
+  })
+
+  it('merges a control supported on both platforms into one attestation entry with every supporter', () => {
+    const attestation = runDownloadFiles(twoPlatformRuns()).find((file) => file.path === MANUAL_ATTESTATION_FILE)?.content ?? ''
+
+    expect(attestation.split('Rule a1').length - 1).toBe(1)
+    expect(attestation.indexOf('m1')).toBeGreaterThan(-1)
+    expect(attestation.indexOf('w1')).toBeGreaterThan(attestation.indexOf('m1'))
+  })
+
+  it('lists a supporting check on both platforms once in the supporting checks report', () => {
+    const anchor = manualAnchor('a1')
+    const sharedRule = inlineRule({ upstreamId: 'shared_supporter' })
+    const runs = [
+      macosRun([scopedRule(sharedRule, { supports: [supportOf(anchor.id)] })], [sharedRule], [anchor]),
+      macosRun([scopedRule(sharedRule, { supports: [supportOf(anchor.id)] })], [sharedRule], [anchor]),
+    ]
+    const report = runDownloadFiles(runs).find((file) => file.path === SUPPORTING_CHECKS_FILE)?.content ?? ''
+    expect(report.split('Rule shared_supporter').length - 1).toBe(1)
+  })
+})
+
+describe('resourceBreakdown', () => {
+  it('returns no items for a platform that builds nothing for the chosen outputs', () => {
+    const rule = inlineRule({ upstreamId: 'only_compliance' })
+    const input: DownloadPlanInput = { ...planInput([scopedRule(rule)], [rule]), outputs: ['remediation'] }
+    const run: PlatformRun = { group: macos, context, plan: planDownload(input) }
+    expect(resourceBreakdown([run], ['remediation'])).toEqual([{ platformId: 'macos', label: 'macOS', items: [] }])
+  })
+
+  it('counts the compliance policies a platform builds', () => {
+    const rule = inlineRule({ upstreamId: 'counted' })
+    const run: PlatformRun = { group: macos, context, plan: planDownload(planInput([scopedRule(rule)], [rule])) }
+    expect(resourceBreakdown([run], ['compliance', 'remediation'])).toEqual([
+      { platformId: 'macos', label: 'macOS', items: [{ output: 'compliance', count: 1 }] },
+    ])
   })
 })

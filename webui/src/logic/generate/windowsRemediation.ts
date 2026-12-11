@@ -10,7 +10,7 @@ import { planPowerShellRule, SYSTEM_USER_SETTINGS_NOTE, withholdUserSettingRule 
 import { generateDetectionScript, generateRemediationScript } from '../scriptGen/windowsRemediation'
 import type { SelectionEntry } from '../selectionEntry'
 import type { BundleFile } from '../zipBundle'
-import { remediationPackages, type RemediationPackage } from './remediationPackages'
+import { countRemediationPackages, remediationPackages, type RemediationPackage } from './remediationPackages'
 import type { Generator, GeneratorContext } from './registry'
 
 export const WINDOWS_REMEDIATION_FOLDER = 'remediations'
@@ -76,5 +76,8 @@ export const windowsRemediationGenerator: Generator = {
   },
   buildFiles(rules: GeneratableRule[], context: GeneratorContext): BundleFile[] {
     return remediationFiles(remediationPackages(rules, context.remediationPackaging, context.vocabularyIndex, context.platform), context.platform)
+  },
+  countResources(rules: GeneratableRule[], context: GeneratorContext): number {
+    return countRemediationPackages(rules, context.remediationPackaging, context.vocabularyIndex, context.platform)
   },
 }

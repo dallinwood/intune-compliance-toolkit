@@ -31,6 +31,8 @@ export interface Generator {
   canGenerateRow(row: RuleRow, platform: PlatformGroup): boolean
   classify(rule: Rule, selection: SelectionEntry, context: GeneratorContext): ClassificationResult
   buildFiles(rules: GeneratableRule[], context: GeneratorContext): BundleFile[]
+  // How many Intune resources buildFiles makes for the rules: compliance policies or remediation packages.
+  countResources(rules: GeneratableRule[], context: GeneratorContext): number
 }
 
 export const GENERATORS: readonly Generator[] = [macosComplianceGenerator, windowsComplianceGenerator, windowsRemediationGenerator]

@@ -4,13 +4,19 @@
 import type { Rule } from '../../types/library'
 import type { RuleRow } from '../../types/rule-row'
 import { windowsComplianceFiles } from '../bundleFiles'
-import { classifyRuleWithPlanner, packChunks, plansOfKind, type ClassificationResult, type GeneratableRule } from '../chunking'
+import { classifyRuleWithPlanner, packChunks, plansOfKind, type Chunk, type ClassificationResult, type GeneratableRule } from '../chunking'
 import { canScriptRowFor, type PlatformGroup } from '../platformGroups'
 import { planPowerShellRule, withholdUserSettingRule } from '../powershellPlan'
 import { generateWindowsDiscoveryScript } from '../scriptGen/windowsDiscovery'
 import type { SelectionEntry } from '../selectionEntry'
 import type { BundleFile } from '../zipBundle'
 import type { Generator, GeneratorContext } from './registry'
+
+function packedChunks(rules: GeneratableRule[], context: GeneratorContext): Chunk[] {
+  return packChunks(rules, context.vocabularyIndex, {
+    scriptFor: (chunkRules) => generateWindowsDiscoveryScript(plansOfKind(chunkRules, 'powershell')),
+  })
+}
 
 export const windowsComplianceGenerator: Generator = {
   output: 'compliance',
@@ -24,9 +30,9 @@ export const windowsComplianceGenerator: Generator = {
     )
   },
   buildFiles(rules: GeneratableRule[], context: GeneratorContext): BundleFile[] {
-    const chunks = packChunks(rules, context.vocabularyIndex, {
-      scriptFor: (chunkRules) => generateWindowsDiscoveryScript(plansOfKind(chunkRules, 'powershell')),
-    })
-    return windowsComplianceFiles(chunks, context.platform)
+    return windowsComplianceFiles(packedChunks(rules, context), context.platform)
+  },
+  countResources(rules: GeneratableRule[], context: GeneratorContext): number {
+    return packedChunks(rules, context).length
   },
 }

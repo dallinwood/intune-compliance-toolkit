@@ -7,7 +7,10 @@ import { applicabilityOfVersions } from '../testRuleFixtures'
 import { macosComplianceGenerator } from './macosCompliance'
 import { windowsComplianceGenerator } from './windowsCompliance'
 import { windowsRemediationGenerator } from './windowsRemediation'
-import { generatorFor, isOutputSupported, isOutputSupportedOn, isPlatformSupported, unsupportedOutputs } from './registry'
+import type { GeneratableRule } from '../chunking'
+import type { PowerShellRulePlan } from '../powershellPlan'
+import { committedVocabularyIndex } from '../testVocabularyFixtures'
+import { generatorFor, isOutputSupported, isOutputSupportedOn, isPlatformSupported, unsupportedOutputs, type GeneratorContext } from './registry'
 
 function row(overrides: { applicability: Applicability; status: string; checkTypes: string[] }): RuleRow {
   return {
@@ -77,6 +80,58 @@ describe('macOS compliance generator', () => {
     expect(canGenerate(MACOS_APPLICABILITY, 'automated', ['powershell'])).toBe(false)
     expect(canGenerate(MACOS_APPLICABILITY, 'manual', ['bash'])).toBe(false)
     expect(canGenerate(applicabilityOfVersions({ 'Linux RHEL-9': [] }), 'automated', ['bash'])).toBe(false)
+  })
+})
+
+describe('countResources', () => {
+  function fakeWindowsRule(upstreamId: string, section: string): GeneratableRule {
+    const settingName = upstreamId.replace(/[^A-Za-z0-9]/g, '_')
+    const plan: PowerShellRulePlan = {
+      kind: 'powershell',
+      id: `lockdown_cis_windows11.${upstreamId}`,
+      upstreamId,
+      title: `Rule ${upstreamId}`,
+      settingName,
+      checkScript: 'exit 0',
+      fixScript: 'exit 0',
+      odvValues: {},
+      touchesUserSettings: false,
+      licenseNotice: 'Fake Source: Fake Holder, licensed under Fake Licence (https://example.test/licence), modified by intune-compliance-toolkit.',
+    }
+    return {
+      id: plan.id,
+      title: plan.title,
+      section,
+      sectionPath: [section],
+      upstreamId,
+      sourceName: 'lockdown_cis_windows11',
+      releaseTag: '3.0.3',
+      plan,
+      ruleEntry: { SettingName: settingName, Operator: 'IsEquals', DataType: 'Boolean', Operand: true } as unknown as GeneratableRule['ruleEntry'],
+    }
+  }
+
+  function windowsContext(remediationPackaging: GeneratorContext['remediationPackaging']): GeneratorContext {
+    return {
+      platform: committedPlatformGroup('windows'),
+      coveredVersions: ['11'],
+      vocabularyIndex: committedVocabularyIndex(),
+      sources: [],
+      allVersionsRuleIds: new Set(),
+      includeUserSettingRuleIds: new Set(),
+      remediationPackaging,
+    }
+  }
+
+  it('counts the packed compliance policies', () => {
+    const rules = Array.from({ length: 150 }, (_, position) => fakeWindowsRule(`1.1.${position + 1}`, '1'))
+    expect(windowsComplianceGenerator.countResources(rules, windowsContext('section'))).toBe(2)
+  })
+
+  it('counts remediation packages by the chosen packaging', () => {
+    const rules = ['1.1.1', '1.1.2', '1.1.3'].map((upstreamId) => fakeWindowsRule(upstreamId, '1'))
+    expect(windowsRemediationGenerator.countResources(rules, windowsContext('rule'))).toBe(3)
+    expect(windowsRemediationGenerator.countResources(rules, windowsContext('section'))).toBe(1)
   })
 })
 
