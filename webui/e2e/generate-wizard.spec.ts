@@ -35,6 +35,25 @@ test.describe('step 1', () => {
     await expect(continueButton).toBeEnabled()
   })
 
+  test('ticking an output before any platform shows no broken unsupported-output warning', async ({ page }) => {
+    await page.goto('/generate')
+    await page.getByRole('button', { name: /Compliance policies/ }).click()
+    await expect(page.getByText('1 selected')).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: "can't be built for" })).toHaveCount(0)
+  })
+
+  test('a stored platform the platforms file no longer lists does not crash step 1', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        'intune-toolkit:generate-wizard',
+        JSON.stringify({ state: { step: 'outputs', outputs: ['compliance'], platforms: ['retired-platform'] }, version: 4 }),
+      )
+    })
+    await page.goto('/generate')
+    await expect(page.getByRole('heading', { name: 'Which platforms?' })).toBeVisible()
+    await expect(platformCard(page, 'macOS')).toHaveAttribute('aria-pressed', 'false')
+  })
+
   test('several platforms can be ticked, and the unsupported-output warning blocks Next', async ({ page }) => {
     await page.goto('/generate')
     const macos = platformCard(page, 'macOS')

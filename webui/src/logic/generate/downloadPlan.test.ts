@@ -8,6 +8,7 @@ import { SUPPORTING_CHECKS_FILE } from '../supportingChecksReport'
 import { committedPlatformGroup, installCommittedPlatformGroups } from '../testPlatformFixtures'
 import { MACOS_WITHOUT_VERSION, applicabilityOfVersions, bashScriptFor, inlineRule, macosCheck, numberOdv, ruleWithOdvs } from '../testRuleFixtures'
 import { committedVocabularyIndex } from '../testVocabularyFixtures'
+import { upstreamRuleId } from '../ruleDisplay'
 import { SYSTEM_USER_SETTINGS_NOTE, SYSTEM_USER_SETTINGS_REASON } from '../powershellPlan'
 import { downloadFiles, mergedManualEntries, mergedSupportingChecks, planDownload, resourceBreakdown, runDownloadFiles, type DownloadPlanInput, type PlatformRun } from './downloadPlan'
 import type { GeneratorContext } from './registry'
@@ -413,6 +414,34 @@ describe('runDownloadFiles', () => {
     ]
     const merged = mergedSupportingChecks(runs)
     expect(merged.included.map((entry) => entry.ruleId)).toEqual([sharedMacosRule.id, sharedWindowsRule.id])
+  })
+
+  it('orders the merged attestation by control id, whichever platform supports the control', () => {
+    const laterControl = manualAnchor('b_control')
+    const earlierControl = manualAnchor('a_control')
+    const macosSupporter = inlineRule({ upstreamId: 'macos_supporter' })
+    const windowsSupporter = windowsRule('windows_supporter')
+    const runs = [
+      macosRun([scopedRule(macosSupporter, { supports: [supportOf(laterControl.id)] })], [macosSupporter], [laterControl, earlierControl]),
+      windowsRun([scopedRule(windowsSupporter, { supports: [supportOf(earlierControl.id)] }, 'windows')], [windowsSupporter], [laterControl, earlierControl]),
+    ]
+
+    expect(mergedManualEntries(runs).map((entry) => entry.id)).toEqual([earlierControl.id, laterControl.id])
+  })
+
+  it('orders the merged supporting checks by rule id and keeps a repeated rule in that order', () => {
+    const anchor = manualAnchor('a1')
+    const supportsAnchor = { supports: [supportOf(anchor.id)] }
+    const zetaRule = inlineRule({ upstreamId: 'zeta_supporter' })
+    const alphaRule = inlineRule({ upstreamId: 'alpha_supporter' })
+    const windowsAlphaRule = windowsRule('alpha_supporter')
+    const runs = [
+      macosRun([scopedRule(zetaRule, supportsAnchor), scopedRule(alphaRule, supportsAnchor)], [zetaRule, alphaRule], [anchor]),
+      windowsRun([scopedRule(windowsAlphaRule, supportsAnchor, 'windows')], [windowsAlphaRule], [anchor]),
+    ]
+
+    const upstreamIds = mergedSupportingChecks(runs).included.map((entry) => upstreamRuleId(entry.ruleId))
+    expect(upstreamIds).toEqual(['alpha_supporter', 'alpha_supporter', 'zeta_supporter'])
   })
 
   it('never lists a rule as excluded when another platform includes it', () => {

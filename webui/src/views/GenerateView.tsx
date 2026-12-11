@@ -41,7 +41,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     valuesFilter: useGenerateWizardStore((state) => state.valuesFilter),
     remediationPackaging: useGenerateWizardStore((state) => state.remediationPackaging),
   }
-  const { step, outputs, platforms, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, valuesFilter, remediationPackaging } = choices
+  const { step, outputs, mode, frameworks, benchmarks, followRelated, disabledLinkedGroups, valuesFilter, remediationPackaging } = choices
   // A restored platform the platforms file no longer lists counts as unchosen until normalize clears it.
   const chosenGroups = useChosenPlatformGroups()
   const chosenPlatformIds = useMemo(() => chosenGroups.map((group) => group.id), [chosenGroups])
@@ -247,7 +247,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
     <div className="flex min-h-0 flex-1 flex-col">
       <main className="relative flex-1 space-y-6 overflow-y-auto px-4 py-6">
         {progress}
-        {step === 'outputs' && <OutputsStep chosen={outputs} platforms={platforms} onToggle={toggleOutput} onTogglePlatform={togglePlatform} remediationPackaging={remediationPackaging} onChooseRemediationPackaging={setRemediationPackaging} />}
+        {step === 'outputs' && <OutputsStep chosen={outputs} platforms={chosenPlatformIds} onToggle={toggleOutput} onTogglePlatform={togglePlatform} remediationPackaging={remediationPackaging} onChooseRemediationPackaging={setRemediationPackaging} />}
         {step === 'cover' && (
           <CoverStep
             platforms={chosenPlatformIds}

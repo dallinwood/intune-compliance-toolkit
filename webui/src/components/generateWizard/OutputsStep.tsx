@@ -146,7 +146,7 @@ export function OutputsStep({ chosen, platforms, onToggle, onTogglePlatform, rem
           )
         })}
       </div>
-      {blockedOutputs.length > 0 && (
+      {platforms.length > 0 && blockedOutputs.length > 0 && (
         <ul role="alert" className="space-y-1 text-sm text-destructive">
           {blockedOutputs.map((output) => (
             <li key={output}>{`${GENERATE_OUTPUT_LABELS[output]} can't be built for ${chosenPlatformLabels}. Choose a platform that supports it, or untick it.`}</li>

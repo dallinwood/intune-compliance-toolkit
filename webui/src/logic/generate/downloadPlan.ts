@@ -189,6 +189,8 @@ export interface PlatformRun {
   plan: DownloadPlan
 }
 
+const compareByUpstreamId = (leftId: string, rightId: string) => compareText(upstreamRuleId(leftId), upstreamRuleId(rightId))
+
 export function mergedManualEntries(runs: readonly PlatformRun[]): ManualAttestationEntry[] {
   const mergedById = new Map<string, ManualAttestationEntry>()
   for (const entry of runs.flatMap((run) => run.plan.manual)) {
@@ -197,19 +199,24 @@ export function mergedManualEntries(runs: readonly PlatformRun[]): ManualAttesta
       mergedById.set(entry.id, { ...entry })
       continue
     }
-    existing.automatedSupportRuleIds = [...new Set([...existing.automatedSupportRuleIds, ...entry.automatedSupportRuleIds])].sort((left, right) =>
-      compareText(upstreamRuleId(left), upstreamRuleId(right)),
-    )
+    existing.automatedSupportRuleIds = [...new Set([...existing.automatedSupportRuleIds, ...entry.automatedSupportRuleIds])].sort(compareByUpstreamId)
   }
-  return [...mergedById.values()]
+  return [...mergedById.values()].sort((left, right) => compareByUpstreamId(left.id, right.id))
+}
+
+function firstEntryPerRuleId(entries: readonly SupportingCheckReportEntry[]): SupportingCheckReportEntry[] {
+  const firstById = new Map<string, SupportingCheckReportEntry>()
+  for (const entry of entries) {
+    if (!firstById.has(entry.ruleId)) firstById.set(entry.ruleId, entry)
+  }
+  return [...firstById.values()].sort((left, right) => compareByUpstreamId(left.ruleId, right.ruleId))
 }
 
 export function mergedSupportingChecks(runs: readonly PlatformRun[]): DownloadPlan['supportingChecks'] {
-  const firstByRuleId = (entries: SupportingCheckReportEntry[]) => [...new Map(entries.map((entry) => [entry.ruleId, entry] as const).reverse()).values()].reverse()
-  const included = firstByRuleId(runs.flatMap((run) => run.plan.supportingChecks.included))
+  const included = firstEntryPerRuleId(runs.flatMap((run) => run.plan.supportingChecks.included))
   const includedRuleIds = new Set(included.map((entry) => entry.ruleId))
   // A rule built on any platform is in the download, so leaving it out on another platform is not reported.
-  const excluded = firstByRuleId(runs.flatMap((run) => run.plan.supportingChecks.excluded)).filter((entry) => !includedRuleIds.has(entry.ruleId))
+  const excluded = firstEntryPerRuleId(runs.flatMap((run) => run.plan.supportingChecks.excluded)).filter((entry) => !includedRuleIds.has(entry.ruleId))
   return { included, excluded }
 }
 
