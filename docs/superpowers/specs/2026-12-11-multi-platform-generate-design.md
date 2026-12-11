@@ -91,12 +91,16 @@ download.
   into several screens.
 
 **How the logic handles several platforms**
-- **Resolve per platform, then merge** - my call. `resolveScope` and
-  `planDownload` already work for one platform group; running each per
-  chosen platform and merging the results keeps every per-platform rule
-  (versions, languages, packing, HKCU handling) exactly as tested today.
-- Making every function take a set of platforms - rejected: touches every
-  generator path for no behaviour gain.
+- **Scope over the platform set in one pass, download plans per platform** -
+  my call (revised while planning, 2026-12-11). Resolving scope once over all
+  chosen platforms gives each rule one entry that records, per platform, its
+  outputs and whether it is included there, which is what "listed once" with
+  per-platform checkboxes needs. Download plans, packing and generators stay
+  per platform, so every per-platform rule (versions, languages, packing,
+  HKCU handling) works exactly as tested today.
+- Resolving the whole scope per platform and merging - rejected: merging
+  placements, counts and linked groups afterwards is harder than resolving
+  once.
 
 ## Decisions (my calls, flagged)
 
