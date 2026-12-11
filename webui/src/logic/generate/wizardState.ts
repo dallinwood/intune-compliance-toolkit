@@ -1,5 +1,5 @@
 import { platformGroups, rulePlatformKey } from '../platformGroups'
-import { isOutputSupported } from './registry'
+import { isOutputSupported, isPlatformSupported } from './registry'
 import type { GenerateOutput, GeneratePlatformId } from './platforms'
 import type { RemediationPackaging } from './remediationPackages'
 import type { RuleOverride } from './scope'
@@ -146,17 +146,19 @@ export function normalizeChoices(choices: WizardChoices, context: NormalizeConte
   // would wipe the user's framework switches and rule choices just for unticking the last output or platform
   // on the way to another.
   const canPruneAgainstScope = outputs.length > 0 && platforms.length > 0
-  const disabledLinkedGroups = canPruneAgainstScope
+  // A chosen platform that builds nothing for the chosen outputs has no rules in the scope, so its keys would all
+  // look stale; they are kept for when the user ticks an output it builds again.
+  const keyPrefixesOfIdlePlatforms = platforms.filter((platformId) => !isPlatformSupported(platformId, outputs)).map((platformId) => rulePlatformKey('', platformId))
+  const keyIsKept = (key: string) => context.scopeRuleKeys.has(key) || keyPrefixesOfIdlePlatforms.some((prefix) => key.startsWith(prefix))
+  // A linked group is not tied to one platform, so it is only pruned when every chosen platform builds something.
+  const canPruneLinkedGroups = canPruneAgainstScope && keyPrefixesOfIdlePlatforms.length === 0
+  const disabledLinkedGroups = canPruneLinkedGroups
     ? choices.disabledLinkedGroups.filter((groupKey) => context.linkedGroupKeys.has(groupKey))
     : choices.disabledLinkedGroups
   const overrideEntries = Object.entries(choices.ruleOverrides)
-  const keptOverrideEntries = canPruneAgainstScope ? overrideEntries.filter(([key]) => context.scopeRuleKeys.has(key)) : overrideEntries
-  const includeAllVersionsRuleIds = canPruneAgainstScope
-    ? choices.includeAllVersionsRuleIds.filter((key) => context.scopeRuleKeys.has(key))
-    : choices.includeAllVersionsRuleIds
-  const includeUserSettingRuleIds = canPruneAgainstScope
-    ? choices.includeUserSettingRuleIds.filter((key) => context.scopeRuleKeys.has(key))
-    : choices.includeUserSettingRuleIds
+  const keptOverrideEntries = canPruneAgainstScope ? overrideEntries.filter(([key]) => keyIsKept(key)) : overrideEntries
+  const includeAllVersionsRuleIds = canPruneAgainstScope ? choices.includeAllVersionsRuleIds.filter(keyIsKept) : choices.includeAllVersionsRuleIds
+  const includeUserSettingRuleIds = canPruneAgainstScope ? choices.includeUserSettingRuleIds.filter(keyIsKept) : choices.includeUserSettingRuleIds
   const mode = choices.mode === 'selected' && context.selectedCount === 0 ? 'frameworks' : choices.mode
 
   const unchanged =

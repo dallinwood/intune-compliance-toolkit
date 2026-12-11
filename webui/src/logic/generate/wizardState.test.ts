@@ -114,6 +114,20 @@ describe('wizard state', () => {
     expect(normalizeChoices(noOutput, context({ scopeRuleKeys: new Set() }))).toBe(noOutput)
   })
 
+  it('keeps the rule choices and linked switches of a chosen platform that builds nothing for the chosen outputs', () => {
+    const before = choices({
+      outputs: ['remediation'],
+      platforms: ['macos', 'windows'],
+      ruleOverrides: { 'macos:r1': 'exclude', 'windows:r2': 'exclude', 'windows:gone': 'exclude' },
+      includeAllVersionsRuleIds: ['macos:r1'],
+      disabledLinkedGroups: ['old_group'],
+    })
+    const after = normalizeChoices(before, context({ scopeRuleKeys: new Set(['windows:r2']) }))
+    expect(after.ruleOverrides).toEqual({ 'macos:r1': 'exclude', 'windows:r2': 'exclude' })
+    expect(after.includeAllVersionsRuleIds).toEqual(['macos:r1'])
+    expect(after.disabledLinkedGroups).toEqual(['old_group'])
+  })
+
   it('toggles platforms in and out, keeping the platforms file order', () => {
     const windowsOnly = choices({ platforms: ['windows'] })
     const both = togglePlatform(windowsOnly, 'macos')

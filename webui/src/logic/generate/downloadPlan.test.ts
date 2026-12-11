@@ -9,7 +9,7 @@ import { committedPlatformGroup, installCommittedPlatformGroups } from '../testP
 import { MACOS_WITHOUT_VERSION, applicabilityOfVersions, bashScriptFor, inlineRule, macosCheck, numberOdv, ruleWithOdvs } from '../testRuleFixtures'
 import { committedVocabularyIndex } from '../testVocabularyFixtures'
 import { SYSTEM_USER_SETTINGS_NOTE, SYSTEM_USER_SETTINGS_REASON } from '../powershellPlan'
-import { downloadFiles, planDownload, resourceBreakdown, runDownloadFiles, type DownloadPlanInput, type PlatformRun } from './downloadPlan'
+import { downloadFiles, mergedManualEntries, mergedSupportingChecks, planDownload, resourceBreakdown, runDownloadFiles, type DownloadPlanInput, type PlatformRun } from './downloadPlan'
 import type { GeneratorContext } from './registry'
 import type { ScopedRule, ScopeResult } from './scope'
 
@@ -356,14 +356,18 @@ describe('runDownloadFiles', () => {
     return { group: windows, context: windowsContext, plan }
   }
 
-  function twoPlatformRuns(): PlatformRun[] {
+  function twoPlatformRuns(): { runs: PlatformRun[]; macosRuleId: string; windowsRuleId: string } {
     const anchor = manualAnchor('a1')
     const macosRule = inlineRule({ upstreamId: 'm1' })
     const windowsOnly = windowsRule('w1')
-    return [
-      macosRun([scopedRule(macosRule, { supports: [supportOf(anchor.id)] })], [macosRule], [anchor]),
-      windowsRun([scopedRule(windowsOnly, { supports: [supportOf(anchor.id)] }, 'windows')], [windowsOnly], [anchor]),
-    ]
+    return {
+      runs: [
+        macosRun([scopedRule(macosRule, { supports: [supportOf(anchor.id)] })], [macosRule], [anchor]),
+        windowsRun([scopedRule(windowsOnly, { supports: [supportOf(anchor.id)] }, 'windows')], [windowsOnly], [anchor]),
+      ],
+      macosRuleId: macosRule.id,
+      windowsRuleId: windowsOnly.id,
+    }
   }
 
   it('gives exactly the single-platform files for one macOS run', () => {
@@ -381,7 +385,7 @@ describe('runDownloadFiles', () => {
   })
 
   it('puts each platform under its folder and the shared reports once at the root', () => {
-    const paths = runDownloadFiles(twoPlatformRuns()).map((file) => file.path)
+    const paths = runDownloadFiles(twoPlatformRuns().runs).map((file) => file.path)
 
     const rootPaths = paths.filter((path) => !path.includes('/'))
     expect([...rootPaths].sort()).toEqual([MANUAL_ATTESTATION_FILE, SUPPORTING_CHECKS_FILE].sort())
@@ -392,22 +396,39 @@ describe('runDownloadFiles', () => {
   })
 
   it('merges a control supported on both platforms into one attestation entry with every supporter', () => {
-    const attestation = runDownloadFiles(twoPlatformRuns()).find((file) => file.path === MANUAL_ATTESTATION_FILE)?.content ?? ''
+    const { runs, macosRuleId, windowsRuleId } = twoPlatformRuns()
+    const merged = mergedManualEntries(runs)
 
-    expect(attestation.split('Rule a1').length - 1).toBe(1)
-    expect(attestation.indexOf('m1')).toBeGreaterThan(-1)
-    expect(attestation.indexOf('w1')).toBeGreaterThan(attestation.indexOf('m1'))
+    expect(merged).toHaveLength(1)
+    expect(merged[0].automatedSupportRuleIds).toEqual([macosRuleId, windowsRuleId])
   })
 
-  it('lists a supporting check on both platforms once in the supporting checks report', () => {
+  it('lists the supporting checks of both platforms in the merged report', () => {
+    const anchor = manualAnchor('a1')
+    const sharedMacosRule = inlineRule({ upstreamId: 'shared_supporter' })
+    const sharedWindowsRule = windowsRule('shared_supporter')
+    const runs = [
+      macosRun([scopedRule(sharedMacosRule, { supports: [supportOf(anchor.id)] })], [sharedMacosRule], [anchor]),
+      windowsRun([scopedRule(sharedWindowsRule, { supports: [supportOf(anchor.id)] }, 'windows')], [sharedWindowsRule], [anchor]),
+    ]
+    const merged = mergedSupportingChecks(runs)
+    expect(merged.included.map((entry) => entry.ruleId)).toEqual([sharedMacosRule.id, sharedWindowsRule.id])
+  })
+
+  it('never lists a rule as excluded when another platform includes it', () => {
     const anchor = manualAnchor('a1')
     const sharedRule = inlineRule({ upstreamId: 'shared_supporter' })
+    const supportsAnchor = { supports: [supportOf(anchor.id)] }
     const runs = [
-      macosRun([scopedRule(sharedRule, { supports: [supportOf(anchor.id)] })], [sharedRule], [anchor]),
-      macosRun([scopedRule(sharedRule, { supports: [supportOf(anchor.id)] })], [sharedRule], [anchor]),
+      macosRun([scopedRule(sharedRule, { ...supportsAnchor, included: false })], [sharedRule], [anchor]),
+      macosRun([scopedRule(sharedRule, supportsAnchor)], [sharedRule], [anchor]),
     ]
-    const report = runDownloadFiles(runs).find((file) => file.path === SUPPORTING_CHECKS_FILE)?.content ?? ''
-    expect(report.split('Rule shared_supporter').length - 1).toBe(1)
+    expect(runs[0].plan.supportingChecks.excluded.map((entry) => entry.ruleId)).toEqual([sharedRule.id])
+
+    const merged = mergedSupportingChecks(runs)
+
+    expect(merged.included.map((entry) => entry.ruleId)).toEqual([sharedRule.id])
+    expect(merged.excluded).toEqual([])
   })
 })
 

@@ -189,7 +189,7 @@ export interface PlatformRun {
   plan: DownloadPlan
 }
 
-function mergedManualEntries(runs: readonly PlatformRun[]): ManualAttestationEntry[] {
+export function mergedManualEntries(runs: readonly PlatformRun[]): ManualAttestationEntry[] {
   const mergedById = new Map<string, ManualAttestationEntry>()
   for (const entry of runs.flatMap((run) => run.plan.manual)) {
     const existing = mergedById.get(entry.id)
@@ -204,12 +204,13 @@ function mergedManualEntries(runs: readonly PlatformRun[]): ManualAttestationEnt
   return [...mergedById.values()]
 }
 
-function mergedSupportingChecks(runs: readonly PlatformRun[]): DownloadPlan['supportingChecks'] {
+export function mergedSupportingChecks(runs: readonly PlatformRun[]): DownloadPlan['supportingChecks'] {
   const firstByRuleId = (entries: SupportingCheckReportEntry[]) => [...new Map(entries.map((entry) => [entry.ruleId, entry] as const).reverse()).values()].reverse()
-  return {
-    included: firstByRuleId(runs.flatMap((run) => run.plan.supportingChecks.included)),
-    excluded: firstByRuleId(runs.flatMap((run) => run.plan.supportingChecks.excluded)),
-  }
+  const included = firstByRuleId(runs.flatMap((run) => run.plan.supportingChecks.included))
+  const includedRuleIds = new Set(included.map((entry) => entry.ruleId))
+  // A rule built on any platform is in the download, so leaving it out on another platform is not reported.
+  const excluded = firstByRuleId(runs.flatMap((run) => run.plan.supportingChecks.excluded)).filter((entry) => !includedRuleIds.has(entry.ruleId))
+  return { included, excluded }
 }
 
 export function runDownloadFiles(runs: readonly PlatformRun[]): BundleFile[] {

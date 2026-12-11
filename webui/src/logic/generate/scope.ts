@@ -450,3 +450,15 @@ export function coverageBreakdown(scope: ScopeResult): CoverageBreakdown {
     automatableControls: scope.counts.automatableControls,
   }
 }
+
+// Every rule-platform key the scope offers a choice for, including rules no chosen platform can build.
+export function scopeRuleKeysOf(scope: ScopeResult | null): Set<string> {
+  if (scope === null) return new Set()
+  const builtKeys = [...scope.primary, ...scope.linked].flatMap((scopedRule) =>
+    scopedRule.platforms.map((platformEntry) => rulePlatformKey(scopedRule.ruleId, platformEntry.platformId)),
+  )
+  const unbuildableKeys = scope.cannotGenerate.flatMap((unsupported) =>
+    unsupported.platformIds.map((platformId) => rulePlatformKey(unsupported.ruleId, platformId)),
+  )
+  return new Set([...builtKeys, ...unbuildableKeys])
+}

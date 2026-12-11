@@ -11,6 +11,8 @@ import {
   groupKeyParts,
   overrideForInclusion,
   resolveScope,
+  scopeRuleKeysOf,
+  type ScopeResult,
   scopedRuleRelation,
   type ScopeInput,
   type ScopedRule,
@@ -649,5 +651,31 @@ describe('scopedRuleRelation', () => {
 
   it('spells out the chain for a linked rule', () => {
     expect(scopedRuleRelation(scopedRule(scope.linked, 'mscp.deep'))).toBe('linked via control, which supports deep_anchor')
+  })
+})
+
+describe('scopeRuleKeysOf', () => {
+  it('lists a key for every chosen platform of every scoped rule and of every rule that cannot be generated', () => {
+    const scope = {
+      primary: [
+        {
+          ruleId: 'mscp.a',
+          platforms: [
+            { platformId: 'macos', outputs: ['compliance'], included: true },
+            { platformId: 'windows', outputs: ['compliance'], included: false },
+          ],
+        },
+      ],
+      linked: [{ ruleId: 'lockdown.b', platforms: [{ platformId: 'windows', outputs: ['compliance'], included: true }] }],
+      cannotGenerate: [{ ruleId: 'mscp.c', reason: 'x', groupKey: 'g', platformIds: ['macos', 'windows'] }],
+    } as unknown as ScopeResult
+
+    expect([...scopeRuleKeysOf(scope)].sort()).toEqual(
+      ['macos:mscp.a', 'windows:mscp.a', 'windows:lockdown.b', 'macos:mscp.c', 'windows:mscp.c'].sort(),
+    )
+  })
+
+  it('is empty without a scope', () => {
+    expect(scopeRuleKeysOf(null).size).toBe(0)
   })
 })

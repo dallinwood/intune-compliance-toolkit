@@ -11,7 +11,7 @@ import { WizardProgress, type WizardProgressStep } from '../components/generateW
 import { frameworkOptions } from '../logic/generate/frameworkCatalog'
 import { GENERATE_OUTPUT_LABELS } from '../logic/generate/platforms'
 import { firstChosenGroupOfRow, rulePlatformKey } from '../logic/platformGroups'
-import { benchmarkRuleCount, coverageBreakdown, frameworkRuleCount, resolveScope, type RuleOverride, type ScopedRule, type ScopeResult } from '../logic/generate/scope'
+import { benchmarkRuleCount, coverageBreakdown, frameworkRuleCount, resolveScope, scopeRuleKeysOf, type RuleOverride, type ScopedRule, type ScopeResult } from '../logic/generate/scope'
 import { neededEntries, valueRuleEntries } from '../logic/generate/valueStep'
 import { overridesOnPlatform, ruleIdsOnPlatform, stepStates, type WizardStep } from '../logic/generate/wizardState'
 import { useGenerateWizardStore } from '../state/generateWizardStore'
@@ -172,13 +172,7 @@ export function GenerateView({ enabledSelections, sources, coveredVersions }: Pi
       offeredFrameworks: new Set(options.map((option) => option.sourceName)),
       frameworksByBenchmark: carryingSourcesByBenchmark,
       offeredBenchmarks: new Set(carryingSourcesByBenchmark.keys()),
-      scopeRuleKeys: new Set(
-        scope === null
-          ? []
-          : [...scope.primary, ...scope.linked]
-              .flatMap((scopedRule) => scopedRule.platforms.map((platformEntry) => rulePlatformKey(scopedRule.ruleId, platformEntry.platformId)))
-              .concat(scope.cannotGenerate.flatMap((unsupported) => unsupported.platformIds.map((platformId) => rulePlatformKey(unsupported.ruleId, platformId)))),
-      ),
+      scopeRuleKeys: scopeRuleKeysOf(scope),
       linkedGroupKeys: new Set(scope === null ? [] : scope.linkedGroups.map((group) => group.groupKey)),
       selectedCount: selectedRuleIds.size,
     })
