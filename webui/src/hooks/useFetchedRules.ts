@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchReferencedText } from '../data/referencedFiles'
+import { allSettledWithLimit } from '../lib/allSettledWithLimit'
 import { fetchOverlaidRule } from '../data/ruleDetail'
 import { resolveGeneratedCheckFiles } from '../logic/fileReferences'
 import type { OverlaidRule } from '../logic/overlays'
@@ -28,6 +29,9 @@ function messageOf(error: unknown): string {
 }
 
 const PROGRESS_FLUSH_INTERVAL_MILLISECONDS = 100
+// Chromium fails requests beyond a few hundred in flight (net::ERR_INSUFFICIENT_RESOURCES), which a review of several
+// platforms easily reaches, so rule files are fetched a bounded number at a time.
+const PARALLEL_FETCH_LIMIT = 48
 const FIELD_SEPARATOR = '\t'
 const REF_SEPARATOR = '\n'
 
@@ -69,16 +73,16 @@ export function useFetchedRules(refs: readonly RuleRef[], active: boolean): Fetc
         if (!cancelled) setProgress({ key, finishedCount })
       }, PROGRESS_FLUSH_INTERVAL_MILLISECONDS)
     }
-    Promise.allSettled(
-      refsOf(key).map(async (ref) => {
-        try {
-          const overlaid = await fetchOverlaidRule(ref)
-          return { ref, rule: await resolveGeneratedCheckFiles(overlaid.rule, fetchReferencedText), overlaid }
-        } finally {
-          countFinished()
-        }
-      }),
-    ).then((settlements) => {
+    allSettledWithLimit(refsOf(key), PARALLEL_FETCH_LIMIT, async (ref) => {
+      // A superseded set of refs stops fetching the rest; its result is never used.
+      if (cancelled) throw new Error('Superseded')
+      try {
+        const overlaid = await fetchOverlaidRule(ref)
+        return { ref, rule: await resolveGeneratedCheckFiles(overlaid.rule, fetchReferencedText), overlaid }
+      } finally {
+        countFinished()
+      }
+    }).then((settlements) => {
       if (cancelled) return
       const refs = refsOf(key)
       const rulesById = new Map<string, FetchedRule>()
