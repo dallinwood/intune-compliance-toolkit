@@ -191,3 +191,4 @@ User decision 2026-12-11: platforms move from "What to cover" to step 1 ("What t
 ## Progress log
 
 - 2026-12-11: Plan written from the approved design (`c61603be3`).
+- 2026-12-11: Task 1 done: wizard state holds `platforms` (file order) with per-rule choices keyed `platform:rule`, `togglePlatform`, `unsupportedOutputs`, `useChosenPlatformGroups`, store v4 migration (`bff62c5e8` feat: store several chosen platforms and key rule choices per platform). Stopgaps to remove later: GenerateView derives one `platform` (first chosen) for scope, frameworks, counts, values, review and normalize's scopeRuleKeys (so other platforms' choices are pruned in the interim); it strips keys to bare ids for that platform and wraps the review/values setters with rulePlatformKey; CoverStep frameworks list uses that first platform; OdvFields and ValuesStep use `useChosenPlatformGroups()[0]`.
