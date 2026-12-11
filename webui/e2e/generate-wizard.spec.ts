@@ -917,6 +917,38 @@ test.describe('step 4', () => {
     await expect(rows.first().getByTestId('platform-pill').filter({ hasText: /^Windows$/ })).toBeVisible()
   })
 
+  test('the review lists the resources each platform builds, collapsed until opened', async ({ page }) => {
+    test.setTimeout(300_000)
+    await reviewIsmAndCisWindows(page, [/Compliance policies/, /Remediation scripts/])
+    await settledReviewTotal(page)
+
+    const toggle = page.getByRole('button', { name: 'Resources by platform' })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.getByTestId('resource-breakdown-platform')).toHaveCount(0)
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+
+    const windowsGroup = page.getByTestId('resource-breakdown-platform').filter({ hasText: 'Windows' })
+    await expect(windowsGroup).toContainText(/\d+ remediation packages?/)
+    await expect(windowsGroup).toContainText(/\d+ compliance policies|1 compliance policy/)
+    const macosGroup = page.getByTestId('resource-breakdown-platform').filter({ hasText: 'macOS' })
+    await expect(macosGroup).toContainText(/\d+ compliance polic(y|ies)/)
+    await expect(macosGroup).not.toContainText('remediation package')
+  })
+
+  test('a platform that builds nothing for the chosen outputs says so in the resource breakdown', async ({ page }) => {
+    test.setTimeout(300_000)
+    // The ISM has no remediation rules, so only CIS Windows 11 is offered; macOS stays chosen but builds nothing.
+    await reviewIsmAndCisWindows(page, [/Remediation scripts/], [/CIS Windows 11/])
+    await settledReviewTotal(page)
+
+    await page.getByRole('button', { name: 'Resources by platform' }).click()
+    const macosGroup = page.getByTestId('resource-breakdown-platform').filter({ hasText: 'macOS' })
+    await expect(macosGroup).toContainText('Nothing to build for the chosen outputs')
+    const windowsGroup = page.getByTestId('resource-breakdown-platform').filter({ hasText: 'Windows' })
+    await expect(windowsGroup).toContainText(/\d+ remediation packages?/)
+  })
+
   test('pressing a review rule title opens its details pane', async ({ page }) => {
     await reviewMscpOnMacos(page)
     await settledReviewTotal(page)
@@ -1035,3 +1067,14 @@ test.describe('step 4 value popover', () => {
     await expect(valuePopover(page)).toHaveCount(0)
   })
 })
+
+async function reviewIsmAndCisWindows(page: Page, outputNames: RegExp[], frameworkNames: RegExp[] = [/ASD Information Security Manual/, /CIS Windows 11/]) {
+  await page.goto('/generate')
+  await platformCard(page, 'macOS').click()
+  await platformCard(page, 'Windows').click()
+  for (const outputName of outputNames) await page.getByRole('button', { name: outputName }).click()
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  for (const frameworkName of frameworkNames) await chooseFramework(page, frameworkName)
+  await waitForRulesToLoad(page)
+  await continueToReview(page)
+}

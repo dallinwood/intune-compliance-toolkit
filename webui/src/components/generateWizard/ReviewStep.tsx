@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { useFetchedRules } from '../../hooks/useFetchedRules'
 import { pluralize } from '../../lib/format'
-import { mergedManualEntries, planDownload, runDownloadFiles, type PlatformRun } from '../../logic/generate/downloadPlan'
+import { mergedManualEntries, planDownload, resourceBreakdown, runDownloadFiles, type PlatformRun } from '../../logic/generate/downloadPlan'
 import { GENERATE_OUTPUT_LABELS, type GenerateOutput, type GeneratePlatformId } from '../../logic/generate/platforms'
 import { platformGroupById, rulePlatformKey } from '../../logic/platformGroups'
 import {
@@ -311,6 +311,12 @@ export function ReviewStep(props: ReviewStepProps) {
     () => (runs === null || !outputs.includes('remediation') ? null : remediationPackageCountOf(runs, remediationPackaging, vocabularyIndex)),
     [runs, outputs, remediationPackaging, vocabularyIndex],
   )
+  const resourceBreakdownByPlatform = useMemo(() => {
+    if (runs === null) return null
+    const breakdownByPlatform = new Map(resourceBreakdown(runs, outputs).map((platformBreakdown) => [platformBreakdown.platformId, platformBreakdown]))
+    // A chosen platform with no rule in the run has no run, but it still gets its (empty) group.
+    return chosenGroups.map((group) => breakdownByPlatform.get(group.id) ?? { platformId: group.id, label: group.label, items: [] })
+  }, [runs, outputs, chosenGroups])
   const hasNothingToDownload = runs !== null && generatedIds.size === 0
   const downloadAction = {
     disabled: runs === null || hasNothingToDownload,
@@ -422,6 +428,7 @@ export function ReviewStep(props: ReviewStepProps) {
                 onShowNotInDownload={() => setNotesFilter('not-in-download')}
                 outputCounts={generatedCountByOutput(runs ?? [], outputs)}
                 remediationPackageCount={remediationPackageCount}
+                resourceBreakdown={resourceBreakdownByPlatform}
                 coverageSummary={<CoverageSummarySheet groups={coverageGroups} />}
                 showsMacosComplianceGuide={generatesMacosCompliance(runs ?? [])}
                 checksLine={

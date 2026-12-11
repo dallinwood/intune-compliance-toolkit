@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Download } from 'lucide-react'
 import { pluralize } from '../../lib/format'
 import { PACKAGE_LIMIT_WARNING } from '../../logic/generate/windowsRemediation'
@@ -6,6 +6,8 @@ import { REMEDIATION_PACKAGE_LIMIT } from '../../logic/generate/remediationPacka
 import { cn } from '@/lib/utils'
 import { GENERATE_OUTPUT_LABELS, type GenerateOutput } from '../../logic/generate/platforms'
 import { Button } from '@/components/ui/button'
+import { DisclosureChevron } from '@/components/ui/disclosure-chevron'
+import type { PlatformResourceBreakdown } from '../../logic/generate/downloadPlan'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { LoadingIndicator, type LoadProgress } from './LoadingIndicator'
 
@@ -36,6 +38,8 @@ export interface ReviewSidePanelProps {
   outputCounts: readonly { output: GenerateOutput; count: number }[]
   // How many remediation packages the download creates; null when remediation is not chosen or rules are still loading.
   remediationPackageCount: number | null
+  // Per chosen platform, the resources the download builds; null while rules are still loading.
+  resourceBreakdown: readonly PlatformResourceBreakdown[] | null
   // The control for opening the coverage summary; renders nothing when no control is covered.
   coverageSummary: ReactNode
   showsMacosComplianceGuide: boolean
@@ -44,6 +48,47 @@ export interface ReviewSidePanelProps {
   // Why the download is disabled once the rules have loaded; null while there is something to download.
   nothingToDownloadReason: string | null
   notes: readonly ReactNode[]
+}
+
+const RESOURCE_NOUNS: Record<GenerateOutput, { singular: string; plural: string }> = {
+  compliance: { singular: 'compliance policy', plural: 'compliance policies' },
+  configuration: { singular: 'configuration profile', plural: 'configuration profiles' },
+  remediation: { singular: 'remediation package', plural: 'remediation packages' },
+}
+
+function ResourceBreakdown({ breakdown }: { breakdown: readonly PlatformResourceBreakdown[] }) {
+  const [isOpen, setIsOpen] = useState(false)
+  return (
+    <div className="border-t border-border pt-3">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((wasOpen) => !wasOpen)}
+        className="flex w-full cursor-pointer items-center gap-1.5 rounded-sm text-left text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+      >
+        <DisclosureChevron isOpen={isOpen} />
+        Resources by platform
+      </button>
+      {isOpen && (
+        <ul className="mt-2 space-y-2">
+          {breakdown.map((platform) => (
+            <li key={platform.platformId} data-testid="resource-breakdown-platform" className="text-sm">
+              <span className="font-medium text-foreground">{platform.label}</span>
+              {platform.items.length === 0 ? (
+                <span className="block text-xs text-muted-foreground">Nothing to build for the chosen outputs</span>
+              ) : (
+                <ul className="mt-0.5 space-y-0.5 text-xs text-muted-foreground">
+                  {platform.items.map(({ output, count }) => (
+                    <li key={output}>{`${count} ${count === 1 ? RESOURCE_NOUNS[output].singular : RESOURCE_NOUNS[output].plural}`}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
 }
 
 function MacosComplianceGuide() {
@@ -164,6 +209,7 @@ export function ReviewSidePanel(props: ReviewSidePanelProps) {
           </li>
         ))}
       </ul>
+      {props.resourceBreakdown !== null && <ResourceBreakdown breakdown={props.resourceBreakdown} />}
       {coverageSummary}
       {showsMacosComplianceGuide && <MacosComplianceGuide />}
       <div className="border-t border-border pt-3">{checksLine}</div>
